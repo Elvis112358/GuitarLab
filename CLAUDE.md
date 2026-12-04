@@ -82,9 +82,20 @@ Uloge:
 ## Alat za evaluaciju (poslije dizajna)
 Interni alat samo za razvoj, nije dio aplikacije. Elvis u playeru ispravlja akorde, taktove i note, a ispravke se spremaju kao referenca (`ground_truth/<pjesma>.json`). Skripta `eval.py` računa tačnost akorada, ritma i nota. Svaka iteracija modela mijenja jednu stvar (madmom, htdemucs_6s, basic-pitch, pravila za hvatove) i dobija tabelu prije/poslije i A/B player, a Elvis odlučuje da li je prihvata.
 
+## Arhitektura (odlučeno 2026-12-05)
+Detaljan plan: `docs/plan-backend-desktop-trening.md`.
+- **Desktop:** pywebview (Python engine + web prikaz u prozoru), pakovanje PyInstaller + Inno Setup. Sva analiza (razdvajanje traka, akordi, poravnanje teksta i tuđeg snimka) radi lokalno, na grafičkoj kartici (onnxruntime DirectML) ili procesoru. Audio nikad ne napušta računar.
+- **Model se ne hostuje kao servis:** težine (ONNX) se skidaju pri prvom pokretanju po `models/manifest.json` (verzija, URL, sha256) sa statičkog hostinga (Cloudflare R2 ili GitHub Releases). Novi model = nova verzija u manifestu.
+- **Server:** FastAPI + Postgres (Alembic), mali VPS ili Fly.io. Samo nalozi, akorde s tekstom (revizije), `beat_map` za poravnanje tuđeg snimka, prijedlozi, kolaboratori, komentari, glasovi, kolekcije, obavještenja. Ne prima audio i ne pokreće model.
+- **Prijava:** Google, OAuth 2.0 za instalirane aplikacije (sistemski preglednik, PKCE, loopback na 127.0.0.1). Server provjerava Google ID token i izdaje svoj JWT (15 min) i refresh token (30 dana, u Windows Credential Manageru preko `keyring`). Nalog treba samo za Zajednicu i saradnju.
+- **Agent za trening** (samo kod Elvisa): 10 pjesama + provjereni akordi s tekstom (format editora) → poravnanje u `ground_truth/` → agent sam podešava parametre (Optuna) i fino uči mali model za akorde (transpozicija u 12 tonaliteta), mjereno uvijek na neviđenoj pjesmi (uči na 9, mjeri na 10.). Na kraju tabela prije/poslije i A/B player; Elvis prihvata ili odbija. Kod agent mijenja samo uz Elvisovo odobrenje.
+
 ## Sljedeći korak
-**Prvo dizajn.** Elvis želi sam osmisliti izgled i tok aplikacije prije daljeg kodiranja. Ne počinji velike izmjene koda dok dizajn nije dogovoren. Nakon dizajna, redom:
-1. **aplikacija za računar** (odlučeno 2026-12-04): postojeći Python engine + web prikaz u prozoru (npr. Tauri ili pywebview). Sva analiza (razdvajanje traka, akordi, poravnanje teksta i tuđeg snimka) radi lokalno, jer audio nikad ne napušta računar. Server služi samo za naloge, akorde s tekstom, prijedloge, komentare i Zajednicu. Tablet i mobitel kasnije samo čitaju i sviraju već obrađene pjesme, uz korisnikov fajl. Analiza u pregledniku (ONNX/WebGPU) je moguća kasnije, nije u planu,
-2. alati za vježbu (usporavanje, A–B petlja, transpozicija/kapodaster),
-3. izvoz (Guitar Pro, MusicXML),
-4. Demucs 6s + basic-pitch za pravu gitarsku traku (testirati lokalno, treba internet za modele).
+Dizajn je gotov (prva verzija). Redom, svaka faza s vlastitim detaljnim planom prije kodiranja:
+1. engine kao Python paket s konfiguracijom parametara + `eval.py`,
+2. format `akordi.txt`, parser i poravnanje u `ground_truth` (Elvis daje 10 pjesama),
+3. agent za trening (prvo Optuna, onda fino učenje),
+4. desktop ljuska (pywebview), lokalna biblioteka, preuzimanje modela,
+5. server: Google prijava, verzije i revizije, pa prijedlozi, komentari, glasovi, kolekcije, obavještenja,
+6. Tvoj snimak (beat_map + DTW).
+Kasnije: alati za vježbu, izvoz (Guitar Pro, MusicXML), Demucs 6s + basic-pitch za pravu gitarsku traku. Tablet i mobitel samo čitaju i sviraju već obrađene pjesme; analiza u pregledniku (ONNX/WebGPU) nije u planu.

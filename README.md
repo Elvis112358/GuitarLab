@@ -48,5 +48,5 @@ Otvori `out/index.html`, klikni „Učitaj mp3“ i sviraj.
 1. Prebaciti razdvajanje na `htdemucs_6s` i analizirati zasebno gitaru i bas.
 2. `basic-pitch` na gitarskoj traci → stvarni gitarski tonovi i rifovi (ne samo melodija vokala).
 3. `madmom` za akorde i taktove; prepoznati tip akorda iz onoga što gitara stvarno svira (barre/otvoreni hvat).
-4. Aplikacija: backend (FastAPI) koji obrađuje pjesmu, frontend s vratom gitare, tabom (alphaTab), usporavanjem i petljom za vježbu.
+4. Aplikacija za računar (pywebview): pjesma se obrađuje lokalno, uz vrat gitare, tab (alphaTab), usporavanje i petlju za vježbu. Server (FastAPI + Postgres) služi samo za naloge, akorde s tekstom i Zajednicu, bez audija. Vidi `docs/plan-backend-desktop-trening.md`.
 5. Izvoz: Guitar Pro, MusicXML, PDF.
