@@ -22,6 +22,25 @@ Testna pjesma: Sinan Sakić i Južni Vetar, „Još uvek seća me sve na tebe“
 ## Planirani paketi (vidi README)
 `demucs-onnx` (htdemucs_6s), `basic-pitch` (polifone note → MIDI, Python ≤ 3.11), `madmom` (beat/downbeat/akordi), `PyGuitarPro` (izvoz .gp5), `alphaTab` (prikaz taba na webu). Ciljna verzija Pythona je 3.11.
 
+## Dizajn (u toku)
+Dizajn se radi na Claude Design platnu „GuitarLab: dizajn playera“: https://claude.ai/artifact/GHKdCKYZfC1sGnsGAnpuuU
+Elvis ocjenjuje u iteracijama. Prije izmjene platna pročitaj njegovo trenutno stanje, jer Elvis može mijenjati stvari ručno.
+
+Ekrani: **Player**, **Biblioteka**, **Izvoz u PDF**. Izgled: tamna podloga kao pojačalo (#1C272A), jedan narandžasti akcent (#F0A541) za melodiju, plava (#7DB7E8) za bas, Barlow Condensed za naslove, IBM Plex Sans za tekst.
+
+Dogovorena pravila:
+- **Vrat gitare prikazuje samo jedan sloj:** Akordi, Melodija ili Bas, nikad sve odjednom. Vrat se može sakriti.
+- **Tab prati isti izbor** (akordi kao stupci brojeva, melodija ili bas). Prekidač je uvijek vidljiv, i kad je vrat sakriven.
+- **Tekst pjesme:** traka ispod akorda, akordi iznad riječi na kojima se mijenjaju, otpjevane riječi istaknute; može se sakriti. Tekst unosi korisnik (zalijepi), a mi ga vremenski poravnamo s vokalom (Whisper). Aplikacija ne hostuje tekstove ni audio, jer su zaštićeni autorskim pravom.
+
+Funkcije, odlučeno 2026-12-04:
+- **Sada:** tekst s akordima, biblioteka pjesama (bez ponovne analize, napredak vježbe), izvoz u PDF pjesmaricu (akordi iznad teksta, dijagrami hvatova, opcioni tab, lakši hvatovi, kapodaster).
+- **Kasnije:** sviranje uz ocjenu (mikrofon), štimer.
+- **Prijedlozi iz reviewa, još neodlučeni:** metronom i odbrojavanje, postepeno ubrzavanje u petlji, lakši hvatovi i prijedlog kapodastera u playeru, tok pjesme spojen s trakom napretka, vrijeme u dobama umjesto sekundi, reprodukcija dolje, raspored za tablet, oznaka nesigurnih akorada.
+
+## Alat za evaluaciju (poslije dizajna)
+Interni alat samo za razvoj, nije dio aplikacije. Elvis u playeru ispravlja akorde, taktove i note, a ispravke se spremaju kao referenca (`ground_truth/<pjesma>.json`). Skripta `eval.py` računa tačnost akorada, ritma i nota. Svaka iteracija modela mijenja jednu stvar (madmom, htdemucs_6s, basic-pitch, pravila za hvatove) i dobija tabelu prije/poslije i A/B player, a Elvis odlučuje da li je prihvata.
+
 ## Sljedeći korak
 **Prvo dizajn.** Elvis želi sam osmisliti izgled i tok aplikacije prije daljeg kodiranja. Ne počinji velike izmjene koda dok dizajn nije dogovoren. Nakon dizajna, redom:
 1. web aplikacija (FastAPI backend + frontend),
