@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="bs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gitara: akordi i tonovi</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: topla noćna kafana, precizno kao gitaristički priručnik
+   IDEA: vrat gitare na notnom stalku — dijagrami akorada iznad, tab koji teče, vrat koji svijetli
+   PICTURE: veliki vrat gitare (0–15. prag) sa tonovima uživo, iznad njega dijagrami akorada
+   COLOUR and TYPE: duboka višnja + krem + koraljni akcent + tirkizni bas; Archivo 800 / Inter
+   LAYOUT: naslov, kontrole, akordi, vrat, tab, pa tok pjesme i harmonija */
+:root{color-scheme:light dark;--bg:light-dark(#f7eee6,#230c14);--ink:light-dark(#2a0f17,#f6e9dc);--mut:light-dark(#7a5a60,#c4a8ac);--card:light-dark(#fffaf6,#31141d);--line:light-dark(#e6d3c8,#4a2530);--acc:#ff6b4a;--bas:#2aa198;--wood:light-dark(#5b3424,#3a1c14);--fret:light-dark(#d9c7b8,#b9a596);--str:light-dark(#efe3d6,#d8c6b4)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Archivo,Inter,sans-serif;font-weight:800;line-height:1.05;text-wrap:balance;margin:0}
+.band{padding:clamp(20px,3.5vw,48px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+.fig{position:relative}.fig>canvas{position:absolute;inset:0;width:100%;height:100%}
+button,label.btn{font:600 15px Inter,sans-serif;min-height:44px;padding:0 16px;border-radius:22px;border:1.5px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+button:focus-visible,label.btn:focus-within{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+.hd h1{font-size:clamp(28px,4.6vw,46px);max-width:22ch}
+.meta{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:14px;color:var(--mut)}
+.meta b{color:var(--ink);font-family:Archivo,sans-serif;font-size:19px;margin-right:6px}
+</style>
+<header class="band hd" style="padding-bottom:8px"><div class="wrap">
+<h1>Još uvek seća me sve na tebe: za gitaru</h1>
+<div class="meta"><span><b>h-mol</b>tonalitet</span><span><b id="bpm">129</b>BPM</span><span><b>EADGBE</b>standardno štimanje</span><span><b>Sinan Sakić i Južni Vetar</b>1986.</span></div>
+</div></header>
+
+<style>
+.ctrl{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.ctrl input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+#play{background:var(--acc);border-color:var(--acc);color:#fff;min-width:110px;justify-content:center}
+#tm{font:600 16px Inter;font-variant-numeric:tabular-nums;white-space:nowrap}
+#fn{color:var(--mut);font-size:14px}
+.tg{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto}
+.tg button{min-height:40px;font-size:14px;border-width:1.5px}
+.tg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.chords{display:grid;grid-template-columns:minmax(0,1.25fr) repeat(3,minmax(0,1fr));gap:12px;margin-top:18px;align-items:end}
+.cd{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 10px 6px;text-align:center}
+.cd.now{border:2.5px solid var(--acc)}
+.cd h3{margin:0;font:800 clamp(20px,3vw,30px) Archivo,sans-serif}
+.cd .f{font-size:13px;color:var(--mut);min-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cd svg{width:100%;max-width:170px;height:auto;display:block;margin:2px auto 0}
+.cd .in{font-size:13px;color:var(--mut)}
+@media(max-width:600px){.chords{grid-template-columns:minmax(0,1.4fr) repeat(2,minmax(0,1fr))}.chords .cd:nth-child(4){display:none}}
+</style>
+<section class="band" style="padding-top:10px;padding-bottom:10px"><div class="wrap">
+<div class="ctrl">
+<button id="play" type="button">▶ Sviraj</button>
+<label class="btn"><input type="file" id="file" accept="audio/*">Učitaj mp3</label>
+<span id="tm">0:00 / 3:09</span><span id="fn">bez zvuka, samo pregled</span>
+<div class="tg" id="tg">
+<button type="button" data-k="shape" aria-pressed="true">Hvat akorda</button>
+<button type="button" data-k="tones" aria-pressed="true">Tonovi akorda</button>
+<button type="button" data-k="mel" aria-pressed="true">Melodija</button>
+<button type="button" data-k="bass" aria-pressed="true">Bas</button>
+<button type="button" data-k="scale" aria-pressed="false">Skala</button>
+</div></div>
+<div class="chords" id="chords"></div>
+</div></section>
+
+<style>
+.neck{height:clamp(220px,30vw,300px);margin-top:4px}
+.lg{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;color:var(--mut);margin-top:10px}
+.lg i{display:inline-block;width:13px;height:13px;border-radius:50%;margin-right:6px;vertical-align:-2px}
+.tab{height:200px;margin-top:16px;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;cursor:pointer}
+.ov{height:36px;margin-top:10px;border-radius:9px;overflow:hidden;cursor:pointer;border:1px solid var(--line)}
+.zoom{display:flex;gap:6px;align-items:center;justify-content:flex-end;margin-top:8px;color:var(--mut);font-size:14px}
+.zoom button{min-width:44px;padding:0;justify-content:center}
+</style>
+<section class="band" style="padding-top:6px"><div class="wrap">
+<div class="fig neck" id="neckbox"><canvas id="neck"></canvas></div>
+<div class="lg"><span><i style="background:var(--acc)"></i>Melodija vokala (gdje je svirati)</span><span><i style="background:var(--bas)"></i>Bas</span><span><i style="background:#b8324f"></i>Hvat akorda (korijen)</span><span><i style="border:2px solid var(--ink)"></i>Ostali tonovi akorda</span><span><i style="background:var(--mut);opacity:.4"></i>Skala (h-mol harmonijski)</span></div>
+<div class="fig tab" id="tabbox"><canvas id="tab"></canvas></div>
+<div class="fig ov" id="ovbox"><canvas id="ov"></canvas></div>
+<div class="zoom"><span>Tab: melodija (koralj) i bas (tirkiz)</span><button id="zo" type="button" aria-label="Udalji">−</button><button id="zi" type="button" aria-label="Približi">+</button></div>
+</div></section>
+
+<style>
+.sheet{display:grid;gap:12px;margin-top:18px}
+.sec{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;cursor:pointer}
+.sec h3{margin:0 0 8px;font:800 18px Archivo,sans-serif;display:flex;justify-content:space-between;gap:10px}
+.sec h3 span{font:400 14px Inter;color:var(--mut);white-space:nowrap}
+.bars{display:flex;flex-wrap:wrap;gap:6px}
+.bar{min-width:60px;padding:7px 11px;border-radius:8px;font:800 17px Archivo,sans-serif;color:#fff;text-align:center}
+.bar small{display:block;font:400 12px Inter;opacity:.85}
+.sec.on{outline:2.5px solid var(--acc)}
+</style>
+<section class="band" style="padding-top:8px"><div class="wrap">
+<h2 style="font-size:clamp(24px,3.4vw,34px)">Tok pjesme po dijelovima</h2>
+<p style="color:var(--mut);margin:6px 0 0;max-width:68ch">Brojke su trajanje u taktovima (4/4). Klikni dio da skočiš na njega.</p>
+<div class="sheet" id="sheet"></div>
+</div></section>
+
+<style>
+.hx{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px;margin-top:18px}
+.hx div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.hx h3{margin:0 0 6px;font:800 21px Archivo,sans-serif;display:flex;gap:10px;align-items:baseline}
+.hx h3 em{font:600 14px Inter;color:var(--mut);font-style:normal}
+.hx p{margin:0;font-size:15.5px}
+.note{max-width:70ch;color:var(--mut);font-size:15px;margin-top:24px}
+</style>
+<section class="band"><div class="wrap">
+<h2 style="font-size:clamp(24px,3.4vw,34px)">Zašto ova harmonija zvuči ovako</h2>
+<div class="hx" id="hx"></div>
+<p class="note">Tačnost: trake su razdvojene obradom signala, bez neuronskog modela, pa gitara još nije izdvojena kao zasebna traka. Akordi i bas su pouzdani; melodija vokala je djelimična (tonovi van h-mola su uglavnom odjek instrumenata). Pozicije na vratu birane su tako da ruka što manje putuje, oko 7. praga za melodiju i u prvoj poziciji za bas. Provjeri uhom prije sviranja.</p>
+</div></section>
+
+<script>
+{
+const D=__DATA__;
+const NN=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const TUNE=[40,45,50,55,59,64];
+const FN={Bm:['i','tonika'],D:['III','paralelni dur'],E:['IV','dorska subdominanta'],E7:['IV7','dorska subdominanta'],'F#':['V','dominanta'],'F#7':['V7','dominanta'],B7:['I7','hidžaz boja'],B:['I','hidžaz boja'],G:['VI','submedijanta'],G7:['VI7','submedijanta'],A:['VII','subtonika'],Am:['vii','prolaz'],Dm:['iii','prolaz'],N:['','tišina']};
+const SHAPE={Bm:[-1,2,4,4,3,2],'F#':[2,4,4,3,2,2],'F#7':[2,4,2,3,2,2],E:[0,2,2,1,0,0],E7:[0,2,0,1,0,0],B7:[-1,2,1,2,0,2],B:[-1,2,4,4,4,2],G:[3,2,0,0,0,3],G7:[3,2,0,0,0,1],D:[-1,-1,0,2,3,2],A:[-1,0,2,2,2,0],Am:[-1,0,2,2,1,0],Dm:[-1,-1,0,2,3,1]};
+const COL={tonic:'#b8324f',dom:'#ff6b4a',sub:'#2f8f83',hij:'#c98a12',oth:'#6d5a9e',N:'#777'};
+const grp=c=>c==='N'?'N':c==='Bm'?'tonic':c.startsWith('F#')?'dom':(c[0]==='E')?'sub':(c[0]==='B'||c[0]==='G')?'hij':'oth';
+const col=c=>COL[grp(c)];
+const parse=c=>{if(c==='N')return null;const r=c[1]==='#'?c.slice(0,2):c[0];const q=c.slice(r.length);const root=NN.indexOf(r);const iv=q==='m'?[0,3,7]:q==='7'?[0,4,7,10]:[0,4,7];return {root,tones:iv.map(i=>(root+i)%12)}};
+const SCALE=new Set([11,1,2,4,6,7,10]);
+const dur=D.duration,beats=D.beats,bar=60/D.tempo*4;
+document.getElementById('bpm').textContent=Math.round(D.tempo);
+const fmt=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
+const show={shape:true,tones:true,mel:true,bass:true,scale:false};
+document.getElementById('tg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const k=b.dataset.k;show[k]=!show[k];b.setAttribute('aria-pressed',show[k])});
+
+// chord diagram svg
+function diag(c){const s=SHAPE[c];if(!s)return `<svg viewBox="0 0 120 130"><text x="60" y="70" text-anchor="middle" font-size="13" fill="currentColor">bez hvata</text></svg>`;
+ const fr=s.filter(f=>f>0),mn=Math.min(...fr),mx=Math.max(...fr);const base=mx>4?mn:1;const x0=22,dx=17,y0=26,dy=20,n=5;let o='';
+ o+=base===1?`<rect x="${x0-1}" y="${y0-4}" width="${dx*5+2}" height="4" fill="currentColor"/>`:`<text x="${x0-8}" y="${y0+dy/2+4}" text-anchor="end" font-size="12" fill="currentColor">${base}</text>`;
+ for(let i=0;i<=n;i++)o+=`<line x1="${x0}" x2="${x0+dx*5}" y1="${y0+i*dy}" y2="${y0+i*dy}" stroke="currentColor" stroke-opacity=".45"/>`;
+ for(let i=0;i<6;i++)o+=`<line x1="${x0+i*dx}" x2="${x0+i*dx}" y1="${y0}" y2="${y0+n*dy}" stroke="currentColor" stroke-opacity=".7"/>`;
+ const p=parse(c);
+ s.forEach((f,i)=>{const x=x0+i*dx;if(f<0)o+=`<text x="${x}" y="${y0-9}" text-anchor="middle" font-size="12" fill="currentColor">×</text>`;else if(f===0)o+=`<circle cx="${x}" cy="${y0-12}" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"/>`;else{const y=y0+(f-base+0.5)*dy;const r=(TUNE[i]+f)%12===p.root;o+=`<circle cx="${x}" cy="${y}" r="7" fill="${r?'#b8324f':'currentColor'}"/>`}});
+ const bf=s.filter(f=>f===mn).length;if(bf>=4&&mn>0&&s.indexOf(mn)<=1){const idx=s.map((f,i)=>f===mn?i:-1).filter(i=>i>=0);o+=`<rect x="${x0+idx[0]*dx-7}" y="${y0+0.5*dy-7}" width="${(idx[idx.length-1]-idx[0])*dx+14}" height="14" rx="7" fill="currentColor" opacity=".35"/>`}
+ return `<svg viewBox="0 0 120 135" role="img" aria-label="hvat ${c}">${o}</svg>`}
+
+const SEC=[['Uvod (hidžaz boja)',0,22.7],['Prelaz F# – E7',22.7,36.0],['Strofa 1',36.0,76.7],['Kadenca F# – E',76.7,89.6],['Strofa 2',89.6,107.3],['Instrumental na Bm',107.3,145.4],['Kadenca F# – E7',145.4,157.9],['Završetak',157.9,dur]];
+document.getElementById('sheet').innerHTML=SEC.map(([n,s,e],i)=>{const cs=D.chords.filter(c=>c.e>s+0.05&&c.s<e-0.05);return `<div class="sec" data-s="${s}"><h3>${n}<span>${fmt(s)}–${fmt(e)}</span></h3><div class="bars">${cs.map(c=>{const d=Math.min(c.e,e)-Math.max(c.s,s);return `<span class="bar" style="background:${col(c.c)}">${c.c}<small>${Math.max(0.5,Math.round(d/bar*2)/2)} t.</small></span>`}).join('')}</div></div>`}).join('');
+const HX=[['Bm','i','Tonika. Barre na 2. pragu; većina pjesme stoji ovdje i melodija joj se stalno vraća.'],['F#','V','Dur, a ne F#m: nota A# (3. žica, 3. prag u hvatu) vuče nazad na B. Zato je povratak F# → Bm tako emotivan.'],['E / E7','IV','Dur na četvrtom stupnju (G# umjesto G) daje dorsku boju. Silazak F# → E za cijeli ton prije Bm tipičan je za narodnjake 80-ih.'],['B7 + G','hidžaz','U uvodu tonika zvuči kao dur (B7) uz G. To je makam hidžaz: povišeni D# i skok G–B daju orijentalni prizvuk prije nego pjesma sjedne u Bm.'],['D','III','Paralelni dur u strofi; kratko otvori zvuk između stihova.'],['A','VII','Kratki prolazni akord prije povratka na Bm.']];
+document.getElementById('hx').innerHTML=HX.map(([c,r,t])=>`<div><h3><span style="color:${col(c.split(' ')[0])}">${c}</span><em>${r}</em></h3><p>${t}</p></div>`).join('');
+
+const audio=new Audio();let hasAudio=false,playing=false,t0=0,clock=0,win=10;
+const pb=document.getElementById('play');
+document.getElementById('file').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;audio.src=URL.createObjectURL(f);hasAudio=true;document.getElementById('fn').textContent=f.name;audio.currentTime=clock;stop()});
+const now=()=>hasAudio?audio.currentTime:(playing?clock+(performance.now()-t0)/1000:clock);
+function stop(){clock=now();playing=false;if(hasAudio)audio.pause();pb.textContent='▶ Sviraj'}
+function start(){playing=true;t0=performance.now();if(hasAudio){audio.currentTime=clock;audio.play().catch(()=>{playing=false;pb.textContent='▶ Sviraj'})}pb.textContent='❚❚ Pauza'}
+pb.addEventListener('click',()=>playing?stop():start());audio.addEventListener('ended',stop);
+function seek(t){t=Math.max(0,Math.min(dur-0.01,t));clock=t;t0=performance.now();if(hasAudio)audio.currentTime=t}
+document.getElementById('sheet').addEventListener('click',e=>{const s=e.target.closest('.sec');if(s)seek(+s.dataset.s)});
+document.getElementById('zi').addEventListener('click',()=>{win=Math.max(4,win/1.5)});
+document.getElementById('zo').addEventListener('click',()=>{win=Math.min(40,win*1.5)});
+document.addEventListener('keydown',e=>{if(e.code==='Space'&&e.target===document.body){e.preventDefault();playing?stop():start()}if(e.key==='ArrowRight')seek(now()+5);if(e.key==='ArrowLeft')seek(now()-5)});
+
+const probe=document.createElement('i');probe.style.display='none';document.body.appendChild(probe);
+const css=v=>{probe.style.color='var('+v+')';return getComputedStyle(probe).color};
+function fit(c){const r=c.getBoundingClientRect(),d=devicePixelRatio||1;if(c.width!==Math.round(r.width*d)||c.height!==Math.round(r.height*d)){c.width=Math.round(r.width*d);c.height=Math.round(r.height*d)}const x=c.getContext('2d');x.setTransform(d,0,0,d,0,0);return [x,r.width,r.height]}
+const nc=document.getElementById('neck'),tc=document.getElementById('tab'),oc=document.getElementById('ov');
+tc.parentElement.addEventListener('click',e=>{const r=tc.getBoundingClientRect();seek(now()-win*0.25+(e.clientX-r.left)/r.width*win)});
+oc.parentElement.addEventListener('click',e=>{const r=oc.getBoundingClientRect();seek((e.clientX-r.left)/r.width*dur)});
+const chordIdx=t=>{let i=D.chords.findIndex(c=>t>=c.s&&t<c.e);return i<0?D.chords.length-1:i};
+const active=(arr,t)=>arr.find(n=>t>=n.s-0.03&&t<n.e+0.05&&n.str!==undefined);
+let lastCI=-1;
+const FR=15;
+function neck(t,ci){
+ let [x,W,H]=fit(nc);x.clearRect(0,0,W,H);
+ const L=58,R=W-10,T=18,B=H-28,sh=(B-T)/5;
+ // fret x positions (scaled real fret spacing)
+ const pos=f=>{const sc=1-Math.pow(2,-FR/12);return L+(1-Math.pow(2,-f/12))/sc*(R-L)};
+ const mid=f=>f===0?L-18:(pos(f-1)+pos(f))/2;
+ const sy=s=>B-s*sh; // s=0 low E at bottom, high e on top
+ x.fillStyle=css('--wood');x.beginPath();x.roundRect(L,T-10,R-L,B-T+20,6);x.fill();
+ x.fillStyle='rgba(246,233,220,.55)';[3,5,7,9,15].forEach(f=>{x.beginPath();x.arc(mid(f),(T+B)/2,5,0,7);x.fill()});[12].forEach(f=>{x.beginPath();x.arc(mid(f),T+sh*1.5,5,0,7);x.arc(mid(f),B-sh*1.5,5,0,7);x.fill()});
+ x.strokeStyle=css('--fret');for(let f=1;f<=FR;f++){x.lineWidth=2;x.beginPath();x.moveTo(pos(f),T-10);x.lineTo(pos(f),B+10);x.stroke()}
+ x.fillStyle=css('--fret');x.fillRect(L-4,T-10,5,B-T+20);
+ x.font='12px Inter,sans-serif';x.fillStyle=css('--mut');x.textAlign='center';
+ [1,3,5,7,9,12,15].forEach(f=>x.fillText(f,mid(f),H-8));
+ x.textAlign='left';['E','A','D','G','B','e'].forEach((n,s)=>x.fillText(n,14,sy(s)+4));x.textAlign='center';
+ for(let s=0;s<6;s++){x.strokeStyle=css('--str');x.lineWidth=0.8+(5-s)*0.35;x.beginPath();x.moveTo(L,sy(s));x.lineTo(R,sy(s));x.stroke()}
+ const c=D.chords[ci],p=parse(c.c),ink=css('--ink'),r=Math.min(11,sh*0.42);
+ const dot=(s,f,fill,stroke,label,rr=r)=>{const X=mid(f),Y=sy(s);x.beginPath();x.arc(X,Y,rr,0,7);if(fill){x.fillStyle=fill;x.fill()}if(stroke){x.strokeStyle=stroke;x.lineWidth=2;x.stroke()}if(label){x.fillStyle='#fff';x.font='700 11px Inter,sans-serif';x.fillText(label,X,Y+4)}};
+ for(let s=0;s<6;s++)for(let f=0;f<=FR;f++){const pc=(TUNE[s]+f)%12;
+  if(show.tones&&p&&p.tones.includes(pc))dot(s,f,null,ink,null,r*0.7);
+  else if(show.scale&&SCALE.has(pc)){x.globalAlpha=.35;dot(s,f,css('--mut'),null,null,r*0.5);x.globalAlpha=1}}
+ if(show.shape&&SHAPE[c.c])SHAPE[c.c].forEach((f,s)=>{if(f<0)return;const pc=(TUNE[s]+f)%12;dot(s,f,pc===p.root?'#b8324f':col(c.c),null,NN[pc])});
+ if(show.bass){const b=active(D.bass,t);if(b)dot(b.str,b.fret,css('--bas'),'#fff',NN[b.p%12],r*1.15)}
+ if(show.mel){const m=active(D.notes,t);if(m){dot(m.str,m.fret,css('--acc'),'#fff',NN[m.p%12],r*1.3)}}
+}
+function tab(t){
+ let [x,W,H]=fit(tc);x.clearRect(0,0,W,H);
+ const t1=t-win*0.25,px=s=>(s-t1)/win*W,T=52,sh=(H-T-18)/5,sy=s=>T+(5-s)*sh;
+ x.strokeStyle=css('--line');x.lineWidth=1;beats.forEach((b,i)=>{if(b<t1||b>t1+win||i%4)return;x.beginPath();x.moveTo(px(b),T);x.lineTo(px(b),T+5*sh);x.stroke()});
+ D.chords.forEach(c=>{if(c.e<t1||c.s>t1+win)return;const a=Math.max(0,px(c.s)),b=Math.min(W,px(c.e));x.fillStyle=col(c.c);x.fillRect(a+1,8,b-a-2,26);if(b-a>26){x.fillStyle='#fff';x.font='800 16px Archivo,sans-serif';x.textAlign='left';x.fillText(c.c,a+7,27)}});
+ x.strokeStyle=css('--mut');x.globalAlpha=.6;for(let s=0;s<6;s++){x.beginPath();x.moveTo(0,sy(s));x.lineTo(W,sy(s));x.stroke()}x.globalAlpha=1;
+ x.font='700 13px Inter,sans-serif';x.textAlign='center';
+ const put=(arr,colr)=>arr.forEach(n=>{if(n.str===undefined||n.e<t1||n.s>t1+win)return;const X=px(n.s)+6,Y=sy(n.str),w=x.measureText(n.fret).width+6;x.fillStyle=css('--card');x.fillRect(X-w/2,Y-8,w,16);x.fillStyle=colr;x.fillText(n.fret,X,Y+5)});
+ if(show.bass){let last=-1;put(D.bass.filter(n=>{const k=n.s-last>0.12||true;last=n.s;return k}),css('--bas'))}
+ if(show.mel)put(D.notes,css('--acc'));
+ x.fillStyle=css('--acc');x.fillRect(px(t)-1,0,2.5,H);
+}
+function ov(t){let [x,W,H]=fit(oc);x.clearRect(0,0,W,H);D.chords.forEach(c=>{x.fillStyle=col(c.c);x.fillRect(c.s/dur*W,0,(c.e-c.s)/dur*W+0.5,H)});x.fillStyle='rgba(255,255,255,.85)';SEC.forEach(([,s])=>x.fillRect(s/dur*W,0,1.5,H));x.fillStyle=css('--ink');x.fillRect(t/dur*W-1.5,0,3,H)}
+function cards(ci,t){
+ if(ci!==lastCI){lastCI=ci;const list=D.chords.slice(ci,ci+4);
+  document.getElementById('chords').innerHTML=list.map((c,k)=>{const f=FN[c.c]||['',''];return `<div class="cd${k?'':' now'}" style="color:${k?'var(--ink)':col(c.c)}"><h3>${c.c}</h3><div class="f">${f[0]?f[0]+' · '+f[1]:f[1]}</div>${diag(c.c)}<div class="in" data-k="${k}"></div></div>`}).join('');}
+ document.querySelectorAll('.cd .in').forEach(el=>{const c=D.chords[ci+ +el.dataset.k];if(!c)return;el.textContent=+el.dataset.k===0?'još '+Math.max(0,c.e-t).toFixed(1)+' s':'za '+Math.max(0,c.s-t).toFixed(1)+' s'});
+}
+function frame(){
+ const t=now();if(!hasAudio&&playing&&t>=dur){stop();clock=0}
+ const ci=chordIdx(t);cards(ci,t);neck(t,ci);tab(t);ov(t);
+ document.getElementById('tm').textContent=fmt(t)+' / '+fmt(dur);
+ const si=SEC.findIndex(([,s,e])=>t>=s&&t<e);document.querySelectorAll('.sec').forEach((el,k)=>el.classList.toggle('on',k===si));
+ requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+}
+</script>
+</body></html>

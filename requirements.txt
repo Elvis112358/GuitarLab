@@ -1,0 +1,10 @@
+# Python 3.11
+numpy
+scipy
+librosa
+soundfile
+demucs-onnx
+onnxruntime
+basic-pitch
+madmom
+PyGuitarPro

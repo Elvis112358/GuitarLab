@@ -1,0 +1,52 @@
+# GuitarLab
+
+Softver za gitariste: učitaš pjesmu (mp3/wav), a dobiješ razdvojene trake (gitara, bas, vokal…), akorde s dijagramima hvatova, tonove na vratu gitare uživo i tabulaturu melodije i basa.
+
+## Kako radi
+
+```
+mp3 ──► 1. razdvajanje ──► 2. analiza ──────────────► 3. gitara ─────► 4. prikaz
+        HT-Demucs 6s       akordi, tonalitet, tempo     pozicije na       vrat gitare,
+        (gitara, bas,      melodija vokala              vratu, tab        dijagrami akorada,
+        vokal, ...)        bas linija                   (min. putovanje)  tab, player
+```
+
+| Korak | Sada (prototip) | Cilj |
+|---|---|---|
+| Razdvajanje | `engine/separate_dsp.py`: obrada signala (HPSS, sredina/strane, opsezi) | `demucs-onnx` s modelom `htdemucs_6s` (zasebna gitarska traka) |
+| Akordi | chroma + šabloni + Viterbi (`engine/analyze.py`) | `madmom` CNN/CRF prepoznavanje akorada, šabloni kao rezerva |
+| Tempo/takt | `librosa.beat` | `madmom` DBN beat/downbeat tracker (prepoznaje i prvi udarac u taktu) |
+| Melodija / note | `librosa.pyin` na vokalu (monofono) | `basic-pitch` (polifono, audio → MIDI) na gitarskoj i vokalnoj traci |
+| Tab | DP izbor žice/praga s minimalnim pomjeranjem ruke (`engine/fretboard.py`) | isto + pravila za hvatove, izvoz u Guitar Pro (`PyGuitarPro`) / MusicXML |
+| Prikaz | `web/viewer.html` (canvas, bez biblioteka) | web aplikacija; tab renderovanje preko `alphaTab` |
+
+## Paketi
+
+- **demucs-onnx**: HT-Demucs preko ONNX-a, samo numpy + onnxruntime (bez PyTorcha); podržava `htdemucs_6s` s gitarom i klavirom. Modeli se skidaju s Hugging Face. Gitarska traka u 6s modelu je eksperimentalna („okay“ kvaliteta), klavir je slabiji.
+- **basic-pitch** (Spotify): audio → MIDI, polifono, s pitch bendovima. Najbolje radi na jednom instrumentu, zato ide na razdvojenu gitaru. Podržava Python 3.7–3.11.
+- **madmom**: beat, downbeat, tempo, tonalitet i prepoznavanje akorada (CNN/deep chroma).
+- **librosa**, **soundfile**, **numpy/scipy**: osnovna obrada.
+- **PyGuitarPro**: izvoz u .gp5.
+
+Zbog `basic-pitch` i `madmom` koristi **Python 3.11**.
+
+## Pokretanje (prototip)
+
+```bash
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+python engine/separate.py pjesma.mp3 work/stems
+python engine/analyze.py work/stems          # -> work/analysis.json
+python engine/fretboard.py work              # -> work/analysis_g.json
+python build_viewer.py work/analysis_g.json out/index.html
+```
+
+Otvori `out/index.html`, klikni „Učitaj mp3“ i sviraj.
+
+## Plan
+
+1. Prebaciti razdvajanje na `htdemucs_6s` i analizirati zasebno gitaru i bas.
+2. `basic-pitch` na gitarskoj traci → stvarni gitarski tonovi i rifovi (ne samo melodija vokala).
+3. `madmom` za akorde i taktove; prepoznati tip akorda iz onoga što gitara stvarno svira (barre/otvoreni hvat).
+4. Aplikacija: backend (FastAPI) koji obrađuje pjesmu, frontend s vratom gitare, tabom (alphaTab), usporavanjem i petljom za vježbu.
+5. Izvoz: Guitar Pro, MusicXML, PDF.
