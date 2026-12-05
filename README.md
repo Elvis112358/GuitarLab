@@ -51,7 +51,7 @@ Jedan program za sve pjesme: biblioteka, razdvajanje traka i analiza u pozadini,
 - **Mac:** `GuitarLab.command` (isto, s `.venv/bin/python`).
 - Ručno: `.venv\Scripts\python -m desktop [--port 47800] [--settings guitarlab.json] [--no-browser]`. Ako program već radi, samo se otvori preglednik.
 
-Izvori pjesama su u `guitarlab.json` (ne commita se; primjer `guitarlab.example.json`): `training/`, `training/batch2/` i „Moje pjesme“ u `Dokumenti/GuitarLab`, gdje idu pjesme dodane prevlačenjem. Server sluša samo 127.0.0.1 i prima zahtjeve samo sa svoje stranice.
+Frontend je u `app/` (Svelte; razvoj i licence u `app/README.md`). Izvori pjesama su u `guitarlab.json` (ne commita se; primjer `guitarlab.example.json`): `training/`, `training/batch2/` i „Moje pjesme“ u `Dokumenti/GuitarLab`, gdje idu pjesme dodane prevlačenjem. Server sluša samo 127.0.0.1 i prima zahtjeve samo sa svoje stranice.
 
 ### Mjerenje tačnosti
 

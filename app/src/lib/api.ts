@@ -1,0 +1,44 @@
+// Klijent lokalnog servera (desktop/server.py). Greška servera je uvijek {"error": "..."}.
+import type { Job, PlayerData, ReviewData, SongState } from "./types";
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string, public body: Record<string, unknown> = {}) {
+    super(message);
+  }
+}
+
+export function songUrl(id: string, ...rest: string[]): string {
+  return ["/api/songs", encodeURIComponent(id), ...rest].join("/");
+}
+
+async function call<T>(url: string, init?: RequestInit): Promise<T> {
+  const r = await fetch(url, init);
+  const text = await r.text();
+  let body: Record<string, unknown> = {};
+  try {
+    body = text ? JSON.parse(text) : {};
+  } catch {
+    body = {};
+  }
+  if (!r.ok) throw new ApiError(r.status, typeof body.error === "string" ? body.error : `Greška servera (${r.status})`, body);
+  return body as T;
+}
+
+const post = <T>(url: string, body: unknown) =>
+  call<T>(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+export const songs = async () => (await call<{ songs: SongState[] }>("/api/songs")).songs;
+export const player = (id: string) => call<PlayerData>(songUrl(id, "player"));
+export const jobs = async () => (await call<{ jobs: Job[] }>("/api/jobs")).jobs;
+export const startJob = (id: string, vrsta: Job["kind"]) => post<Job>(songUrl(id, "jobs"), { vrsta });
+export const cancelJob = (jobId: string) => post<Job>(`/api/jobs/${encodeURIComponent(jobId)}/cancel`, {});
+export const review = (id: string) => call<ReviewData>(songUrl(id, "review"));
+export const reviewPost = <T>(id: string, route: string, body: Record<string, unknown>) =>
+  post<T>(`${songUrl(id, "review")}/${route}`, body);
+
+export function upload(file: File): Promise<{ id: string; job: Job | null }> {
+  const type = file.name.toLowerCase().endsWith(".wav") ? "audio/wav" : "audio/mpeg";
+  return call(`/api/songs/upload?name=${encodeURIComponent(file.name)}`, {
+    method: "POST", headers: { "Content-Type": type }, body: file,
+  });
+}
