@@ -1,0 +1,6 @@
+Nacrt akordi.txt napravljen iz GP fajla (2026-12-05, Claude), nije provjeren.
+GP: pjesma.gp3; tempo 130; taktova 81, s ponavljanjima 121; akordi iz traka: ['Gitara']; bas: []
+Akordi su izvedeni iz nota pratećih traka po taktu (pola takta u 4/4), osim gdje GP ima upisano ime akorda. Dijelovi su iz oznaka u GP-u; gdje ih nema, „Dio N“ na svakih 8 taktova. Ponavljanja su raspisana.
+Tekst pjesme nije upisan (GP ga nema).
+Čeka mp3 (ista verzija kao GP): tek tada se provjeri tonalitet/štim snimka i raspored.
+Izvođač nesiguran: GP fajl se zove „toma zdr[1]. - ispod palme“; provjeriti naziv.

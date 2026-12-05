@@ -1,0 +1,37 @@
+[Uvod / strofa]
+Takt: 4/4
+| N | N | N | N |
+| N | N | N | N |
+| Am | Am | Am | Am |
+| Am | Am | Am | Am |
+| Am | Am G | C | Dm |
+| Am | Dm | Am | C Em |
+| Am |
+
+[Refren]
+| C | Dm | Am Dm | Am Dm |
+| Am Dm | F | Dm | C Em |
+| Am | C | Dm | Am Dm |
+| Am Dm | Am Dm | F | F |
+| Dm | C Em | Am |
+
+[Solo]
+| G#m | A E | B | G#m Am |
+| A E | E | Am |
+
+[Strofa]
+| Am | Am | Am | Am |
+| Am | Am | Am | Am |
+| Am G | C | Dm | Am |
+| Dm | Am | C Em | Am |
+
+[Refren]
+| C | Dm | Am Dm | Am Dm |
+| Am Dm | F | Dm | C E |
+| Am | C | Dm | Am Dm |
+| Am Dm | Am Dm | F | F |
+| Dm | C Em | Am | Dm |
+| C Em | Am |
+
+[Kraj]
+| Dm | C Em | Am |

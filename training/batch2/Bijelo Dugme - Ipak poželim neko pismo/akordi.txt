@@ -1,0 +1,31 @@
+[Dio 1]
+Takt: 4/4
+| Am C | F Fm | Am C | F Fm |
+| Am C | F Fm | Am C | F Fm |
+| Am C | F Fm | Am C | F Fm |
+
+[1. verse]
+| Am C | F Fm | Am C | F Fm |
+| Am C | F Fm | Am C | F Fm |
+| Am C | F Fm | Am C | F Fm |
+
+[Refren]
+| Gm F | Cm | Gm F | Cm |
+| Gm F | B7 D7 | Am | Am |
+| A7 Am | Am |
+
+[Verse 2]
+| Am C | F Fm | Am C | F Fm |
+| Am C | F Fm | Am C | F Fm |
+| Am C | F Fm | Am C | F Fm |
+
+[Refren]
+| Gm F | Cm | Gm F | Cm |
+| Gm F | B7 D7 | Am Bm | C Bm |
+| Am | Am |
+
+[Solo]
+| Am G | G Gm | G#m | G#m G |
+| Am Dm | Dm F | B7 Am | G B7 |
+| Dm Am | C Am | Am | B7 |
+| Dm Am | E7 Am | Fm |

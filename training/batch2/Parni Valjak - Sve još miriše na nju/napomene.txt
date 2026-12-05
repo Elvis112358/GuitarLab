@@ -1,0 +1,6 @@
+Nacrt akordi.txt napravljen iz GP fajla (2026-12-05, Claude), nije provjeren.
+GP: pjesma.gp3; tempo 89 (promjene: [57, 58, 61, 64, 68, 71, 72, 73, 76, 79, 81, 83, 85, 88, 89]); taktova 88, s ponavljanjima 88; akordi iz traka: ['Track 1', 'Track 2', 'Track 6', 'Track 8', 'Track 7']; bas: []
+Akordi su izvedeni iz nota pratećih traka po taktu (pola takta u 4/4), osim gdje GP ima upisano ime akorda. Dijelovi su iz oznaka u GP-u; gdje ih nema, „Dio N“ na svakih 8 taktova. Ponavljanja su raspisana.
+Tekst pjesme nije upisan (GP ga nema).
+Čeka mp3 (ista verzija kao GP): tek tada se provjeri tonalitet/štim snimka i raspored.
+Sumnjivi rijetki akordi (provjeriti, mogu biti prolazni tonovi ili fill): A#, C7, D#, D#m, E7, Em, F7, Gm

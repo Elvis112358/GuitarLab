@@ -1,0 +1,63 @@
+[Dio 1]
+Takt: 7/8
+| Am | Am | E | Am |
+| Dm | Am | F | E |
+
+[Dio 2]
+| Am | Am | E | Am |
+| Dm | Am | F | E |
+
+[Dio 3]
+| Am | Am | E | E |
+| F | Dm | E | E |
+
+[Dio 4]
+| Am | Am | E | E |
+| F | Dm | E | E |
+
+[Dio 5]
+| Am | Am | E | E |
+| E7 | E7 | Am | Am |
+
+[Dio 6]
+| Am | Am | G | G7 |
+| F | Dm | E | E |
+
+[Dio 7]
+| Am | Am | E | E |
+| E7 | E7 | Am | Am |
+
+[Dio 8]
+| Am | Am | G | G7 |
+| F | Dm | E | E |
+
+[Dio 9]
+| Am | Am | E | Am |
+| Dm | Am | F | E |
+
+[Dio 10]
+| Am | Am | E | E |
+| F | Dm | E | E |
+
+[Dio 11]
+| Am | Am | E | E |
+| F | Dm | E | E |
+
+[Dio 12]
+| Am | Am | E | E |
+| E7 | E7 | Am | Am |
+
+[Dio 13]
+| Am | Am | G | G7 |
+| F | Dm | E | E |
+
+[Dio 14]
+| Am | Am | E | E |
+| E7 | E7 | Am | Am |
+
+[Dio 15]
+| Am | Am | G | G7 |
+| F | Dm | E | E |
+
+[Dio 16]
+| Am |

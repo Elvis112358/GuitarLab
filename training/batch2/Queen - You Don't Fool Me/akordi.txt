@@ -1,0 +1,59 @@
+[Intro]
+Takt: 4/4
+| N | N | G Em | G Em |
+| G Em | G Em | G Em | G Em |
+| Em E7 | Em Am | D E7 | D Am |
+| A7 Em | G Em | Em | Em |
+| Em E7 | G Am | D E7 | D Am |
+| A7 Em | G Em | Em | Em |
+| Em E7 | G Am | D E7 | D Am |
+| A7 Em | G Em | Em | Em |
+| Em E7 | G Am | D E7 | D Am |
+| A7 Em | G Em | Em | Em |
+
+[Verse i]
+| Em E7 | G Am | D E7 | D Am |
+| A7 Em | G Em | Em | Em |
+| Em E7 | G Am | D E7 | D Am |
+| A7 Em | G Em | Em |
+
+[Prechorus]
+| Em | Em E7 | G Am | D E7 |
+| D Am | A7 Em | G Em | Em |
+
+[Chorus]
+| Em | Em E7 | G Am | D E7 |
+| D Am | A7 Em | G Em | Em |
+
+[Solo]
+| Em | G | G C | Cm D# |
+| Gm Em | G | G C | Cm D# |
+| Gm G | G G7 | G C | C Gm |
+| G Em | Em | Em D | D Dm |
+| D C | C | D Em | Em |
+| Em | Em | Em D | D Dm |
+| D C | C | D Em | Em |
+| F#7 Em | Em C | Em Am | D E7 |
+| Am C | Am Em | Em | Em |
+
+[Verse ii]
+| Em | Em C | Am | Am E7 |
+| Am | Am Em | Em | Em |
+| Em | Em E7 | Am | D7 E7 |
+| Am Em | Am Em | Em | Em |
+| E7 Em |
+
+[Prechorus]
+| Em E7 | Am | D7 E7 | Am Em |
+| Am Em | Em | Em |
+
+[Outro chorus]
+| E7 Em | Em E7 | G Am | D E7 |
+| D Am | A7 Em | G Em | Em |
+| Em | Em E7 | G Am | D E7 |
+| D Am | A7 Em | G Em | Em |
+| Em | Em E7 | G Am | D E7 |
+| D Am | A7 Em | G Em | Em |
+| Em | Em E7 | D Am | D E7 |
+| D Am | A7 Am | Em | Em |
+| Em | Em |

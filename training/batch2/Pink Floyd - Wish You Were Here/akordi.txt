@@ -1,0 +1,43 @@
+[Dio 1]
+Takt: 4/4
+| N Dm | Gm Em | Gm G | Gm Em |
+| Gm G | Gm G | A7 G | Gm G |
+
+[Dio 2]
+| A7 G | Gm | Gm G | G |
+| G | Em | G | G |
+
+[Dio 3]
+| A7 G | G | A7 G | Gm |
+| C | D | Am | Gm |
+
+[Dio 4]
+| D | C | Am | Gm |
+| C | D | Am | Gm |
+
+[Dio 5]
+| D | C | Am | G |
+| Gm Em | Gm G | Gm | Gm G |
+
+[Dio 6]
+| Gm G | A7 G | Gm G | Gm |
+| Gm | C | D | Am |
+
+[Dio 7]
+| Gm | D | C | Am |
+| Gm G | Em | Gm G | Gm Em |
+
+[Dio 8]
+| Gm G | Gm G | A7 G | Gm G |
+| Gm G | Gm | Gm G | Gm |
+
+[Dio 9]
+| Gm G | Gm | Gm G | Gm G |
+| A7 G | Gm G | A7 G | Gm |
+
+[Dio 10]
+| Gm G | Gm Em | Gm G | Gm |
+| Gm G | Gm G | A7 G | Gm G |
+
+[Dio 11]
+| A7 G | Gm |

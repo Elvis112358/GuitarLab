@@ -1,0 +1,6 @@
+Nacrt akordi.txt napravljen iz GP fajla (2026-12-05, Claude), nije provjeren.
+GP: pjesma.gp4; tempo 93 (promjene: [75, 93]); taktova 127, s ponavljanjima 127; akordi iz traka: ['Acoustic Rhythm', 'Acoustic Guitar', 'Synth Strings', 'Piano', 'String Ensemble', 'Banjo']; bas: ['Bass']
+Akordi su izvedeni iz nota pratećih traka po taktu (pola takta u 4/4), osim gdje GP ima upisano ime akorda. Dijelovi su iz oznaka u GP-u; gdje ih nema, „Dio N“ na svakih 8 taktova. Ponavljanja su raspisana.
+Tekst pjesme nije upisan (GP ga nema).
+Čeka mp3 (ista verzija kao GP): tek tada se provjeri tonalitet/štim snimka i raspored.
+Sumnjivi rijetki akordi (provjeriti, mogu biti prolazni tonovi ili fill): A, Cm, E7, Em, Fm, G7

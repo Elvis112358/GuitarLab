@@ -1,0 +1,44 @@
+[Dio 1]
+Takt: 4/4
+| N | Fm G# | E7 C#m | Fm G# |
+| A# Fm | Fm G# | G# C#m | Fm G# |
+
+[Dio 2]
+| Cm C | Fm G# | G# | Fm G# |
+| Cm C | C# G# | A#m C# | C# Fm |
+
+[Dio 3]
+| Cm C | C# Fm | A#m C# | G# Cm |
+| Fm | F7 G# | A#7 C#m | Fm G# |
+
+[Dio 4]
+| A#7 A#m | Fm | Fm | F7 C# |
+| C | Fm G# | G# C#m | Fm G# |
+
+[Dio 5]
+| Cm C | Fm G# | A#7 G# | Fm G# |
+| Cm C | Fm G# | D# A# | Fm G# |
+
+[Dio 6]
+| A#7 C | Fm G# | A#7 | Fm G# |
+| Cm C | C# G# | A#m Fm | C# G# |
+
+[Dio 7]
+| Fm Em | C# G# | A#m Fm | Fm A#m |
+| C7 Cm | Fm D#m | Gm C#m | C# D#m |
+
+[Dio 8]
+| Cm C | Fm G# | A# C | A#m D#m |
+| Fm Cm | Fm G# | D# A# | Fm G# |
+
+[Dio 9]
+| A#7 C | Fm G# | A#7 | Fm G# |
+| Cm C | C# G# | A#m C# | C# Fm |
+
+[Dio 10]
+| Cm C | C# Fm | A#m C# | G# Cm |
+| Fm | C# G# | A#m C# | C# Fm |
+
+[Dio 11]
+| Cm C | C# Fm | A#m C# | G# Cm |
+| Fm | Fm | Fm | Fm |

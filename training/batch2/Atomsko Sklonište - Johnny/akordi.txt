@@ -1,0 +1,72 @@
+[Dio 1]
+Takt: 4/4
+| Am E7 | Am A7 | Am E7 | Am A7 |
+| Am E7 | Am A7 | Am E7 | Am A7 |
+
+[Dio 2]
+| Am E7 | Am A7 | Am E7 | Am A7 |
+| Am E7 | Am A7 | Am E7 | Am A7 |
+
+[Dio 3]
+| Am E7 | Am A7 | Am E7 | Am A7 |
+| Am E7 | Am A7 | Gm | Dm |
+
+[Dio 4]
+| Am E7 | Am A7 | Am E7 | Am A7 |
+| Am E7 | Am A7 | Am E7 | Am A7 |
+
+[Dio 5]
+| Am E7 | Am A7 | Am E7 | Am A7 |
+| Am E7 | Am A7 | Am E7 | Am A7 |
+
+[Dio 6]
+| Am E7 | Am A7 | Am E7 | Am A7 |
+| Am E7 | Dm | Gm | Cm Gm |
+
+[Dio 7]
+| Gm Dm | D7 Gm | Gm Cm | Gm |
+| Gm Cm | Gm | D7 | Gm |
+
+[Dio 8]
+| Cm Dm | Gm | Dm | Dm |
+| Am E7 | Am A7 | Am E7 | Am A7 |
+
+[Dio 9]
+| Am E7 | Am A7 | Am E7 | Am A7 |
+| Am E7 | Am A7 | Am E7 | Am A7 |
+
+[Dio 10]
+| Am E7 | Am A7 | Am E7 | Am A7 |
+| Gm | Dm | Am E7 | Am A7 |
+
+[Dio 11]
+| Am E7 | Am A7 | Gm | Dm |
+| Fm | Gm | Am | Am |
+
+[Dio 12]
+| Fm | Gm | Am | Am |
+| Fm | Gm | Am | Am |
+
+[Dio 13]
+| Fm | Gm | Am | Am |
+| Fm | Gm | Am | Am |
+
+[Dio 14]
+| Am | Am | D | D |
+| Am E7 | Am A7 | Am E7 | Am A7 |
+
+[Dio 15]
+| Am E7 | Am A7 | Am E7 | Am A7 |
+| Am E7 | Am A7 | Am E7 | Am A7 |
+
+[Dio 16]
+| Am E7 | Am A7 | Am E7 | Am A7 |
+| Am E7 | Am A7 | Am E7 | Am A7 |
+
+[Dio 17]
+| Am E7 | Am A7 | Gm | Cm Gm |
+| Gm Dm | D7 Gm | Gm Cm | Gm |
+
+[Dio 18]
+| Gm Cm | Gm | D7 | Gm |
+| Cm Dm | Dm | Dm |

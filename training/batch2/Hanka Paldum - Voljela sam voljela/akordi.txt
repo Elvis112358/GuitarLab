@@ -1,0 +1,44 @@
+[Dio 1]
+Takt: 7/8
+| N | Dm | C | C |
+| Dm | Dm | C | C |
+
+[Dio 2]
+| Dm | Dm | Dm | Dm |
+| Dm | C | C | C |
+
+[Dio 3]
+| Dm | Dm | Dm | Dm |
+| Dm | C | C | C |
+
+[Dio 4]
+| Dm | Dm | C | F |
+| Gm | Dm | Gm | Dm |
+
+[Dio 5]
+| C | Dm | C | F |
+| Gm | Dm | Gm | Dm |
+
+[Dio 6]
+| C | Dm | Dm | Dm |
+| C | C | Dm | Dm |
+
+[Dio 7]
+| C | C | Dm | Dm |
+| Dm | Dm | Dm | C |
+
+[Dio 8]
+| C | C | Dm | Dm |
+| Dm | Dm | Dm | C |
+
+[Dio 9]
+| C | C | Dm | Dm |
+| C | F | Gm | Dm |
+
+[Dio 10]
+| Gm | Dm | C | Dm |
+| C | F | Gm | Dm |
+
+[Dio 11]
+| Gm | Dm | C | Dm |
+| Dm |

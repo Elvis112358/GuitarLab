@@ -1,0 +1,56 @@
+[Dio 1]
+Takt: 4/4
+| N | Dm | Dm | Dm |
+| Dm |
+
+[Intro]
+| Dm C | Dm | A# C | F Em |
+| Dm C | Dm | A# C | F Em |
+
+[Verse]
+| Dm C | Dm | A# C | F |
+| Dm C | Dm | A# C | F |
+| Dm C | Dm | A# C | F |
+
+[Bridge]
+| A# Fm | C Em | F | A# F |
+| Gm | Dm | Dm C |
+
+[Chorus]
+| Dm | A# | F | C |
+| Dm | A# | F | C |
+| Dm | A# | F | C |
+| A# | Gm Am | Dm | Dm |
+
+[Verse]
+| Dm | Dm | A# C | F |
+| Dm | Dm | A# C | F |
+| Dm | Dm | A# C | F |
+
+[Bridge]
+| A# | C | F | A# |
+| Gm | Dm Fm | Dm C |
+
+[Chorus]
+| Dm | A# | F | C |
+| Dm | A# | F | C |
+| Dm | A# | F | C |
+| A# F | Gm Am | A# | A# |
+
+[Chorus]
+| Dm | A# | Dm | Dm |
+| Dm | A# | F | A |
+| Dm | A# | F | C |
+| A# | Gm Am |
+
+[Interlude]
+| Dm | Dm | Dm | A# |
+| Dm Am | Dm G7 | A# F | Gm Am |
+| A# | Gm Am | Dm | Dm |
+
+[Outro chorus]
+| Dm Fm | A# | F | C E7 |
+| Dm Fm | A# | F | C Cm |
+| Dm | A# G7 | F | C Am |
+| A# | Gm Am | Dm | Dm |
+| Dm | Dm |
