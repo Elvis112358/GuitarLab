@@ -83,7 +83,14 @@ const GL = (() => {
     return push ? pushBoundary(ch, b, t) : setBoundary(ch, b, t);
   }
 
-  return {setBoundary, pushBoundary, setTextStart, setTextEnd, tapStartIndex, confirmAll, resizeEdge};
+  // Koji akord potvrđuje „Potvrdi akord“: dok pjesma svira onaj koji se čuje, u pauzi izabrani.
+  // Dio van teksta (X) se ne potvrđuje; -1 = nema šta.
+  function confirmTarget(ch, playing, now, sel) {
+    const i = playing ? ch.findIndex(c => now >= c.s && now < c.e) : sel;
+    return i >= 0 && i < ch.length && ch[i].c !== "X" ? i : -1;
+  }
+
+  return {setBoundary, pushBoundary, setTextStart, setTextEnd, tapStartIndex, confirmAll, resizeEdge, confirmTarget};
 })();
 
 if (typeof module !== "undefined") module.exports = GL;

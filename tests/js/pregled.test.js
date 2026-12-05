@@ -93,3 +93,11 @@ test("song start and end edges do not move", () => {
   assert.strictEqual(GL.resizeEdge(ch, 0, "start", 0.5, false), false);
   assert.strictEqual(GL.resizeEdge(ch, 1, "end", 3.5, true), false);
 });
+
+test("while playing, confirm targets the chord that is sounding, not the selected one", () => {
+  const ch = mk(["X", 0, 1], ["Bm", 1, 2], ["F#", 2, 4]);
+  assert.strictEqual(GL.confirmTarget(ch, true, 2.5, 1), 2);
+  assert.strictEqual(GL.confirmTarget(ch, false, 2.5, 1), 1);    // pauza: izabrani
+  assert.strictEqual(GL.confirmTarget(ch, true, 0.5, 2), -1);    // svira dio van teksta: ništa
+  assert.strictEqual(GL.confirmTarget(ch, false, 0.5, -1), -1);  // ništa izabrano
+});
