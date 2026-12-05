@@ -1,0 +1,233 @@
+"""Red poslova: redoslijed, dvije trake, napredak, greške, otkazivanje cijelog stabla procesa."""
+import subprocess
+import sys
+import time
+from urllib.parse import quote
+
+import pytest
+
+from desktop.envs import venv_python
+from desktop.jobs import JobQueue, commands_for
+from desktop.library import resolve
+from tests.desktop.conftest import DJ, QUEEN, SMAK, make_client, make_library
+
+PY = sys.executable
+
+
+def wait_for(cond, timeout=15.0):
+    end = time.time() + timeout
+    while time.time() < end:
+        if cond():
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def script(code: str) -> list[str]:
+    return [PY, "-c", code]
+
+
+def waits_for(flag) -> str:
+    return f"import time,pathlib\nwhile not pathlib.Path(r'{flag}').exists(): time.sleep(0.05)\n"
+
+
+@pytest.fixture
+def lib(tmp_path):
+    return make_library(tmp_path), tmp_path
+
+
+def queue(tmp_path, table):
+    """table: (kind, song_id) → [(naziv, komanda)]."""
+    q = JobQueue(tmp_path, commands=lambda kind, ref, root: table[(kind, ref.id)])
+    return q
+
+
+def test_jobs_run_in_order_one_at_a_time(lib):
+    s, root = lib
+    a, b = resolve(s, f"training:{SMAK}"), resolve(s, f"training:{DJ}")
+    q = queue(root, {("razdvajanje", a.id): [("razdvajanje", script(waits_for(root / "f1")))],
+                     ("razdvajanje", b.id): [("razdvajanje", script("pass"))]})
+    try:
+        j1, j2 = q.submit("razdvajanje", a), q.submit("razdvajanje", b)
+        assert wait_for(lambda: j1.state == "radi")
+        time.sleep(0.3)
+        assert j2.state == "ceka"
+        (root / "f1").write_text("")
+        assert wait_for(lambda: j1.state == "gotovo" and j2.state == "gotovo")
+    finally:
+        q.shutdown()
+
+
+def test_light_lane_runs_beside_heavy(lib):
+    s, root = lib
+    a = resolve(s, f"training:{SMAK}")
+    q = queue(root, {("analiza", a.id): [("akordi", script(waits_for(root / "f1")))],
+                     ("priprema", a.id): [("priprema", script("pass"))]})
+    try:
+        heavy, light = q.submit("analiza", a), q.submit("priprema", a)
+        assert (heavy.lane, light.lane) == ("teski", "laki")
+        assert wait_for(lambda: light.state == "gotovo")
+        assert heavy.state == "radi"
+    finally:
+        (root / "f1").write_text("")
+        q.shutdown()
+
+
+def test_progress_lines_update_job(lib):
+    s, root = lib
+    a = resolve(s, f"training:{SMAK}")
+    code = ("import json,sys,time,pathlib\nprint('nije json');print(json.dumps({'korak':'demucs6s','gotovo':0.5}),flush=True)\n"
+            + waits_for(root / "f1"))
+    q = queue(root, {("razdvajanje", a.id): [("razdvajanje", script(code))]})
+    try:
+        j = q.submit("razdvajanje", a)
+        assert wait_for(lambda: j.step == "demucs6s")
+        assert j.progress == 0.5 and j.command == "razdvajanje"
+        (root / "f1").write_text("")
+        assert wait_for(lambda: j.state == "gotovo")
+    finally:
+        q.shutdown()
+
+
+def test_error_keeps_last_stderr_line(lib):
+    s, root = lib
+    a = resolve(s, f"training:{SMAK}")
+    code = "import sys\nsys.stderr.write('x\\nGreška: nema fajla\\n\\n');sys.exit(1)"
+    q = queue(root, {("analiza", a.id): [("razdvajanje", script(code)), ("akordi", script("open('ne_smije','w')"))]})
+    try:
+        j = q.submit("analiza", a)
+        assert wait_for(lambda: j.state == "greska")
+        assert j.error == "Greška: nema fajla"
+        assert not (root / "ne_smije").exists()
+    finally:
+        q.shutdown()
+
+
+def _alive(pid: int) -> bool:
+    if sys.platform == "win32":
+        out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True).stdout
+        return str(pid) in out
+    import os
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+
+
+def test_cancel_kills_grandchild(lib):
+    s, root = lib
+    a = resolve(s, f"training:{SMAK}")
+    pidfile = root / "pid.txt"
+    child = f"import os,time;open(r'{pidfile}','w').write(str(os.getpid()));time.sleep(60)"
+    code = f"import subprocess,sys,time\nsubprocess.Popen([sys.executable,'-c',{child!r}])\ntime.sleep(60)"
+    q = queue(root, {("razdvajanje", a.id): [("razdvajanje", script(code))]})
+    try:
+        j = q.submit("razdvajanje", a)
+        assert wait_for(lambda: pidfile.exists() and pidfile.read_text())
+        pid = int(pidfile.read_text())
+        assert _alive(pid)
+        q.cancel(j.id)
+        assert wait_for(lambda: j.state == "otkazano")
+        assert wait_for(lambda: not _alive(pid), 5)
+    finally:
+        q.shutdown()
+
+
+def test_cancel_removes_unfinished_steps(lib):
+    s, root = lib
+    a = resolve(s, f"training:{SMAK}")
+    step = a.work_dir / "sep" / "demucs6s"
+    done = a.work_dir / "sep" / "gotov"
+    code = (f"import pathlib,time\np=pathlib.Path(r'{step}');p.mkdir(parents=True);(p/'.nedovrseno').write_text('')\n"
+            f"pathlib.Path(r'{done}').mkdir(parents=True)\ntime.sleep(60)")
+    q = queue(root, {("razdvajanje", a.id): [("razdvajanje", script(code))]})
+    try:
+        j = q.submit("razdvajanje", a)
+        assert wait_for(lambda: (step / ".nedovrseno").exists())
+        q.cancel(j.id)
+        assert wait_for(lambda: j.state == "otkazano")
+        assert not step.exists() and done.exists()
+    finally:
+        q.shutdown()
+
+
+def test_cancel_waiting_job(lib):
+    s, root = lib
+    a, b = resolve(s, f"training:{SMAK}"), resolve(s, f"training:{DJ}")
+    q = queue(root, {("razdvajanje", a.id): [("razdvajanje", script(waits_for(root / "f1")))],
+                     ("razdvajanje", b.id): [("razdvajanje", script("open('ne_smije','w')"))]})
+    try:
+        j1, j2 = q.submit("razdvajanje", a), q.submit("razdvajanje", b)
+        q.cancel(j2.id)
+        assert j2.state == "otkazano"
+        (root / "f1").write_text("")
+        assert wait_for(lambda: j1.state == "gotovo")
+        time.sleep(0.3)
+        assert not (root / "ne_smije").exists()
+    finally:
+        q.shutdown()
+
+
+def test_same_job_not_duplicated(lib):
+    s, root = lib
+    a = resolve(s, f"training:{SMAK}")
+    q = queue(root, {("analiza", a.id): [("akordi", script(waits_for(root / "f1")))]})
+    try:
+        assert q.submit("analiza", a).id == q.submit("analiza", a).id
+        assert q.for_song(a.id).kind == "analiza"
+    finally:
+        (root / "f1").write_text("")
+        q.shutdown()
+
+
+def test_venv_python_both_layouts(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        venv_python(tmp_path, ".venv-sep")
+    (tmp_path / ".venv-sep" / "bin").mkdir(parents=True)
+    (tmp_path / ".venv-sep" / "bin" / "python").write_text("")
+    assert venv_python(tmp_path, ".venv-sep") == tmp_path / ".venv-sep" / "bin" / "python"
+    (tmp_path / ".venv-sep" / "Scripts").mkdir()
+    (tmp_path / ".venv-sep" / "Scripts" / "python.exe").write_text("")
+    assert venv_python(tmp_path, ".venv-sep") == tmp_path / ".venv-sep" / "Scripts" / "python.exe"
+
+
+def test_commands_for_real_kinds(lib):
+    s, root = lib
+    (root / ".venv-sep" / "Scripts").mkdir(parents=True)
+    (root / ".venv-sep" / "Scripts" / "python.exe").write_text("")
+    q = resolve(s, f"batch2:{QUEEN}")
+    (name, cmd), = commands_for("razdvajanje", q, root)
+    assert name == "razdvajanje" and cmd[1:4] == ["-m", "tools.razdvoji", QUEEN]
+    assert cmd[cmd.index("--training") + 1] == str(root / "training" / "batch2") and cmd[-1] == "--progress"
+    names = [n for n, _ in commands_for("analiza", q, root)]
+    assert names == ["razdvajanje", "akordi"]
+    (n, cmd), = commands_for("priprema", q, root)
+    assert cmd[1:4] == ["-m", "desktop.priprema", QUEEN] and cmd[cmd.index("--gt") + 1] == str(root / "ground_truth")
+    with pytest.raises(ValueError):
+        commands_for("nesto", q, root)
+
+
+def test_jobs_routes(lib):
+    s, root = lib
+    sid = f"training:{SMAK}"
+    q = queue(root, {("razdvajanje", sid): [("razdvajanje", script("pass"))]})
+    with make_client(s, dist=root / "nema", jobs=q) as c:
+        r = c.post(f"/api/songs/{quote(sid, safe='')}/jobs", json={"vrsta": "razdvajanje"})
+        assert r.status_code == 200 and r.json()["kind"] == "razdvajanje"
+        jid = r.json()["id"]
+        assert wait_for(lambda: c.get("/api/jobs").json()["jobs"][0]["state"] == "gotovo")
+        song = next(x for x in c.get("/api/songs").json()["songs"] if x["id"] == sid)
+        assert song["posao"]["id"] == jid
+        assert c.post(f"/api/songs/{quote(sid, safe='')}/jobs", json={"vrsta": "brisanje"}).status_code == 400
+        assert c.post("/api/jobs/nema/cancel", json={}).status_code == 404
+        assert c.post(f"/api/jobs/{jid}/cancel", json={}).json()["state"] == "gotovo"
+
+
+def test_upload_starts_analysis(lib):
+    s, root = lib
+    q = JobQueue(root, commands=lambda kind, ref, r: [("akordi", script("pass"))])
+    with make_client(s, dist=root / "nema", jobs=q) as c:
+        r = c.post("/api/songs/upload", params={"name": "Nova.mp3"}, content=b"ID3" + bytes(10),
+                   headers={"Content-Type": "audio/mpeg"})
+        assert r.json()["job"]["kind"] == "analiza"

@@ -8,7 +8,17 @@ from engine.config import AnalysisConfig
 BASE = "http://127.0.0.1:47800"
 
 
+def idle_queue(root):
+    """Red poslova koji ništa ne pokreće (testovi nikad ne pokreću pravo razdvajanje)."""
+    import sys
+
+    from desktop.jobs import JobQueue
+    return JobQueue(root, commands=lambda kind, ref, r: [(kind, [sys.executable, "-c", "pass"])])
+
+
 def make_client(settings=None, dist=None, **kw) -> TestClient:
+    from pathlib import Path
+    kw.setdefault("jobs", idle_queue(Path(dist or ".").parent))
     app = create_app(settings or Settings(), AnalysisConfig(), 47800, dist, **kw)
     return TestClient(app, base_url=BASE)
 

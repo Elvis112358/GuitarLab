@@ -1,5 +1,6 @@
 """FastAPI aplikacija programa za računar."""
 import shutil
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
@@ -8,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from desktop.guard import GuardMiddleware
+from desktop.jobs import JobQueue
 from desktop.library import (STEMS, SongRef, audio_file, list_songs, resolve, safe_folder_name, song_state,
                              unique_folder)
 from desktop.player import SERVED_STEMS, player_data
@@ -24,8 +26,17 @@ NO_BUILD = ("<!doctype html><meta charset=utf-8><title>GuitarLab</title>"
 
 
 def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int = 47800,
-               dist: Path | None = None, *, max_upload: int = MAX_UPLOAD) -> FastAPI:
-    app = FastAPI(title="GuitarLab", docs_url=None, redoc_url=None, openapi_url=None)
+               dist: Path | None = None, *, max_upload: int = MAX_UPLOAD,
+               jobs: JobQueue | None = None) -> FastAPI:
+    jobs = jobs or JobQueue(ROOT)
+
+    @asynccontextmanager
+    async def lifespan(app):
+        yield
+        jobs.shutdown()  # gašenje servera gasi i posao u toku
+
+    app = FastAPI(title="GuitarLab", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+    app.state.jobs = jobs
     app.state.settings = settings
     app.state.cfg = cfg or AnalysisConfig()
 
@@ -52,9 +63,32 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
         return FileResponse(path, media_type=MEDIA.get(path.suffix.lower(), "application/octet-stream"),
                             headers={"Cache-Control": "no-store"})
 
+    def job_of(song_id: str) -> dict | None:
+        j = jobs.for_song(song_id)
+        return j.to_dict() if j else None
+
     @app.get("/api/songs")
     def songs():
-        return {"songs": [song_state(r) for r in list_songs(app.state.settings)]}
+        return {"songs": [song_state(r, job_of(r.id)) for r in list_songs(app.state.settings)]}
+
+    @app.get("/api/jobs")
+    def job_list():
+        return {"jobs": [j.to_dict() for j in jobs.list()]}
+
+    @app.post("/api/songs/{song_id}/jobs")
+    def start_job(song_id: str, body: dict):
+        ref = song(song_id)
+        try:
+            return jobs.submit(str(body.get("vrsta")), ref).to_dict()
+        except (ValueError, FileNotFoundError) as e:
+            raise HTTPException(400, str(e))
+
+    @app.post("/api/jobs/{job_id}/cancel")
+    def cancel_job(job_id: str):
+        try:
+            return jobs.cancel(job_id).to_dict()
+        except KeyError:
+            raise HTTPException(404, "Nema tog posla")
 
     @app.post(UPLOAD_PATH)
     async def upload(request: Request, name: str):
@@ -85,7 +119,12 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
             part.unlink(missing_ok=True)
             shutil.rmtree(target, ignore_errors=True)
             raise
-        return {"id": f"{src.key}:{folder}", "job": None}
+        song_id = f"{src.key}:{folder}"
+        try:
+            job = jobs.submit("analiza", resolve(app.state.settings, song_id)).to_dict()
+        except (KeyError, ValueError, FileNotFoundError):
+            job = None
+        return {"id": song_id, "job": job}
 
     @app.get("/api/songs/{song_id}/audio")
     def audio(song_id: str):

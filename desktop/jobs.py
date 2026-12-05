@@ -1,0 +1,199 @@
+"""Poslovi u pozadini: razdvajanje traka (.venv-sep), analiza i priprema pregleda (.venv), kao zasebni procesi.
+
+Dvije trake: „teski“ (razdvajanje, analiza: cijeli procesor) i „laki“ (priprema pregleda); u svakoj jedan posao
+u isto vrijeme, redom predaje.
+"""
+import itertools
+import json
+import os
+import shutil
+import subprocess
+import sys
+import threading
+from collections import deque
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from desktop.envs import kill_tree, popen_kwargs, venv_python
+from desktop.library import MARKER, STEMS, SongRef, stems_ready
+
+KINDS = ("razdvajanje", "analiza", "priprema")
+LANE = {"razdvajanje": "teski", "analiza": "teski", "priprema": "laki"}
+
+
+def commands_for(kind: str, ref: SongRef, root: Path) -> list[tuple[str, list[str]]]:
+    src = ref.source
+    split = ("razdvajanje", [str(venv_python(root, ".venv-sep")), "-m", "tools.razdvoji", ref.folder,
+                             "--training", str(src.training), "--work", str(src.work), "--progress"])
+    if kind == "razdvajanje":
+        return [split]
+    if kind == "analiza":
+        chords = ("akordi", [sys.executable, "-m", "engine", "analyze-stems", str(ref.work_dir / STEMS)])
+        return [chords] if stems_ready(ref.work_dir) else [split, chords]
+    if kind == "priprema":
+        return [("priprema", [sys.executable, "-m", "desktop.priprema", ref.folder, "--training", str(src.training),
+                              "--work", str(src.work), "--gt", str(src.gt)])]
+    raise ValueError(f"Nepoznata vrsta posla: {kind}")
+
+
+def cleanup_unfinished(work_dir: Path) -> None:
+    """Folderi koraka s oznakom .nedovrseno (prekinut posao) se brišu."""
+    dirs = [d for d in (Path(work_dir) / "sep").glob("*") if d.is_dir()] + [Path(work_dir) / STEMS]
+    for d in dirs:
+        if (d / MARKER).exists():
+            shutil.rmtree(d, ignore_errors=True)
+
+
+_ids = itertools.count(1)
+
+
+@dataclass
+class Job:
+    song_id: str
+    kind: str
+    commands: list[tuple[str, list[str]]]
+    work_dir: Path
+    id: str = field(default_factory=lambda: f"p{next(_ids)}")
+    state: str = "ceka"  # ceka | radi | gotovo | greska | otkazano
+    command: str | None = None
+    step: str | None = None
+    progress: float = 0.0
+    error: str | None = None
+    proc: subprocess.Popen | None = field(default=None, repr=False)
+    cancelled: bool = False
+
+    @property
+    def lane(self) -> str:
+        return LANE[self.kind]
+
+    @property
+    def steps(self) -> list[str]:
+        return [name for name, _ in self.commands]
+
+    def to_dict(self) -> dict:
+        return {"id": self.id, "song_id": self.song_id, "kind": self.kind, "lane": self.lane, "steps": self.steps,
+                "state": self.state, "command": self.command, "step": self.step, "progress": self.progress,
+                "error": self.error}
+
+
+class JobQueue:
+    def __init__(self, root: Path, commands=commands_for, popen=subprocess.Popen):
+        self.root, self.commands, self.popen = Path(root), commands, popen
+        self.jobs: list[Job] = []
+        self.waiting = {lane: deque() for lane in ("teski", "laki")}
+        self.cond = threading.Condition()
+        self.closed = False
+        self.workers = [threading.Thread(target=self._worker, args=(lane,), daemon=True) for lane in self.waiting]
+        for w in self.workers:
+            w.start()
+
+    def submit(self, kind: str, ref: SongRef) -> Job:
+        if kind not in KINDS:
+            raise ValueError(f"Nepoznata vrsta posla: {kind}")
+        with self.cond:
+            for j in self.jobs:
+                if j.song_id == ref.id and j.kind == kind and j.state in ("ceka", "radi"):
+                    return j
+            job = Job(ref.id, kind, self.commands(kind, ref, self.root), ref.work_dir)
+            self.jobs.append(job)
+            self.waiting[job.lane].append(job)
+            self.cond.notify_all()
+            return job
+
+    def get(self, job_id: str) -> Job:
+        for j in self.jobs:
+            if j.id == job_id:
+                return j
+        raise KeyError(job_id)
+
+    def list(self) -> list[Job]:
+        return list(self.jobs)
+
+    def for_song(self, song_id: str) -> Job | None:
+        mine = [j for j in self.jobs if j.song_id == song_id]
+        active = [j for j in mine if j.state in ("ceka", "radi")]
+        return (active or mine or [None])[-1]
+
+    def cancel(self, job_id: str) -> Job:
+        with self.cond:
+            job = self.get(job_id)
+            if job.state == "ceka":
+                self.waiting[job.lane].remove(job)
+                job.state = "otkazano"
+                return job
+            if job.state != "radi":
+                return job
+            job.cancelled = True
+            proc = job.proc
+        if proc is not None:
+            kill_tree(proc)
+        return job
+
+    def shutdown(self) -> None:
+        with self.cond:
+            self.closed = True
+            running = [j for j in self.jobs if j.state == "radi"]
+            for lane in self.waiting.values():
+                for j in lane:
+                    j.state = "otkazano"
+                lane.clear()
+            self.cond.notify_all()
+        for j in running:
+            self.cancel(j.id)
+        for w in self.workers:
+            w.join(timeout=15)
+
+    # --- rad ---
+    def _worker(self, lane: str) -> None:
+        while True:
+            with self.cond:
+                while not self.waiting[lane] and not self.closed:
+                    self.cond.wait()
+                if self.closed:
+                    return
+                job = self.waiting[lane].popleft()
+                job.state = "radi"
+            self._run(job)
+
+    def _run(self, job: Job) -> None:
+        env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"}
+        for name, argv in job.commands:
+            job.command, job.step, job.progress = name, name, 0.0
+            err: list[str] = []
+            with self.cond:
+                if job.cancelled:
+                    break
+                job.proc = self.popen(argv, cwd=self.root, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                      text=True, encoding="utf-8", errors="replace", **popen_kwargs())
+            reader = threading.Thread(target=lambda: err.extend(job.proc.stderr), daemon=True)
+            reader.start()
+            for line in job.proc.stdout:
+                self._progress(job, line)
+            code = job.proc.wait()
+            reader.join(timeout=5)
+            if job.cancelled:
+                break
+            if code != 0:
+                lines = [ln.strip() for ln in err if ln.strip()]
+                job.error = lines[-1] if lines else f"Izlazni kod {code}"
+                job.state = "greska"
+                job.proc = None
+                cleanup_unfinished(job.work_dir)
+                return
+        job.proc = None
+        if job.cancelled:
+            cleanup_unfinished(job.work_dir)
+            job.state = "otkazano"
+        else:
+            job.state, job.progress = "gotovo", 1.0
+
+    @staticmethod
+    def _progress(job: Job, line: str) -> None:
+        line = line.strip()
+        if not line.startswith("{"):
+            return
+        try:
+            msg = json.loads(line)
+            job.step, job.progress = str(msg["korak"]), float(msg["gotovo"])
+        except (ValueError, KeyError, TypeError):
+            pass
