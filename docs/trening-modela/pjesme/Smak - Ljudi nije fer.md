@@ -1,6 +1,6 @@
 # Smak: „Ljudi nije fer“
 
-U pregledu od 2026-12-05, još nije potvrđena. Referenca za mjerenje je za sada prijedlog poravnanja (akordi iz teksta, vremena iz modela). Brojevi ispod se mijenjaju kad Elvis potvrdi pjesmu.
+Potvrđena 2026-12-05 (Elvis): akordi su tačni, u d-molu kao na snimku. **Tajming akorada je ponekad pomjeren; Elvis ga još dorađuje u pregledu** (otvoreno). Dok to ne bude gotovo, greške na granicama akorada su dijelom greške reference, a ne modela. Brojevi ispod do „Gustoća mjerenja“ su mjereni na ranijem prijedlogu poravnanja (isti akordi).
 
 ## Pjesma
 - 6/8, oko 185 BPM po četvrtini (dobra oko 123 BPM), 3:19.
@@ -59,3 +59,11 @@ Elvis je na Sinanu potvrdio E dur tamo gdje je v2 čuo Em. **v3** zato pušta ak
 - Mol i dur se na distorziranim gitarama ne čuju, zaključuju se iz tonaliteta. Tonalitet treba računati iz akorada, ne iz Krumhansla na chromi.
 - Pravilo tonaliteta pomaže rok pjesmama, a kvari pjesme s akordima van tonaliteta (hidžaz, posuđeni akordi). Prije usvajanja treba referenca za Sinana i još pjesama.
 - `softmax_scale` 20 pomaže na obje pjesme, a na Sinanu ne briše boje (B7 24 s, E7 22 s). Ne utiče na poravnanje s tekstom.
+
+## Gustoća mjerenja (2026-12-05, potvrđena referenca, v4)
+- Chroma se računa svakih 23 ms, a akord se bira jednom po udarcu (medijan chrome između dva udarca, pa Viterbi). Razmak udaraca je 0,46 s (oko 129 BPM). Akordi u referenci traju medijan 2 udarca, najkraći 0,9 udarca; 39% akorada je kraće od 2 udarca.
+- Referenca je poravnata na istu mrežu udaraca, pa promjena akorda između dva udarca ne može se vidjeti iz nje. Zato je „gornja granica“ po udarcu 100 i ništa ne govori; tek Elvisove ispravke tajminga pokazaće da li mreža udaraca gubi brze prelaze.
+- 79% vremena na kojem model griješi je unutar jednog udarca od promjene akorda: greške su na granicama, ne usred akorda.
+- Najslabiji dijelovi: Intro 2 (49,5; akordi oko 1 udarca), Intro 3 (45,5) i treći refren (59,6). Ostali dijelovi 75–98.
+- Mjerenje po pola udarca je gore (76,9 → 72,0), a manja „ljepljivost“ (`self_transition` 0,7 / 0,5 / 0,3) ne pomaže ni Intru 2 (49,5 / 49,5 / 45,0 / 42,7), a ruši ostalo (Smak 75,5 / 74,5 / 74,3, Bajaga 76,2 / 74,6 / 73,2).
+- Sljedeće: kad Elvis popravi tajming, ponoviti mjerenje; zatim probati granice akorada iz samog signala (nagla promjena chrome ili udar basa između udaraca) umjesto fiksne mreže.
