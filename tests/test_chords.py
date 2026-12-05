@@ -47,3 +47,10 @@ def test_param_changes_output(synth_stems):
     cfg.chords = dataclasses.replace(cfg.chords, self_transition=0.2)
     loose, _ = _recognize(synth_stems[0], cfg)
     assert len(loose) >= len(base)
+
+
+def test_large_softmax_scale_stays_finite(synth_stems, golden):
+    cfg = AnalysisConfig()
+    cfg.chords = dataclasses.replace(cfg.chords, softmax_scale=1000.0)
+    chords, _ = _recognize(synth_stems[0], cfg)
+    assert [c["c"] for c in chords] == [c["c"] for c in golden["chords"]]

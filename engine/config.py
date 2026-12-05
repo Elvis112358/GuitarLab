@@ -71,6 +71,7 @@ class AnalysisConfig:
     def from_dict(cls, d: dict) -> "AnalysisConfig":
         cfg = cls()
         _apply(cfg, d, "")
+        _validate(cfg)
         return cfg
 
     def to_dict(self) -> dict:
@@ -84,12 +85,47 @@ def load_config(path: Path | None) -> AnalysisConfig:
 
 
 def _type_ok(value, tp) -> bool:
-    origin = typing.get_origin(tp) or tp
     if tp is float:
         return isinstance(value, (int, float)) and not isinstance(value, bool)
     if tp is int:
         return isinstance(value, int) and not isinstance(value, bool)
-    return isinstance(value, origin)
+    origin, args = typing.get_origin(tp), typing.get_args(tp)
+    if origin is list:
+        return isinstance(value, list) and all(_type_ok(v, args[0]) for v in value)
+    if origin is dict:
+        return isinstance(value, dict) and all(_type_ok(k, args[0]) and _type_ok(v, args[1]) for k, v in value.items())
+    return isinstance(value, tp)
+
+
+def _check(ok: bool, name: str, rule: str) -> None:
+    if not ok:
+        raise ValueError(f"Parametar '{name}' {rule}")
+
+
+def _validate(cfg: "AnalysisConfig") -> None:
+    import librosa
+
+    for name in ("sr", "hop", "contour_step"):
+        _check(getattr(cfg, name) > 0, name, "mora biti veći od 0")
+    c = cfg.chords
+    for name in ("self_transition", "silence_ratio"):
+        _check(0 <= getattr(c, name) <= 1, f"chords.{name}", "mora biti između 0 i 1")
+    for name in ("bins_per_octave", "bass_octaves", "softmax_scale"):
+        _check(getattr(c, name) > 0, f"chords.{name}", "mora biti veći od 0")
+    _check(bool(c.qualities), "chords.qualities", "ne smije biti prazan")
+    try:
+        librosa.note_to_hz(c.bass_fmin)
+    except Exception:
+        raise ValueError(f"Parametar 'chords.bass_fmin' nije naziv note: {c.bass_fmin!r}") from None
+    for part in ("melody", "bass"):
+        n = getattr(cfg, part)
+        _check(0 <= n.min_prob <= 1, f"{part}.min_prob", "mora biti između 0 i 1")
+        _check(0 < n.fmin < n.fmax, f"{part}.fmin", f"mora biti veći od 0 i manji od {part}.fmax")
+        for name in ("hop", "frame_length"):
+            _check(getattr(n, name) > 0, f"{part}.{name}", "mora biti veći od 0")
+    f = cfg.fret
+    _check(len(f.tuning) > 0, "fret.tuning", "ne smije biti prazan")
+    _check(f.max_fret > 0, "fret.max_fret", "mora biti veći od 0")
 
 
 def _apply(obj, d: dict, prefix: str) -> None:

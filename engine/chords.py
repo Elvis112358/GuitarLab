@@ -46,7 +46,8 @@ def recognize_chords(chroma: np.ndarray, bass_chroma: np.ndarray, beats: Beats, 
     energy = np.linalg.norm(C, axis=0)
 
     K = len(labels)
-    prob = np.exp(score * p.softmax_scale)
+    z = score * p.softmax_scale
+    prob = np.exp(z - z.max(axis=0, keepdims=True))  # bez preljeva za veliki softmax_scale
     prob /= prob.sum(0, keepdims=True)
     trans = np.full((K, K), (1 - p.self_transition) / (K - 1))
     np.fill_diagonal(trans, p.self_transition)

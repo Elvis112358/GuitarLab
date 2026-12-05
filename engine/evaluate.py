@@ -49,12 +49,25 @@ def _intervals(segs: list[dict]) -> tuple[np.ndarray, list[str]]:
 def evaluate_chords(ref: list[dict], est: list[dict]) -> dict[str, float]:
     ref_iv, ref_lab = _intervals(ref)
     est_iv, est_lab = _intervals(est)
-    scores = mir_eval.chord.evaluate(ref_iv, ref_lab, est_iv, est_lab)
-    return {k: float(scores[k]) for k in CHORD_METRICS}
+    # procjena se reže na raspon reference; segmenti koji tako ostanu bez trajanja se izbace
+    est_iv, est_lab = mir_eval.util.adjust_intervals(est_iv, est_lab, ref_iv.min(), ref_iv.max(),
+                                                     mir_eval.chord.NO_CHORD, mir_eval.chord.NO_CHORD)
+    keep = est_iv[:, 1] > est_iv[:, 0]
+    est_iv, est_lab = est_iv[keep], [lab for lab, k in zip(est_lab, keep) if k]
+    intervals, r, e = mir_eval.util.merge_labeled_intervals(ref_iv, ref_lab, est_iv, est_lab)
+    durations = mir_eval.util.intervals_to_durations(intervals)
+    return {k: float(mir_eval.chord.weighted_accuracy(getattr(mir_eval.chord, k)(r, e), durations))
+            for k in CHORD_METRICS}
+
+
+BEAT_WINDOW = 0.07  # s, isti prozor kao mir_eval f_measure
 
 
 def evaluate_beats(ref: list[float], est: list[float]) -> float:
-    return float(mir_eval.beat.f_measure(np.asarray(ref, dtype=float), np.asarray(est, dtype=float)))
+    ref_a, est_a = np.asarray(ref, dtype=float), np.asarray(est, dtype=float)
+    if len(ref_a):  # udarci izvan raspona reference se ne broje
+        est_a = est_a[(est_a >= ref_a.min() - BEAT_WINDOW) & (est_a <= ref_a.max() + BEAT_WINDOW)]
+    return float(mir_eval.beat.f_measure(ref_a, est_a))
 
 
 def evaluate_song(gt: dict, analysis: dict) -> dict[str, float]:

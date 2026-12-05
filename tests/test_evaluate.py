@@ -49,3 +49,22 @@ def test_duration_mismatch():
 def test_compare_shows_delta():
     out = compare({"a": {"majmin": 0.5}}, {"a": {"majmin": 0.75}})
     assert "50.0 → 75.0 (+25.0)" in out
+
+
+def test_ref_ends_on_predicted_boundary():
+    ref = [seg("Bm", 0, 2), seg("F#", 2, 4)]
+    est = [seg("Bm", 0, 2), seg("F#", 2, 4), seg("E", 4, 6)]
+    assert evaluate_chords(ref, est)["majmin"] == pytest.approx(1.0)
+
+
+def test_ref_starts_on_predicted_boundary():
+    ref = [seg("F#", 2, 4)]
+    est = [seg("Bm", 0, 2), seg("F#", 2, 4)]
+    assert evaluate_chords(ref, est)["majmin"] == pytest.approx(1.0)
+
+
+def test_beats_cropped_to_reference_span():
+    from engine.evaluate import evaluate_beats
+    est = [0.5 * i for i in range(1, 480)]  # 4 minute, savršeni udarci
+    ref = [b for b in est if b <= 30]
+    assert evaluate_beats(ref, est) == pytest.approx(1.0)

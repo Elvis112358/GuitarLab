@@ -63,3 +63,9 @@ def test_analyze_song_mono_dsp_fallback(tmp_path):
     assert r.returncode == 0, r.stderr
     res = json.loads((tmp_path / "work" / "analysis.json").read_text(encoding="utf-8"))
     assert res["chords"] and res["engine"]["version"]
+
+
+def test_build_viewer_utf8(tmp_path):
+    r = _run("build_viewer.py", str(ROOT / "tests" / "fixtures" / "golden_synth.json"), str(tmp_path / "index.html"))
+    assert r.returncode == 0, r.stderr
+    assert "Bm" in (tmp_path / "index.html").read_text(encoding="utf-8")
