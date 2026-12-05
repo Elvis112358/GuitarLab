@@ -1,0 +1,67 @@
+// Logika granica stranice za pregled (tools/pregled.js); pokreće je tests/test_pregled_js.py.
+const test = require("node:test");
+const assert = require("node:assert");
+const GL = require("../../tools/pregled.js");
+
+const mk = (...spec) => spec.map(([c, s, e]) => ({c, s, e, sec: 0, flag: false, confirmed: false}));
+const shape = ch => ch.map(c => [c.c, c.s, c.e]);
+
+test("tap later than the current chord's end pushes following chords", () => {
+  const ch = mk(["Bm", 0, 2], ["F#", 2, 4], ["E", 4, 6], ["D", 6, 10]);
+  assert.ok(GL.pushBoundary(ch, 1, 4.5));
+  assert.deepStrictEqual(shape(ch), [["Bm", 0, 4.5], ["F#", 4.5, 4.6], ["E", 4.6, 6], ["D", 6, 10]]);
+  assert.ok(GL.pushBoundary(ch, 2, 7));
+  assert.deepStrictEqual(shape(ch), [["Bm", 0, 4.5], ["F#", 4.5, 7], ["E", 7, 7.1], ["D", 7.1, 10]]);
+});
+
+test("tap earlier than the previous chord's start pulls earlier chords back", () => {
+  const ch = mk(["Bm", 0, 2], ["F#", 2, 4], ["E", 4, 6], ["D", 6, 10]);
+  assert.ok(GL.pushBoundary(ch, 2, 1.5));
+  assert.deepStrictEqual(shape(ch), [["Bm", 0, 1.4], ["F#", 1.4, 1.5], ["E", 1.5, 6], ["D", 6, 10]]);
+});
+
+test("push that cannot fit returns false and changes nothing", () => {
+  const ch = mk(["Bm", 0, 2], ["F#", 2, 4], ["E", 4, 6]);
+  const before = shape(ch);
+  assert.strictEqual(GL.pushBoundary(ch, 1, 5.95), false);
+  assert.strictEqual(GL.pushBoundary(ch, 0, 1), false);
+  assert.deepStrictEqual(shape(ch), before);
+});
+
+test("strict setBoundary still refuses to cross neighbours", () => {
+  const ch = mk(["Bm", 0, 2], ["F#", 2, 4]);
+  assert.strictEqual(GL.setBoundary(ch, 1, 4.5), false);
+  assert.ok(GL.setBoundary(ch, 1, 2.5));
+  assert.deepStrictEqual(shape(ch), [["Bm", 0, 2.5], ["F#", 2.5, 4]]);
+});
+
+test("text start later than the first chord creates an X head", () => {
+  const ch = mk(["Bm", 0, 6], ["F#", 6, 8]);
+  assert.ok(GL.setTextStart(ch, 4));
+  assert.deepStrictEqual(shape(ch), [["X", 0, 4], ["Bm", 4, 6], ["F#", 6, 8]]);
+  assert.strictEqual(ch[0].sec, -1);
+  assert.ok(GL.setTextStart(ch, 3));
+  assert.deepStrictEqual(shape(ch), [["X", 0, 3], ["Bm", 3, 6], ["F#", 6, 8]]);
+  assert.ok(GL.setTextStart(ch, 0));
+  assert.deepStrictEqual(shape(ch), [["Bm", 0, 6], ["F#", 6, 8]]);
+});
+
+test("text end earlier than the last chord creates an X tail", () => {
+  const ch = mk(["Bm", 0, 6], ["F#", 6, 12]);
+  assert.ok(GL.setTextEnd(ch, 9));
+  assert.deepStrictEqual(shape(ch), [["Bm", 0, 6], ["F#", 6, 9], ["X", 9, 12]]);
+  assert.ok(GL.setTextEnd(ch, 12));
+  assert.deepStrictEqual(shape(ch), [["Bm", 0, 6], ["F#", 6, 12]]);
+});
+
+test("text start beyond the first chord's end is refused", () => {
+  const ch = mk(["Bm", 0, 2], ["F#", 2, 8]);
+  assert.strictEqual(GL.setTextStart(ch, 5), false);
+  assert.deepStrictEqual(shape(ch), [["Bm", 0, 2], ["F#", 2, 8]]);
+});
+
+test("tap start index follows playback, not an old selection", () => {
+  const ch = mk(["Bm", 0, 2], ["F#", 2, 4], ["E", 4, 6]);
+  assert.strictEqual(GL.tapStartIndex(ch, 3.0), 2);
+  assert.strictEqual(GL.tapStartIndex(ch, 0.5), 1);
+});

@@ -132,3 +132,9 @@ def test_save_rejects_gap_between_chords(server):
     data["chords"][1]["s"] += 0.5
     status, body = _post(url + "/api/save", {"data": data, "confirm": False})
     assert status == 400 and "akord" in body["error"].lower()
+
+
+def test_logic_script_served(server):
+    r = _get(server[0] + "/pregled.js")
+    assert r.status == 200 and "javascript" in r.headers["Content-Type"]
+    assert b"pushBoundary" in r.read()

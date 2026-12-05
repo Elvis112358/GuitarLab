@@ -66,6 +66,8 @@ kbd{border:1px solid var(--line);border-radius:4px;padding:0 5px;font-family:inh
   <span id="time">0:00 / 0:00</span>
   <label class="mut">Brzina <select id="speed"><option value="0.5">50 %</option><option value="0.75">75 %</option><option value="1" selected>100 %</option></select></label>
   <button id="tap" aria-pressed="false">Kucaj od ovdje</button>
+  <button id="textStart" title="Prvi akord iz teksta počinje ovdje; prije je dio van teksta">Tekst počinje ovdje</button>
+  <button id="textEnd" title="Zadnji akord iz teksta završava ovdje; poslije je dio van teksta">Tekst završava ovdje</button>
   <button id="nextFlag">Sljedeći označeni</button>
   <button id="confirmChord">Potvrdi akord</button>
   <span class="lbl">Mreža</span><button id="grid2">×2</button><button id="gridHalf">÷2</button>
@@ -79,10 +81,12 @@ kbd{border:1px solid var(--line);border-radius:4px;padding:0 5px;font-family:inh
 <section id="lyrics" aria-label="Tekst trenutnog dijela"></section>
 <p id="help" class="mut">
   Klik na akord: skok i izbor. <kbd>←</kbd>/<kbd>→</kbd> pomjera početak izabranog akorda za dobu, <kbd>Shift</kbd> za četvrtinu dobe.
+  Svira li se uvod ili kraj kojeg nema u tekstu: pusti do mjesta gdje tekst počinje (završava) i klikni „Tekst počinje ovdje“ („Tekst završava ovdje“).
   <kbd>Enter</kbd> potvrđuje akord. <kbd>Razmaknica</kbd> pušta/pauzira; u kucanju postavlja početak sljedećeg akorda. <kbd>Esc</kbd> izlazi iz kucanja.
 </p>
 <audio id="audio" src="/audio" preload="auto"></audio>
 
+<script src="/pregled.js"></script>
 <script>
 const PX = 70;            // piksela po sekundi
 const TAP_LATENCY = 0.05; // s, prosječno kašnjenje pritiska
@@ -194,14 +198,9 @@ function loop() { tick(false); requestAnimationFrame(loop); }
 
 function select(i) { sel = i; render(); }
 
-function setBoundary(i, t) {           // početak akorda i (= kraj akorda i-1)
-  if (i <= 0 || i >= data.chords.length) return false;
-  const prev = data.chords[i - 1], cur = data.chords[i];
-  if (t <= prev.s + 0.05 || t >= cur.e - 0.05) return false;
-  const v = +t.toFixed(3);
-  prev.e = v; cur.s = v;
-  setDirty(true);
-  return true;
+function snapped(t) {                  // na najbliži udarac ako je unutar četvrtine dobe
+  const b = nearestBeat(t);
+  return Math.abs(b - t) <= beatLen(t) / 4 ? b : t;
 }
 
 function move(dir, fine) {
@@ -213,17 +212,20 @@ function move(dir, fine) {
     const g = data.beat_grid, b = nearestBeat(c.s), k = g.indexOf(b);
     t = Math.abs(b - c.s) > 1e-3 ? (dir > 0 ? (g.find(x => x > c.s) ?? c.s) : ([...g].reverse().find(x => x < c.s) ?? c.s)) : (g[k + dir] ?? c.s);
   }
-  if (setBoundary(sel, t)) { c.confirmed = true; audio.currentTime = Math.max(0, t - 1); render(); }
+  if (GL.setBoundary(data.chords, sel, t)) { c.confirmed = true; setDirty(true); audio.currentTime = Math.max(0, t - 1); render(); }
+  else status("Granica ne može preći susjedni akord. Za veći pomak koristi kucanje.", "err");
 }
 
 function tapAt() {
   if (tapIdx >= data.chords.length) { status("Kucanje je stiglo do kraja pjesme.", "ok"); stopTap(); return; }
-  const raw = audio.currentTime - TAP_LATENCY, b = nearestBeat(raw);
-  const t = Math.abs(b - raw) <= beatLen(raw) / 4 ? b : raw;
-  if (setBoundary(tapIdx, t)) { data.chords[tapIdx].confirmed = true; sel = tapIdx; tapIdx++; render(); }
+  const t = snapped(audio.currentTime - TAP_LATENCY);
+  if (GL.pushBoundary(data.chords, tapIdx, t)) {
+    data.chords[tapIdx].confirmed = true; sel = tapIdx; tapIdx++; setDirty(true); render();
+    status(`Kucanje: sljedeći je ${data.chords[tapIdx]?.c ?? "kraj"}. Esc za kraj.`, "ok");
+  } else status(`Udarac u ${t.toFixed(2)} s nije primijenjen: ne stanu svi akordi do kraja pjesme.`, "err");
 }
 function startTap() {
-  tapping = true; tapIdx = Math.max(1, sel > 0 ? sel : data.chords.findIndex(c => audio.currentTime < c.e) + 1);
+  tapping = true; tapIdx = GL.tapStartIndex(data.chords, audio.currentTime);
   $("tap").classList.add("on"); $("tap").setAttribute("aria-pressed", "true");
   status(`Kucanje: razmaknica na početak akorda ${data.chords[tapIdx]?.c ?? ""} i svakog sljedećeg. Esc za kraj.`, "ok");
   if (audio.paused) audio.play();
@@ -258,6 +260,13 @@ $("nextFlag").onclick = () => {
   select(j); audio.currentTime = Math.max(0, data.chords[j].s - 1);
   document.querySelector(`.ch[data-i="${j}"]`)?.scrollIntoView({inline: "center", block: "nearest"});
 };
+function setTextEdge(fn, what) {
+  const t = snapped(audio.currentTime);
+  if (fn(data.chords, t)) { sel = -1; setDirty(true); render(); status(`${what} u ${t.toFixed(2)} s.`, "ok"); }
+  else status(`${what}: to mjesto je iza susjednog akorda; pomjeri reprodukciju bliže.`, "err");
+}
+$("textStart").onclick = () => setTextEdge(GL.setTextStart, "Tekst počinje");
+$("textEnd").onclick = () => setTextEdge(GL.setTextEnd, "Tekst završava");
 $("confirmChord").onclick = () => { if (sel >= 0) { data.chords[sel].confirmed = true; setDirty(true); render(); } };
 $("grid2").onclick = () => regrid(2);
 $("gridHalf").onclick = () => regrid(0.5);

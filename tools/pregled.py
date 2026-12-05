@@ -16,6 +16,7 @@ from engine.config import AnalysisConfig, load_config
 from tools.groundtruth import Paths, build_candidate, load_draft, save_ground_truth, song_paths
 
 PAGE = Path(__file__).with_name("pregled.html")
+LOGIC = Path(__file__).with_name("pregled.js")
 _RANGE = re.compile(r"bytes=(\d*)-(\d*)")
 _TYPES = {".mp3": "audio/mpeg", ".wav": "audio/wav"}
 
@@ -80,6 +81,8 @@ def make_server(song: str, p: Paths, cfg: AnalysisConfig, port: int = 0) -> Thre
             try:
                 if self.path in ("/", "/index.html"):
                     return self._send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
+                if self.path == "/pregled.js":
+                    return self._send(200, LOGIC.read_bytes(), "text/javascript; charset=utf-8")
                 if self.path == "/audio":
                     return self._audio()
                 if self.path == "/api/song":
