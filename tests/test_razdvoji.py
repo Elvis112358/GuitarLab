@@ -69,3 +69,89 @@ def test_mask_factor_reads_yaml_with_python_tuples():
     text = "model:\n  freqs_per_bands: !!python/tuple\n  - 2\n  - 4\n  mlp_expansion_factor: 1\n"
     assert mask_factor(text) == 1
     assert mask_factor("model:\n  dim: 384\n") == 4
+
+
+# --- napredak i nedovršeni koraci (bez PyTorcha: lažni separator) ---
+import json
+
+import soundfile as sf
+
+from tools import razdvoji
+
+
+class _FakeSep:
+    """Upiše trake kao audio-separator; gitara glasna ili tiha po potrebi."""
+    calls: list = []
+
+    def __init__(self, out, local, loud_guitar):
+        self.out, self.local, self.loud = out, local, loud_guitar
+
+    def separate(self, src):
+        _FakeSep.calls.append((self.out.name, self.local))
+        names = ("Guitar", "Other") if self.local else ("Vocals", "Bass", "Drums", "Guitar", "Piano", "Other")
+        for n in names:
+            amp = (0.5 if self.loud else 0.005) if n == "Guitar" else 0.05
+            sf.write(str(self.out / f"audio_({n})_x.wav"), np.full(100, amp, dtype=np.float32), 8000)
+
+
+@pytest.fixture
+def fake_sep(monkeypatch):
+    _FakeSep.calls = []
+    state = {"loud": False}
+    monkeypatch.setattr(razdvoji, "_separator", lambda out, local=None: _FakeSep(out, local, state["loud"]))
+    return state
+
+
+def _song(tmp_path):
+    (tmp_path / "training" / "P").mkdir(parents=True)
+    sf.write(str(tmp_path / "training" / "P" / "audio.wav"), np.zeros(100, dtype=np.float32), 8000)
+    return tmp_path / "training", tmp_path / "work"
+
+
+def test_unfinished_step_is_redone(tmp_path, fake_sep):
+    out = tmp_path / "sep" / "demucs6s"
+    out.mkdir(parents=True)
+    sf.write(str(out / "audio_(Vocals)_x.wav"), np.zeros(10, dtype=np.float32), 8000)
+    (out / razdvoji.MARKER).write_text("", encoding="utf-8")
+    files = razdvoji._run(out, tmp_path / "a.wav")
+    assert _FakeSep.calls == [("demucs6s", None)]
+    assert not (out / razdvoji.MARKER).exists() and set(files) == {"vocals", "bass", "drums", "guitar", "piano", "other"}
+
+
+def test_finished_step_is_reused(tmp_path, fake_sep):
+    out = tmp_path / "sep" / "demucs6s"
+    out.mkdir(parents=True)
+    sf.write(str(out / "audio_(Vocals)_x.wav"), np.zeros(10, dtype=np.float32), 8000)
+    assert set(razdvoji._run(out, tmp_path / "a.wav")) == {"vocals"} and _FakeSep.calls == []
+
+
+def test_marker_stays_when_separation_fails(tmp_path, monkeypatch):
+    class Boom:
+        def separate(self, src):
+            raise RuntimeError("pad")
+    monkeypatch.setattr(razdvoji, "_separator", lambda out, local=None: Boom())
+    out = tmp_path / "sep" / "demucs6s"
+    with pytest.raises(RuntimeError):
+        razdvoji._run(out, tmp_path / "a.wav")
+    assert (out / razdvoji.MARKER).exists()
+
+
+@pytest.mark.parametrize("loud,steps", [
+    (False, ["demucs6s", "spremanje"]),
+    (True, ["demucs6s", "becruily_guitar", "becruily_demucs6s", "spremanje"]),
+])
+def test_progress_steps_in_order(tmp_path, fake_sep, loud, steps):
+    fake_sep["loud"] = loud
+    training, work = _song(tmp_path)
+    rec = []
+    out, info = razdvoji.separate_song("P", training, work, progress=lambda k, g: rec.append((k, g)))
+    assert rec == [x for k in steps for x in ((k, 0.0), (k, 1.0))]
+    assert (out / "info.json").exists() and not (out / razdvoji.MARKER).exists()
+    assert info["guitar_model"] == ("becruily" if loud else "htdemucs_6s")
+
+
+def test_cli_progress_prints_json_lines(tmp_path, fake_sep, capsys):
+    training, work = _song(tmp_path)
+    assert razdvoji.main(["P", "--training", str(training), "--work", str(work), "--progress"]) == 0
+    lines = [ln for ln in capsys.readouterr().out.splitlines() if ln.startswith("{")]
+    assert lines and all(set(json.loads(ln)) == {"korak", "gotovo"} for ln in lines)
