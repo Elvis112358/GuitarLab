@@ -43,6 +43,16 @@ uv pip install --python .venv/Scripts/python.exe -r requirements-dev.txt   # osn
 
 Otvori `out/index.html`, klikni „Učitaj mp3“ i sviraj. Već razdvojene trake: `python -m engine analyze-stems work/pjesma/stems`. Parametri analize su u `engine/config.py`; izmjene se daju kao JSON preko `--config cfg.json` (npr. `{"chords": {"bass_weight": 0.4}}`).
 
+### Program za računar (admin verzija)
+
+Jedan program za sve pjesme: biblioteka, razdvajanje traka i analiza u pozadini, player s mikserom (karaoke, backing track) i pregled akorada. Treba `.venv` s `requirements-dev.txt` (FastAPI, uvicorn), `.venv-sep` za razdvajanje traka i Node.js za frontend.
+
+- **Windows:** dupli klik na `GuitarLab.cmd` u korijenu repoa (prečica na radnoj površini: desni klik → Pošalji na → Radna površina). Prvi put izgradi frontend (`app/`), pa pokrene server i otvori `http://127.0.0.1:47800/` u pregledniku. Prozor konzole ostaje otvoren dok program radi; zatvaranje prozora gasi program i posao u toku.
+- **Mac:** `GuitarLab.command` (isto, s `.venv/bin/python`).
+- Ručno: `.venv\Scripts\python -m desktop [--port 47800] [--settings guitarlab.json] [--no-browser]`. Ako program već radi, samo se otvori preglednik.
+
+Izvori pjesama su u `guitarlab.json` (ne commita se; primjer `guitarlab.example.json`): `training/`, `training/batch2/` i „Moje pjesme“ u `Dokumenti/GuitarLab`, gdje idu pjesme dodane prevlačenjem. Server sluša samo 127.0.0.1 i prima zahtjeve samo sa svoje stranice.
+
 ### Mjerenje tačnosti
 
 Provjereni akordi idu u `ground_truth/<pjesma>.json` (format u `engine/evaluate.py`), a analiza u `work/<pjesma>/analysis.json`.
