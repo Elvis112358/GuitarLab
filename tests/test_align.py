@@ -70,3 +70,34 @@ def test_too_many_chords_errors(synth_features):
 ])
 def test_transpose_label(label, semis, expected):
     assert transpose_label(label, semis) == expected
+
+
+def test_played_intro_is_x(tmp_path):
+    """Uvod koji tekst ne bilježi, a svira se (C pa F, nijedan ton zajednički s Bm), ostaje X."""
+    import soundfile as sf
+    from tests.synth import _tone
+    sr, seg = 22050, 2 * 22050
+    make_stems(tmp_path, intro_seconds=4.0)
+    o, _ = sf.read(str(tmp_path / "other.wav"))
+    b, _ = sf.read(str(tmp_path / "bass.wav"))
+    for i, (tri, root) in enumerate((([60, 64, 67], 48), ([53, 57, 60], 41))):
+        o[i * seg:(i + 1) * seg] = sum(_tone(p, seg, sr, 0.15) for p in tri)
+        b[i * seg:(i + 1) * seg] = _tone(root, seg, sr, 0.3)
+    sf.write(str(tmp_path / "other.wav"), o.astype(np.float32), sr)
+    sf.write(str(tmp_path / "bass.wav"), b.astype(np.float32), sr)
+    res = align_chart(parse_chart(chart_text()), *_features(tmp_path))
+    assert res.chords[0]["c"] == "X"
+    assert 3.5 <= res.chords[0]["e"] <= 4.5
+
+
+def test_silent_nc_is_n(tmp_path):
+    import soundfile as sf
+    sr = 22050
+    make_stems(tmp_path, seconds=16.0)
+    for n in ("other", "bass", "vocals"):
+        x, _ = sf.read(str(tmp_path / f"{n}.wav"))
+        x[8 * sr:10 * sr] = 0
+        sf.write(str(tmp_path / f"{n}.wav"), x.astype(np.float32), sr)
+    res = align_chart(parse_chart("[S]\nBm  F#  E  D\nt\nN.C.\n\nF#  E  D\nt\n"), *_features(tmp_path))
+    n = next(c for c in res.chords if c["c"] == "N")
+    assert abs(n["s"] - 8.0) <= 0.5 and abs(n["e"] - 10.0) <= 0.5

@@ -16,6 +16,7 @@ from engine.config import ChordParams
 OUTSIDE_QUANTILE = 0.2   # skor stanja X i N: ovaj percentil skorova akorada pjesme
 FLAG_QUANTILE = 0.1      # donjih 10 % akorada po sigurnosti se označi za pregled
 MISMATCH_WINDOW = 8      # doba
+X_MARGIN = 0.25         # uvod/kraj van teksta: X kad je akord iz teksta ovoliko gori od najboljeg slobodnog dur/mol
 MISMATCH_DROP = 0.15     # klizni prosjek sigurnosti ovoliko ispod medijana pjesme = moguće neslaganje
 
 _LABEL = re.compile(r"^([A-H])([#b]?)(.*?)(?:/([A-H])([#b]?))?$")
@@ -67,11 +68,17 @@ def _emissions(labels: list[str], C, B, p: ChordParams, loudness: np.ndarray | N
     for i, lab in enumerate(labels):
         if lab in ("N", "X"):
             E[i + 1] = outside
-    E[0] = E[-1] = outside
-    # tišina: nijedan akord iz teksta ne može biti bolji od „van teksta“
-    if loudness is not None:
+    # X na početku i kraju: svirani dio koji tekst ne bilježi pobijedi kad akord iz teksta
+    # tu jasno gubi od nekog slobodnog dur/mol akorda
+    free = [template_for(n + q, p) for n in NAMES for q in ("", "m")]
+    best_free = chord_scores(C, B, np.array([t for t, _ in free]), np.array([r for _, r in free]), p).max(axis=0)
+    E[0] = E[-1] = np.maximum(outside, best_free - X_MARGIN)
+    # tišina: nijedan akord iz teksta ne može biti bolji od „van teksta“ ni od N.C.
+    if loudness is not None and idx:
         silent = loudness <= p.silence_ratio * (loudness.max() + 1e-12)
-        E[1:-1, silent] = np.minimum(E[1:-1, silent], outside - 1.0)
+        rows = np.array([i + 1 for i in idx])
+        E[np.ix_(rows, silent)] = np.minimum(E[np.ix_(rows, silent)], outside - 1.0)
+        E[0, silent] = E[-1, silent] = outside
     return E
 
 
