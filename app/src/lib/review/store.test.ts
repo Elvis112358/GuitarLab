@@ -77,6 +77,16 @@ describe("ReviewStore", () => {
     expect(s.dirty).toBe(true);
   });
 
+  it("brisanje između dva ista akorda broji oba nestala (spojeni susjed)", async () => {
+    const d = sample();
+    d.chords = [ch("Am", 0, 1), ch("G", 1, 2), ch("Am", 2, 3)];
+    const s = new ReviewStore("s", fakeApi(async () => d).api);
+    await s.load();
+    expect(s.remove(1)).toBe(0);
+    expect(s.data?.chords.map((c) => [c.c, c.s, c.e])).toEqual([["Am", 0, 3]]);
+    expect(s.data?.deleted).toBe(2);
+  });
+
   it("realIndex broji akorde bez X", async () => {
     const d = sample();
     d.chords.unshift({ c: "X", s: -1, e: 0, sec: -1, flag: false, confirmed: true });

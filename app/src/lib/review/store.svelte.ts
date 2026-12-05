@@ -89,9 +89,11 @@ export class ReviewStore {
   /** Briše akord i; vrijeme preuzme prethodni (prvi daje sljedećem). Vraća indeks akorda koji je preuzeo vrijeme. */
   remove(i: number): number {
     if (!this.data) return -1;
+    const before = this.data.chords.length;
     const k = deleteChord(this.data.chords, i);
     if (k < 0) return k;
-    this.data.deleted = (this.data.deleted ?? 0) + 1;
+    // Spojeni isti susjed nestaje zajedno s izbrisanim: server traži tačan broj akorada koji fale u odnosu na tekst.
+    this.data.deleted = (this.data.deleted ?? 0) + before - this.data.chords.length;
     this.selected = k;
     this.dirty = true;
     return k;
