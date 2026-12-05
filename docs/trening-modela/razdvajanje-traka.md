@@ -36,6 +36,13 @@ Svi modeli se pokreću preko `audio-separator` (MIT; Demucs i RoFormer `.ckpt`, 
 ## Backing track bez gitare
 Kod modela sa zasebnom gitarom to je samo zbir ostalih traka (ili `mix − gitara`). Kvalitet direktno zavisi od gitara SDR-a: s Demucs 6s ostaju čujni tragovi gitare, a s RoFormerom (8–9 dB) je skoro čisto. U aplikaciji bi to bio dugme „Utišaj gitaru“ u mikseru. Licence se moraju provjeriti prije nego takav model uđe u aplikaciju za druge: Demucs je MIT, za ostale je nejasno.
 
+## Prijedlog za UI (Elvis, 2026-12-05)
+U mikseru playera izbor: **Sve · Samo gitara · Bez gitare · Bez vokala (karaoke)**.
+- Gitara ima smisla samo kad je glavna. Aplikacija to zna iz udjela energije gitarske trake (Bajaga 1,9%, Smak 37,6%). Ispod praga (npr. 10%, odrediti na više pjesama) dugmad za gitaru su siva, uz natpis „gitara je u ovoj pjesmi tiha“.
+- Karaoke: vokal se izdvaja najpouzdanije od svih traka (SDR oko 10–11 i kod Demucsa), pa „Bez vokala“ radi i tamo gdje gitara ne radi. Tekst uz karaoke je onaj koji korisnik sam unese (zalijepi ili uveze `.lrc`) i gleda lokalno.
+- Trake se prave i čuvaju samo lokalno, kao i audio.
+- U aplikaciju smije model čija licenca to dozvoljava: Demucs (MIT) da, za RoFormer modele provjeriti.
+
 ## Plan probe (čeka Elvisovu dozvolu za preuzimanje)
 1. Zasebno okruženje `.venv-sep` (da glavni `.venv` ostane lagan): `audio-separator[cpu]` + PyTorch CPU.
 2. Modeli redom, od najmanjeg: `htdemucs_6s` → becruily guitar → BS-RoFormer SW. 53-stem tek ako prva tri obećavaju.
