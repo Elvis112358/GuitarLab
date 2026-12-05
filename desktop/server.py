@@ -26,6 +26,16 @@ NO_BUILD = ("<!doctype html><meta charset=utf-8><title>GuitarLab</title>"
             "<p>Frontend nije izgrađen: u folderu app pokreni <code>npm install</code> i <code>npm run build</code>.</p>")
 
 
+class AppFiles(StaticFiles):
+    """index.html se uvijek provjerava kod servera, da novi build odmah stigne u preglednik."""
+
+    async def get_response(self, path, scope):
+        r = await super().get_response(path, scope)
+        if r.media_type == "text/html":
+            r.headers["Cache-Control"] = "no-cache"
+        return r
+
+
 def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int = 47800,
                dist: Path | None = None, *, max_upload: int = MAX_UPLOAD,
                jobs: JobQueue | None = None) -> FastAPI:
@@ -151,7 +161,7 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
 
     dist = DIST if dist is None else Path(dist)
     if (dist / "index.html").exists():
-        app.mount("/", StaticFiles(directory=dist, html=True), name="app")
+        app.mount("/", AppFiles(directory=dist, html=True), name="app")
     else:
         @app.get("/", response_class=HTMLResponse)
         def no_build():

@@ -1,0 +1,90 @@
+<script lang="ts">
+  import * as api from "../lib/api";
+  import type { SongState } from "../lib/types";
+  import { groupBySource, pollDelay } from "../lib/library/view";
+  import DropZone from "../components/DropZone.svelte";
+  import SongCard from "../components/SongCard.svelte";
+
+  let songs: SongState[] = $state([]);
+  let loaded = $state(false);
+  let error = $state("");
+  let query = $state("");
+  let order: "naziv" | "izvodjac" = $state("naziv");
+  const groups = $derived(groupBySource(songs, query, order));
+
+  async function refresh() {
+    try {
+      songs = await api.songs();
+      error = "";
+    } catch (e) {
+      error = (e as Error).message;
+    }
+    loaded = true;
+  }
+
+  $effect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    let stop = false;
+    const tick = async () => {
+      await refresh();
+      if (!stop) timer = setTimeout(tick, pollDelay(songs));
+    };
+    tick();
+    return () => { stop = true; clearTimeout(timer); };
+  });
+
+  async function act(fn: () => Promise<unknown>) {
+    try {
+      await fn();
+      error = "";
+    } catch (e) {
+      error = (e as Error).message;
+    }
+    await refresh();
+  }
+
+  const upload = (files: File[]) => act(async () => { for (const f of files) await api.upload(f); });
+</script>
+
+<div class="top">
+  <div>
+    <h1>Biblioteka</h1>
+    <p class="muted">Sve tvoje pjesme. Razdvojene trake i akordi ostaju na disku i otvaraju se odmah.</p>
+  </div>
+  <div class="tools">
+    <label class="sr" for="trazi">Traži pjesmu</label>
+    <input id="trazi" type="search" placeholder="Traži po nazivu ili izvođaču" bind:value={query} />
+    <label class="sort">Redoslijed
+      <select bind:value={order}><option value="naziv">Naziv</option><option value="izvodjac">Izvođač</option></select>
+    </label>
+  </div>
+</div>
+
+<DropZone onfiles={upload} />
+{#if error}<p class="error" role="alert">{error}</p>{/if}
+
+{#each groups as g (g.source)}
+  <section aria-label={g.name}>
+    <h2 class="label">{g.name} <span>{g.songs.length}</span></h2>
+    {#each g.songs as s (s.id)}
+      <SongCard song={s} onjob={(v) => act(() => api.startJob(s.id, v))} oncancel={(id) => act(() => api.cancelJob(id))} />
+    {/each}
+  </section>
+{:else}
+  {#if loaded}<p class="muted">{query ? "Nijedna pjesma ne odgovara pretrazi." : "Nema pjesama. Dodaj prvu iznad."}</p>{/if}
+{/each}
+
+<style>
+  .top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
+  h1 { margin: 0; font-family: var(--f-head); font-weight: 700; font-size: 48px; line-height: 1; }
+  .top p { margin: 6px 0 0; }
+  .tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  input[type="search"], select { min-height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line);
+    background: var(--panel); color: var(--text); font: inherit; }
+  input[type="search"] { width: 280px; max-width: 100%; }
+  .sort { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  section { display: flex; flex-direction: column; gap: 12px; margin-top: 28px; }
+  section h2 span { font-weight: 400; margin-left: 6px; }
+  .error { color: var(--err); }
+</style>

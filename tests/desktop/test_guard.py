@@ -48,3 +48,14 @@ def test_index_served_from_dist(tmp_path):
         assert "GuitarLab" in c.get("/").text
         assert c.get("/assets/a.js").text == "x=1"
         assert c.get("/api/nema").status_code == 404
+
+
+def test_index_not_cached_after_rebuild(tmp_path):
+    """Poslije novog builda preglednik mora uzeti novi index.html (imena assets fajlova se mijenjaju)."""
+    (tmp_path / "index.html").write_text("<title>GuitarLab</title>", encoding="utf-8")
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "assets" / "a-123.js").write_text("x=1", encoding="utf-8")
+    with make_client(dist=tmp_path) as c:
+        assert c.get("/").headers["cache-control"] == "no-cache"
+        assert c.get("/index.html").headers["cache-control"] == "no-cache"
+        assert "no-cache" not in c.get("/assets/a-123.js").headers.get("cache-control", "")
