@@ -144,27 +144,42 @@ def test_reload_keeps_work_when_only_lyrics_change(candidate):
     before = chart.read_text(encoding="utf-8")
     try:
         chart.write_text(before.replace("prvi red teksta", "novi stih"), encoding="utf-8")
-        data, kept = reload_chart(old, SONG, p, AnalysisConfig())
+        data, summary = reload_chart(old, SONG, p, AnalysisConfig())
     finally:
         chart.write_text(before, encoding="utf-8")
-    assert kept is True
+    assert summary is not None and summary["dodano"] == summary["izbrisano"] == 0
     assert [(c["c"], c["s"], c["e"], c["confirmed"]) for c in data["chords"]] == \
            [(c["c"], c["s"], c["e"], c["confirmed"]) for c in old["chords"]]
     assert any(l["lyric"] == "novi stih" for sec in data["lines"] for l in sec["lines"])
     assert old["chords"][0]["e"] == data["chords"][0]["e"]  # stari podaci nisu dirani
 
 
-def test_reload_realigns_when_chords_change(candidate):
+def test_reload_merges_an_added_chord(candidate):
     from tools.groundtruth import reload_chart
     p, _, cand = candidate
     chart = p.training / SONG / "akordi.txt"
     before = chart.read_text(encoding="utf-8")
     try:
         chart.write_text(before + "\n[Kraj]\nBm\n", encoding="utf-8")
-        data, kept = reload_chart(_confirm_all(cand), SONG, p, AnalysisConfig())
+        data, summary = reload_chart(_confirm_all(cand), SONG, p, AnalysisConfig())
     finally:
         chart.write_text(before, encoding="utf-8")
-    assert kept is False
+    assert summary["dodano"] == 1
+    new = [c for c in data["chords"] if not c["confirmed"]]
+    assert [c["c"] for c in new] == ["Bm"] and new[0]["flag"]
+
+
+def test_reload_realigns_when_text_is_entirely_different(candidate):
+    from tools.groundtruth import reload_chart
+    p, _, cand = candidate
+    chart = p.training / SONG / "akordi.txt"
+    before = chart.read_text(encoding="utf-8")
+    try:
+        chart.write_text("[S]\nC Eb Ab\n", encoding="utf-8")
+        data, summary = reload_chart(_confirm_all(cand), SONG, p, AnalysisConfig())
+    finally:
+        chart.write_text(before, encoding="utf-8")
+    assert summary is None
     assert all(c["confirmed"] is False for c in data["chords"])
 
 
@@ -193,6 +208,44 @@ def test_reload_keeps_work_after_a_deleted_chord(candidate):
     p, _, cand = candidate
     real = [i for i, c in enumerate(cand["chords"]) if c["c"] != "X"]
     old = _delete(_confirm_all(cand), real[2])
-    data, kept = reload_chart(old, SONG, p, AnalysisConfig())
-    assert kept is True
+    data, summary = reload_chart(old, SONG, p, AnalysisConfig())
+    assert summary["dodano"] == 0  # izbrisani na stranici se ne vraća iz akordi.txt
     assert [(c["c"], c["s"], c["e"]) for c in data["chords"]] == [(c["c"], c["s"], c["e"]) for c in old["chords"]]
+
+
+def test_chart_text_for_page_drops_chords_deleted_on_page():
+    from tools.groundtruth import chart_text_for_page
+    text = "[S]\nBm   F#   E\nprvi stih\n| D | A |\n"
+    old = {"transpose": 0, "deleted": 2,
+           "chords": [{"c": "Bm", "s": 0, "e": 4, "sec": 0}, {"c": "E", "s": 4, "e": 6, "sec": 0},
+                      {"c": "D", "s": 6, "e": 8, "sec": 0}]}
+    assert chart_text_for_page(text, old) == "[S]\nBm        E\nprvi stih\n| D |   |\n"
+    old["deleted"] = 0  # bez brisanja na stranici: tekst ostaje (npr. akord dodan u fajl)
+    assert chart_text_for_page(text, old) == text
+
+
+def test_apply_chart_text_writes_file_and_archives(tmp_path):
+    from tools.groundtruth import apply_chart_text
+    p, _ = make_song(tmp_path)
+    old = _confirm_all(build_candidate(SONG, p, AnalysisConfig()))
+    chart = p.training / SONG / "akordi.txt"
+    before = chart.read_text(encoding="utf-8")
+    new_text = before.replace("prvi red teksta", "dopisan stih")
+    data, summary = apply_chart_text(new_text, old, SONG, p, AnalysisConfig())
+    assert chart.read_text(encoding="utf-8") == new_text
+    assert [f.read_text(encoding="utf-8") for f in (p.training / SONG / ".arhiva").iterdir()] == [before]
+    assert summary["zadrzano"] == len([c for c in old["chords"] if c["c"] != "X"])
+    assert data["deleted"] == 0
+    assert any(l["lyric"] == "dopisan stih" for sec in data["lines"] for l in sec["lines"])
+
+
+def test_apply_chart_text_rejects_bad_text_and_keeps_file(tmp_path):
+    from engine.chart import ChartError
+    from tools.groundtruth import apply_chart_text
+    p, _ = make_song(tmp_path)
+    old = build_candidate(SONG, p, AnalysisConfig())
+    chart = p.training / SONG / "akordi.txt"
+    before = chart.read_text(encoding="utf-8")
+    with pytest.raises(ChartError, match="red 2"):
+        apply_chart_text("[S]\nBm Fxx\n", old, SONG, p, AnalysisConfig())
+    assert chart.read_text(encoding="utf-8") == before

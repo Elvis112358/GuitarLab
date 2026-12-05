@@ -55,6 +55,11 @@ dialog{background:var(--panel);color:var(--ink);border:1px solid var(--acc);bord
 dialog::backdrop{background:rgba(0,0,0,.6)}
 dialog p{margin:0 0 16px}
 dialog .row{display:flex;gap:8px;justify-content:flex-end}
+dialog.editor{width:min(1100px,95vw);max-width:none}
+dialog.editor textarea{display:block;width:100%;height:62vh;margin:0 0 10px;padding:10px 12px;resize:vertical;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;font:15px/1.4 "JetBrains Mono",ui-monospace,monospace;tab-size:4}
+dialog.editor textarea:focus-visible{outline:3px solid var(--acc);outline-offset:1px}
+dialog.editor .hint{font-size:13px;margin:0 0 10px}
+#editErr{color:var(--acc);margin:0 0 10px;min-height:1.2em}
 button.danger{background:#b3402a;border-color:#b3402a;color:var(--ink);font-weight:600}
 kbd{border:1px solid var(--line);border-radius:4px;padding:0 5px;font-family:inherit}
 </style>
@@ -83,7 +88,7 @@ kbd{border:1px solid var(--line);border-radius:4px;padding:0 5px;font-family:inh
   <button id="confirmAll" title="Svi akordi iz teksta su dobri: skida „?“ sa svih odjednom">Potvrdi sve</button>
   <span class="lbl" title="Crtice ispod akorada su udarci (dobe). Na njih se lijepe kucanje, povlačenje ivica i strelice. Mreža se ne ocjenjuje.">Mreža</span><button id="grid2" title="Udvostruči mrežu: doda crticu između svake dvije. Kad su crtice duplo rjeđe od doba koje čuješ.">×2</button><button id="gridHalf" title="Prepolovi mrežu: ostavi svaku drugu crticu. Kad su crtice duplo gušće od doba koje čuješ.">÷2</button>
   <span class="sep"></span>
-  <button id="realign" title="Ponovo pročita akordi.txt. Ako si mijenjao samo tekst pjesme ili nazive dijelova, tvoja vremena i potvrde ostaju. Ako si mijenjao akorde, sve se poravna iznova.">Učitaj tekst ponovo</button>
+  <button id="realign" title="Otvori akordi.txt (tekst i akorde) u editoru. Akord koji tamo izbrišeš, dodaš ili promijeniš mijenja se i na traci; ostala vremena i potvrde ostaju.">Uredi tekst i akorde</button>
   <button id="saveDraft" title="Spremi trenutno stanje u ground_truth kao nacrt; sljedeći put stranica nastavlja odavde">Spremi nacrt</button>
   <button id="confirmSong" class="pri" title="Sve je provjereno: pjesma ulazi u mjerenje (eval.py). Moguće tek kad nema akorada s „?“.">Potvrdi pjesmu</button>
 </div>
@@ -100,6 +105,13 @@ kbd{border:1px solid var(--line);border-radius:4px;padding:0 5px;font-family:inh
 <dialog id="delDialog" aria-labelledby="delText">
   <p id="delText"></p>
   <div class="row"><button id="delNo" autofocus>Odustani</button><button id="delYes" class="danger">Izbriši</button></div>
+</dialog>
+<dialog id="editDialog" class="editor" aria-labelledby="editTitle">
+  <p id="editTitle" class="lbl">Tekst i akordi (akordi.txt)</p>
+  <p class="hint mut">Red akorada iznad reda teksta, <code>[Dio]</code> za naziv dijela, <code>| Bm | F# |</code> za taktove. Akord koji ovdje izbrišeš, dodaš ili promijeniš mijenja se i na traci (novi i promijenjeni dobiju „?“); ostala vremena i potvrde ostaju. Primijeni odmah upisuje akordi.txt (stara verzija ide u .arhiva).</p>
+  <textarea id="editText" wrap="off" spellcheck="false" aria-label="Tekst i akordi"></textarea>
+  <p id="editErr" role="alert"></p>
+  <div class="row"><button id="editNo">Odustani</button><button id="editYes" class="pri">Primijeni</button></div>
 </dialog>
 <audio id="audio" src="/audio" preload="auto"></audio>
 
@@ -362,19 +374,49 @@ $("grid2").onclick = () => regrid(2);
 $("gridHalf").onclick = () => regrid(0.5);
 $("saveDraft").onclick = () => save(false);
 $("confirmSong").onclick = () => save(true);
+let editLoaded = "";
 $("realign").onclick = async () => {
-  if (!window.confirm("Ponovo pročitati akordi.txt? Ako su akordi isti, tvoja vremena i potvrde ostaju; ako si mijenjao akorde, sve se poravna iznova.")) return;
   try {
-    const r = await api("/api/realign", {data}); const kept = r.kept; delete r.kept;
+    const r = await api("/api/chart/text", {data});
+    editLoaded = r.text; $("editText").value = r.text; $("editErr").textContent = "";
+    $("editDialog").showModal(); $("editText").focus(); $("editText").setSelectionRange(0, 0);
+  } catch (e) { status(e.message, "err"); }
+};
+function closeEditor() {
+  if ($("editText").value !== editLoaded && !window.confirm("Zatvoriti editor bez primjene izmjena?")) return false;
+  $("editDialog").close(); return true;
+}
+$("editNo").onclick = () => closeEditor();
+$("editDialog").addEventListener("cancel", e => { e.preventDefault(); closeEditor(); });  // Esc
+$("editYes").onclick = async () => {
+  $("editErr").textContent = "";
+  try {
+    const r = await api("/api/chart", {text: $("editText").value, data});
+    const sum = r.summary; delete r.summary;
     data = r; sel = -1; setDirty(true); renderHeader(); render();
-    status(kept ? "Tekst pjesme osvježen; akordi su isti, pa su tvoja vremena i potvrde zadržani. Spremi nacrt."
-                : "Akordi u akordi.txt su se promijenili, pa je sve poravnato iznova.", kept ? "ok" : "err");
+    editLoaded = $("editText").value; $("editDialog").close();
+    if (!sum) status("Tekst je sasvim drugačiji od trake, pa je sve poravnato iznova. Spremi nacrt.", "err");
+    else {
+      const parts = [`zadržano ${sum.zadrzano}`];
+      if (sum.izbrisano) parts.push(`izbrisano ${sum.izbrisano}`);
+      if (sum.dodano) parts.push(`dodano ${sum.dodano}`);
+      if (sum.promijenjeno) parts.push(`promijenjeno ${sum.promijenjeno}`);
+      status(`akordi.txt sačuvan. Akordi: ${parts.join(", ")}${sum.dodano || sum.promijenjeno ? " (novi i promijenjeni imaju „?“)" : ""}. Spremi nacrt.`, "ok");
+    }
+  } catch (e) {
+    $("editErr").textContent = e.message;
+    const m = /red (\d+)/.exec(e.message);  // označi red s greškom
+    if (m) {
+      const ta = $("editText"), lines = ta.value.split("\n"), n = +m[1] - 1;
+      const start = lines.slice(0, n).reduce((a, l) => a + l.length + 1, 0);
+      ta.focus(); ta.setSelectionRange(start, start + (lines[n] || "").length);
+      ta.scrollTop = Math.max(0, n * 21 - ta.clientHeight / 2);
+    }
   }
-  catch (e) { status(e.message, "err"); }
 };
 
 document.addEventListener("keydown", e => {
-  if (e.target.tagName === "SELECT" || $("delDialog").open) return;  // u prozoru za brisanje vrijede njegova dugmad
+  if (e.target.tagName === "SELECT" || document.querySelector("dialog[open]")) return;  // u prozorima vrijede njihova dugmad
   if (e.code === "Space") { e.preventDefault(); if (tapping) tapAt(); else audio.paused ? audio.play() : audio.pause(); }
   else if (e.key === "Escape" && tapping) stopTap();
   else if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); move(e.key === "ArrowRight" ? 1 : -1, e.shiftKey); }

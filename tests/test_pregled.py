@@ -138,3 +138,33 @@ def test_logic_script_served(server):
     r = _get(server[0] + "/pregled.js")
     assert r.status == 200 and "javascript" in r.headers["Content-Type"]
     assert b"pushBoundary" in r.read()
+
+
+def test_chart_text_route_returns_file(server):
+    url, p = server
+    status, body = _post(url + "/api/chart/text", {"data": _song_data(url)})
+    assert status == 200
+    assert body["text"] == (p.training / SONG / "akordi.txt").read_text(encoding="utf-8")
+
+
+def test_chart_apply_writes_and_merges(server):
+    url, p = server
+    chart = p.training / SONG / "akordi.txt"
+    before = chart.read_text(encoding="utf-8")
+    try:
+        status, body = _post(url + "/api/chart", {"data": _song_data(url), "text": before.replace("drugi red teksta", "nov")})
+        assert status == 200 and body["summary"]["dodano"] == 0 and body["summary"]["zadrzano"] > 0
+        assert "nov" in chart.read_text(encoding="utf-8")
+        status, body = _post(url + "/api/chart", {"data": _song_data(url), "text": "[S]\nBm Fxx\n"})
+        assert status == 400 and "red 2" in body["error"]
+    finally:
+        chart.write_text(before, encoding="utf-8")
+
+
+def test_chart_apply_rejects_foreign_and_huge(server):
+    url, p = server
+    status, _ = _raw_post(url + "/api/chart", {"data": {}, "text": "Bm"},
+                          {"Content-Type": "application/json", "Origin": "https://evil.example"})
+    assert status == 403
+    status, _ = _post(url + "/api/chart", {"data": {}, "text": "Bm\n" * 200_000})
+    assert status == 413

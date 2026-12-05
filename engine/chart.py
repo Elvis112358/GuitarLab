@@ -34,6 +34,11 @@ class ChartChord:
     col: int
     section: int
     beats: float | None = None
+    tokens: list[tuple[int, int]] = field(default_factory=list)  # (red, kolona) svih tokena; spojeni ih ima više
+
+    def __post_init__(self):
+        if not self.tokens:
+            self.tokens = [(self.line, self.col)]
 
 
 @dataclass
@@ -78,8 +83,9 @@ def _merge(chords: list[ChartChord]) -> list[ChartChord]:
         if merged and merged[-1].label == c.label:
             prev = merged[-1]
             prev.beats = prev.beats + c.beats if prev.beats is not None and c.beats is not None else None
+            prev.tokens = prev.tokens + c.tokens
         else:
-            merged.append(ChartChord(c.label, c.line, c.col, c.section, c.beats))
+            merged.append(ChartChord(c.label, c.line, c.col, c.section, c.beats, list(c.tokens)))
     return merged
 
 

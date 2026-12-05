@@ -109,3 +109,8 @@ def test_read_chart_non_utf8_names_file(tmp_path, encoding):
     f.write_text("[A]\nBm\nšuma\n", encoding=encoding)
     with pytest.raises(ChartError, match="akordi.txt.*UTF-8"):
         read_chart(f)
+
+
+def test_merged_chord_keeps_all_its_tokens():
+    ch = parse_chart("[S]\nBm  Bm   F#\ntekst\n| F# | E |\n")
+    assert [(c.label, c.tokens) for c in ch.chords] == [("Bm", [(2, 0), (2, 4)]), ("F#", [(2, 9), (4, 2)]), ("E", [(4, 7)])]

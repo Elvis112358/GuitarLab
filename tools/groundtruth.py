@@ -5,6 +5,7 @@ U ground truth nikad ne ide tekst pjesme (autorska prava); tekst služi samo str
 """
 import copy
 import json
+import re
 import shutil
 from dataclasses import dataclass
 from datetime import datetime
@@ -12,12 +13,13 @@ from pathlib import Path
 
 from engine.align import align_chart, transpose_label
 from engine.beats import track_beats
-from engine.chart import Chart, read_chart
+from engine.chart import Chart, parse_chart, read_chart
 from engine.chords import beat_bass, beat_loudness, beat_sync, compute_chroma, recognize_chords
 from engine.config import AnalysisConfig
 from engine.evaluate import is_chord_label
 from engine.jsonio import read_json
 from engine.pipeline import analyze_song
+from tools.chartmerge import merge_chart
 from engine.stems import REQUIRED, load_stems
 
 AUDIO_NAMES = ("audio.mp3", "audio.wav")
@@ -126,25 +128,85 @@ def build_candidate(song: str, p: Paths, cfg: AnalysisConfig) -> dict:
     }
 
 
-def reload_chart(old: dict | None, song: str, p: Paths, cfg: AnalysisConfig) -> tuple[dict, bool]:
-    """Ponovo pročita akordi.txt. Ako su akordi isti kao u trenutnoj verziji (promijenjen samo tekst
-    pjesme ili nazivi dijelova), vremena i potvrde ostaju; inače se poravna iznova. Vraća (podaci, zadržano)."""
+MAX_CHART_TEXT = 200_000  # znakova; akordi.txt je par KB
+
+
+def _matched(have: list, want: list) -> list[int] | None:
+    """Indeksi u want koje redom pokriva have (pohlepno), ili None ako have nije podniz."""
+    out, j = [], 0
+    for h in have:
+        while j < len(want) and want[j] != h:
+            j += 1
+        if j == len(want):
+            return None
+        out.append(j)
+        j += 1
+    return out
+
+
+def chart_text_for_page(text: str, old: dict | None) -> str:
+    """Tekst akordi.txt kakav je na stranici: bez akorada izbrisanih na traci (njihovi tokeni postanu razmaci).
+
+    Briše samo kad je razlika tačno broj izbrisanih na stranici, da akord dodan u fajl ne nestane."""
+    if not old or not old.get("deleted"):
+        return text
+    chart = parse_chart(text)
+    t = old.get("transpose", 0)
+    want = [transpose_label(c.label, t % 12) for c in chart.chords]
+    have = [c["c"] for c in old["chords"] if c["c"] != "X"]
+    keep = _matched(have, want)
+    if keep is None or len(want) - len(have) != old["deleted"]:
+        return text
+    lines = text.lstrip("﻿").split("\n")  # "\r" ostaje na kraju reda, kolone se ne mijenjaju
+    for k in sorted(set(range(len(want))) - set(keep)):
+        cc = chart.chords[k]
+        for lineno, col in cc.tokens:
+            ln = lines[lineno - 1]
+            tok = re.match(r"\S+", ln[col:]).group()
+            lines[lineno - 1] = ln[:col] + " " * len(tok) + ln[col + len(tok):]
+    return "\n".join(lines)
+
+
+def _merged(old: dict, chart: Chart) -> tuple[dict, dict]:
+    data = copy.deepcopy(old)
+    data["chords"], summary = merge_chart(old, chart)
+    data["lines"] = chart_lines(chart, data.get("transpose", 0))
+    return data, summary
+
+
+def reload_chart(old: dict | None, song: str, p: Paths, cfg: AnalysisConfig) -> tuple[dict, dict | None]:
+    """Ponovo pročita akordi.txt i spoji ga s trakom (tools/chartmerge.py): vremena i potvrde ostaju gdje
+    se akordi nisu mijenjali. Ako nijedan akord nije zadržan, poravna iznova. Vraća (podaci, sažetak ili None)."""
     _, chart_path, _ = song_paths(song, p)
     chart = read_chart(chart_path)
     if old and old.get("chords"):
-        t = old.get("transpose", 0)
-        want = [(transpose_label(c.label, t % 12), c.section) for c in chart.chords]
-        have = [(c["c"], c.get("sec", -1)) for c in old["chords"] if c["c"] != "X"]
-        same = [w for w, _ in want] == [h for h, _ in have]
-        deleted = len(want) - len(have) == old.get("deleted", 0) > 0 and _subsequence(have, want)
-        if same or deleted:  # isti akordi, ili su tačno toliko izbrisani na stranici
-            data = copy.deepcopy(old)
-            if same:
-                _attach_sections(data["chords"], chart)
-                data["deleted"] = 0  # izbrisani su sad izbačeni i iz akordi.txt
-            data["lines"] = chart_lines(chart, t)
-            return data, True
-    return build_candidate(song, p, cfg), False
+        text = chart_text_for_page(chart_path.read_text(encoding="utf-8-sig"), old)
+        data, summary = _merged(old, parse_chart(text))
+        if summary["zadrzano"]:
+            return data, summary
+    return build_candidate(song, p, cfg), None
+
+
+def apply_chart_text(text: str, old: dict, song: str, p: Paths, cfg: AnalysisConfig) -> tuple[dict, dict | None]:
+    """Tekst iz editora na stranici: provjeri, sačuvaj staru verziju u .arhiva, upiši akordi.txt i spoji s trakom."""
+    if len(text) > MAX_CHART_TEXT:
+        raise ValueError("Tekst je prevelik")
+    chart = parse_chart(text)  # ChartError s brojem reda; fajl se ne dira
+    _, chart_path, _ = song_paths(song, p)
+    if chart_path.exists():
+        archive = chart_path.parent / ".arhiva"
+        archive.mkdir(exist_ok=True)
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        target, n = archive / f"akordi-{stamp}.txt", 2
+        while target.exists():
+            target, n = archive / f"akordi-{stamp}-{n}.txt", n + 1
+        shutil.copy2(chart_path, target)
+    chart_path.write_text(text, encoding="utf-8")
+    data, summary = _merged(old, chart)
+    if not summary["zadrzano"]:
+        return build_candidate(song, p, cfg), None
+    data["deleted"] = 0  # tekst je sad tačno ono što je na traci
+    return data, summary
 
 
 def _subsequence(have: list, want: list) -> bool:

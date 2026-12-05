@@ -13,12 +13,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from engine.config import AnalysisConfig, load_config
-from tools.groundtruth import Paths, build_candidate, load_draft, reload_chart, save_ground_truth, song_paths
+from tools.groundtruth import (MAX_CHART_TEXT, Paths, apply_chart_text, build_candidate, chart_text_for_page,
+                               load_draft, reload_chart, save_ground_truth, song_paths)
 
 PAGE = Path(__file__).with_name("pregled.html")
 LOGIC = Path(__file__).with_name("pregled.js")
 _RANGE = re.compile(r"bytes=(\d*)-(\d*)")
 _TYPES = {".mp3": "audio/mpeg", ".wav": "audio/wav"}
+
+
+MAX_BODY = 8_000_000  # bajtova; podaci pjesme + tekst su daleko manji
 
 
 def make_server(song: str, p: Paths, cfg: AnalysisConfig, port: int = 0) -> ThreadingHTTPServer:
@@ -98,12 +102,26 @@ def make_server(song: str, p: Paths, cfg: AnalysisConfig, port: int = 0) -> Thre
                 return self._json(415, {"error": "Očekujem application/json"})
             try:
                 length = int(self.headers.get("Content-Length", 0))
+                if length > MAX_BODY:
+                    return self._json(413, {"error": "Zahtjev je prevelik"})
                 body = json.loads(self.rfile.read(length) or b"{}")
+                if isinstance(body.get("data"), dict):
+                    body["data"]["song"] = song  # naziv određuje server, nikad stranica
                 if self.path == "/api/realign":
-                    if body.get("data"):
-                        body["data"]["song"] = song
-                    state["data"], kept = reload_chart(body.get("data") or state["data"], song, p, cfg)
-                    return self._json(200, {**state["data"], "kept": kept})
+                    state["data"], summary = reload_chart(body.get("data") or state["data"], song, p, cfg)
+                    return self._json(200, {**state["data"], "summary": summary})
+                if self.path == "/api/chart/text":
+                    _, chart_path, _ = song_paths(song, p)
+                    text = chart_path.read_text(encoding="utf-8-sig")
+                    return self._json(200, {"text": chart_text_for_page(text, body.get("data") or state["data"])})
+                if self.path == "/api/chart":
+                    text = body["text"]
+                    if not isinstance(text, str):
+                        raise TypeError("tekst mora biti string")
+                    if len(text) > MAX_CHART_TEXT:
+                        return self._json(413, {"error": "Tekst je prevelik"})
+                    state["data"], summary = apply_chart_text(text, body["data"], song, p, cfg)
+                    return self._json(200, {**state["data"], "summary": summary})
                 if self.path == "/api/save":
                     data = body["data"]
                     data["song"] = song  # naziv fajla određuje server, nikad stranica
