@@ -1,0 +1,72 @@
+import { describe, expect, it } from "vitest";
+import { gains, load, preset, save, setVolume, TRACKS, type Track } from "./mixer";
+
+const all: Track[] = [...TRACKS];
+
+function memStorage(): Storage {
+  const m = new Map<string, string>();
+  return {
+    get length() { return m.size; },
+    clear: () => m.clear(),
+    getItem: (k) => m.get(k) ?? null,
+    key: (i) => [...m.keys()][i] ?? null,
+    removeItem: (k) => void m.delete(k),
+    setItem: (k, v) => void m.set(k, String(v)),
+  };
+}
+
+describe("mikser", () => {
+  it("karaoke utišava vokal", () => {
+    const g = gains(preset("karaoke", all), all);
+    expect(g.vocals).toBe(0);
+    expect(g.guitar).toBe(1);
+    expect(g.bass).toBe(1);
+  });
+
+  it("backing track utišava gitaru", () => {
+    const g = gains(preset("backing", all), all);
+    expect(g.guitar).toBe(0);
+    expect(g.vocals).toBe(1);
+  });
+
+  it("solo bas: svira samo bas, svojom jačinom", () => {
+    const m = setVolume(preset("sve", all), "bass", 0.6);
+    m.solo.add("bass");
+    const g = gains(m, all);
+    expect(g.bass).toBe(0.6);
+    for (const t of all.filter((t) => t !== "bass")) expect(g[t]).toBe(0);
+  });
+
+  it("solo i mute iste trake daju 0", () => {
+    const m = preset("sve", all);
+    m.solo.add("bass");
+    m.mute.add("bass");
+    expect(gains(m, all).bass).toBe(0);
+  });
+
+  it("setVolume briše preset i ne mijenja staro stanje", () => {
+    const k = preset("karaoke", all);
+    const m = setVolume(k, "drums", 0.3);
+    expect(m.preset).toBeNull();
+    expect(m.volume.drums).toBe(0.3);
+    expect(k.volume.drums).toBe(1);
+    expect(k.preset).toBe("karaoke");
+  });
+
+  it("load ignoriše nepoznate trake i vraća spremljeno", () => {
+    const st = memStorage();
+    const m = setVolume(preset("sve", all), "guitar", 0.4);
+    m.mute.add("drums");
+    save("training:X", m, st);
+    st.setItem("gl.mix.training:Y", JSON.stringify({ volume: { kazoo: 0.2, bass: 0.5 }, solo: ["kazoo"], mute: [], preset: null }));
+    const a = load("training:X", all, st);
+    expect(a.volume.guitar).toBe(0.4);
+    expect([...a.mute]).toEqual(["drums"]);
+    const b = load("training:Y", ["guitar", "bass"], st);
+    expect(b.volume).toEqual({ guitar: 1, bass: 0.5 });
+    expect(b.solo.size).toBe(0);
+    expect(load("nema", all, st).preset).toBe("sve");
+    st.setItem("gl.mix.lose", "{nije json");
+    expect(load("lose", all, st).preset).toBe("sve");
+  });
+});

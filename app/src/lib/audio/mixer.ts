@@ -1,0 +1,59 @@
+// Stanje miksera: jačina po traci, solo, mute i preseti (Karaoke, Backing track).
+export const TRACKS = ["guitar", "vocals", "bass", "drums", "piano", "other"] as const;
+export type Track = (typeof TRACKS)[number];
+export type Preset = "sve" | "karaoke" | "backing";
+
+export interface MixState {
+  volume: Partial<Record<Track, number>>;
+  solo: Set<Track>;
+  mute: Set<Track>;
+  preset: Preset | null;
+}
+
+const SILENT: Record<Preset, Track | null> = { sve: null, karaoke: "vocals", backing: "guitar" };
+
+export function preset(name: Preset, tracks: readonly Track[]): MixState {
+  const volume: Partial<Record<Track, number>> = {};
+  for (const t of tracks) volume[t] = t === SILENT[name] ? 0 : 1;
+  return { volume, solo: new Set(), mute: new Set(), preset: name };
+}
+
+export function gains(m: MixState, tracks: readonly Track[]): Record<Track, number> {
+  const out = {} as Record<Track, number>;
+  for (const t of tracks) {
+    const v = m.volume[t] ?? 1;
+    out[t] = m.mute.has(t) || (m.solo.size > 0 && !m.solo.has(t)) ? 0 : v;
+  }
+  return out;
+}
+
+export function setVolume(m: MixState, t: Track, v: number): MixState {
+  return { volume: { ...m.volume, [t]: Math.min(1, Math.max(0, v)) }, solo: new Set(m.solo), mute: new Set(m.mute), preset: null };
+}
+
+const key = (id: string) => `gl.mix.${id}`;
+
+export function save(id: string, m: MixState, storage: Storage = localStorage): void {
+  storage.setItem(key(id), JSON.stringify({ volume: m.volume, solo: [...m.solo], mute: [...m.mute], preset: m.preset }));
+}
+
+export function load(id: string, tracks: readonly Track[], storage: Storage = localStorage): MixState {
+  const fresh = preset("sve", tracks);
+  let raw: unknown;
+  try {
+    raw = JSON.parse(storage.getItem(key(id)) ?? "null");
+  } catch {
+    return fresh;
+  }
+  if (!raw || typeof raw !== "object") return fresh;
+  const r = raw as { volume?: Record<string, unknown>; solo?: unknown; mute?: unknown; preset?: unknown };
+  const known = (x: unknown): x is Track => typeof x === "string" && (tracks as readonly string[]).includes(x);
+  for (const t of tracks) {
+    const v = r.volume?.[t];
+    if (typeof v === "number" && v >= 0 && v <= 1) fresh.volume[t] = v;
+  }
+  fresh.solo = new Set(Array.isArray(r.solo) ? r.solo.filter(known) : []);
+  fresh.mute = new Set(Array.isArray(r.mute) ? r.mute.filter(known) : []);
+  fresh.preset = r.preset === "sve" || r.preset === "karaoke" || r.preset === "backing" ? r.preset : null;
+  return fresh;
+}
