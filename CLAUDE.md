@@ -94,7 +94,7 @@ Detaljan plan: `docs/plan-backend-desktop-trening.md`.
 - **Guitar Pro kao drugi izvor** (odlučeno 2026-12-05): Elvisova lokalna zbirka GP fajlova (mješano .gp3–5 i novije) koristi se samo interno za učenje i mjerenje, ne objavljuje se i ne dijeli; bez masovnog preuzimanja sa sajtova; prije komercijalne upotrebe modela provjeriti licencu. GP se poravna s mp3 DTW-om i puni isti `ground_truth` (akordi, taktovi, note sa žicom i pragom, `source`). Agent uči na oba izvora.
 
 ## Model: kad se mijenja (odlučeno 2026-12-05)
-Model (parametri i kod u `engine/`) se ne mijenja dok sve pjesme iz `training/` nisu potvrđene; tada se podešava na svim pjesmama zajedno. Šta je pregled svake pjesme otkrio o greškama (uz tabele eksperimenata) bilježi se u `docs/nalazi-modela.md`.
+Model (parametri i kod u `engine/`) se ne mijenja dok sve pjesme iz `training/` nisu potvrđene; tada se podešava na svim pjesmama zajedno. Šta je pregled svake pjesme otkrio o greškama (uz tabele eksperimenata) bilježi se u `docs/trening-modela/` (`pjesme/<pjesma>.md` po pjesmi, a u `README.md` zbirni pregled i otvorene hipoteze).
 
 ## Sljedeći korak
 Dizajn je gotov (prva verzija). Redom, svaka faza s vlastitim detaljnim planom prije kodiranja:

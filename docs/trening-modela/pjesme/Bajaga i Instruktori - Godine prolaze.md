@@ -1,8 +1,6 @@
-# Nalazi o modelu iz potvrđenih pjesama
+# Bajaga i Instruktori: „Godine prolaze“
 
-Šta je pregled pojedine pjesme otkrio o greškama modela. **Model se ne mijenja dok sve pjesme iz `training/` nisu potvrđene** (odlučeno 2026-12-05): tada agent za trening podešava parametre na svim pjesmama zajedno (uči na 9, mjeri na 10., uvijek i na Sinanu), a hipoteze odavde provjerava na svim pjesmama, ne na jednoj.
-
-## Bajaga i Instruktori: „Godine prolaze“ (potvrđena 2026-12-05)
+Potvrđena 2026-12-05. Ground truth: `ground_truth/Bajaga i Instruktori - Godine prolaze.json`.
 
 Mjera: početak akorda iz prijedloga poravnanja (`engine/align.py`, `build_candidate`) prema potvrđenom `ground_truth`; „tačno“ = unutar 0,1 s. Doba ≈ 0,487 s (≈123 BPM).
 
@@ -33,7 +31,7 @@ Mjera: početak akorda iz prijedloga poravnanja (`engine/align.py`, `build_candi
 - Pola dobe je jedino što je pomoglo na D → A (pomak do ±0,5 dobe), ali eksperiment je imao grešku: dio 2:30–3:00 pomjeren za 20 doba (vjerovatno konstante praznine ili `_retime` na pola dobe). Nije istraženo.
 - Mjera je pristrasna: 90% potvrđenih vremena je baš prijedlog modela, pa svaka izmjena koja pomjera granice gubi. Treba više pjesama prije zaključka.
 
-**Za kasnije (kad su sve pjesme potvrđene):**
+**Prijedlozi za trening (prenijeti u [README](../README.md) kad se potvrde na drugim pjesmama):**
 - mjera vremena poravnanja u `eval.py` (prijedlog modela prema potvrđenim vremenima), da svaka iteracija dobije ovu tabelu;
 - poravnanje na pola dobe (ispraviti grešku iz eksperimenta), mjereno na svim pjesmama;
 - provjeriti da li je D → A prerano (bas prije gitare) opšta pojava ili samo ova pjesma.
