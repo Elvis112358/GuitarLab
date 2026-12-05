@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../api";
 import type { Chord, ReviewData } from "../types";
-import { ReviewStore, type ReviewApi } from "./store.svelte";
+import { applyMessage, errorLine, ReviewStore, type ReviewApi } from "./store.svelte";
 
 const ch = (c: string, s: number, e: number, confirmed = false): Chord => ({ c, s, e, sec: 0, flag: !confirmed, confirmed });
 
@@ -83,5 +83,67 @@ describe("ReviewStore", () => {
     const s = new ReviewStore("s", fakeApi(async () => d).api);
     await s.load();
     expect(s.realIndex(2)).toBe(1);
+  });
+
+  it("openText bez prijedloga traži tekst sa servera", async () => {
+    const text = ["[Strofa]", "Am C G", "ja ti on"].join("\n");
+    const { api, calls } = fakeApi(async () => sample(), (route) => route === "chart/text" ? { text } : {});
+    const s = new ReviewStore("s", api);
+    await s.load();
+    const t = await s.openText();
+    expect(calls.map((c) => c.route)).toEqual(["chart/text"]);
+    expect(calls[0].body.data).toBeTruthy();
+    expect(t).toEqual({ text, report: null });
+  });
+
+  it("openText s prijedlogom ne traži server", async () => {
+    const { api, calls } = fakeApi(async () => sample());
+    const s = new ReviewStore("s", api);
+    await s.load();
+    const report = { naziv: "Solo · Strofa", prazno: 0, visak: [] };
+    const text = ["[Solo · Strofa]", "| Am |"].join("\n");
+    const t = await s.openText({ text, report });
+    expect(calls).toEqual([]);
+    expect(t).toEqual({ text, report });
+  });
+
+  it("greška provjere vraća red", async () => {
+    const { api, calls } = fakeApi(async () => sample(), () => ({ error: "red 3: nepoznat akord Hx", line: 3 }));
+    const s = new ReviewStore("s", api);
+    await s.load();
+    const text = ["[Strofa]", "Am", "Hx"].join("\n");
+    const m = await s.check(text);
+    expect(calls[0]).toMatchObject({ route: "chart/check", body: { text } });
+    expect(m).toEqual({ kind: "err", text: "red 3: nepoznat akord Hx", line: 3 });
+  });
+
+  it("applyText upiše tekst, primijeni podatke i vrati sažetak", async () => {
+    const next = { ...sample(), chords: [ch("Am", 0, 3)], summary: { zadrzano: 1, izbrisano: 2, dodano: 0, promijenjeno: 0 } };
+    const { api, calls } = fakeApi(async () => sample(), () => next);
+    const s = new ReviewStore("s", api);
+    await s.load();
+    s.selected = 2;
+    const text = ["[Strofa]", "Am"].join("\n");
+    const summary = await s.applyText(text);
+    expect(calls[0]).toMatchObject({ route: "chart", body: { text } });
+    expect(summary).toEqual({ zadrzano: 1, izbrisano: 2, dodano: 0, promijenjeno: 0 });
+    expect(s.data?.chords.map((c) => c.c)).toEqual(["Am"]);
+    expect(s.dirty).toBe(true);
+    expect(s.selected).toBe(-1);
+  });
+});
+
+describe("poruke pogleda Tekst", () => {
+  it("applyMessage", () => {
+    expect(applyMessage({ zadrzano: 196, izbrisano: 1, dodano: 1, promijenjeno: 0 })).toEqual({
+      kind: "ok", text: "akordi.txt sačuvan. Akordi: zadržano 196, izbrisano 1, dodano 1 (novi i promijenjeni imaju „?“). Spremi nacrt." });
+    expect(applyMessage({ zadrzano: 5, izbrisano: 0, dodano: 0, promijenjeno: 0 }).text)
+      .toBe("akordi.txt sačuvan. Akordi: zadržano 5. Spremi nacrt.");
+    expect(applyMessage(null)).toEqual({ kind: "err", text: "Tekst je sasvim drugačiji od trake, pa je sve poravnato iznova. Spremi nacrt." });
+  });
+
+  it("errorLine iz poruke servera", () => {
+    expect(errorLine("red 12: nepoznat akord")).toBe(12);
+    expect(errorLine("Tekst je prevelik")).toBeNull();
   });
 });

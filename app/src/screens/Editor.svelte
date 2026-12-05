@@ -4,10 +4,10 @@
   import * as api from "../lib/api";
   import { guard, href } from "../lib/router";
   import { Transport } from "../lib/audio/transport";
-  import { ReviewStore } from "../lib/review/store.svelte";
+  import { applyMessage, ReviewStore, type Summary } from "../lib/review/store.svelte";
   import { arrowTarget, regrid, snapped } from "../lib/review/grid";
   import * as GL from "../lib/review/timeline";
-  import { sectionMessage, shiftOptions, textShift, toneShiftLabel, transposeLabel, type SectionReport } from "../lib/review/messages";
+  import { shiftOptions, textShift, toneShiftLabel, transposeLabel, type SectionReport } from "../lib/review/messages";
   import { mmss } from "../lib/player/format";
   import type { ReviewData } from "../lib/types";
   import Timeline from "../components/editor/Timeline.svelte";
@@ -15,6 +15,7 @@
   import ChordDialog from "../components/editor/ChordDialog.svelte";
   import SectionDialog from "../components/editor/SectionDialog.svelte";
   import DeleteDialog from "../components/editor/DeleteDialog.svelte";
+  import TextView from "../components/editor/TextView.svelte";
 
   let { id }: { id: string } = $props();
 
@@ -37,6 +38,7 @@
   let delOpen = $state(-1);
   let prepJob = $state("");
   let timeline: Timeline | undefined = $state();
+  let textView: TextView | undefined = $state();
 
   const data = $derived(store.data);
   const pending = $derived(store.pending());
@@ -66,9 +68,10 @@
   }
   open();
 
-  const unload = (e: BeforeUnloadEvent) => { if (store.dirty) e.preventDefault(); };
+  const unsaved = () => store.dirty || (view === "tekst" && !!textView?.changed());
+  const unload = (e: BeforeUnloadEvent) => { if (unsaved()) e.preventDefault(); };
   addEventListener("beforeunload", unload);
-  guard.leave = () => !store.dirty || confirm("Imaš nespremljene izmjene. Napustiti editor bez spremanja?");
+  guard.leave = () => !unsaved() || confirm("Imaš nespremljene izmjene. Napustiti editor bez spremanja?");
   onDestroy(() => {
     guard.leave = null;
     removeEventListener("beforeunload", unload);
@@ -201,10 +204,34 @@
     catch (e) { store.say((e as Error).message, "err"); }
   }
   function openProposal(r: { text: string; report: SectionReport }) {
+    if (view === "tekst" && textView?.changed() && !confirm("Zatvoriti editor bez primjene izmjena?")) return;
     proposal = r;
     view = "tekst";
-    store.say(sectionMessage(r.report));
   }
+  function openText() {
+    if (view === "tekst") return;
+    if (tapping) stopTap();
+    proposal = null;
+    view = "tekst";
+  }
+  function toPrecizno() {
+    if (view === "tekst" && textView?.changed() && !confirm("Zatvoriti editor bez primjene izmjena?")) return;
+    proposal = null;
+    view = "precizno";
+  }
+  function applied(summary: Summary) {
+    const m = applyMessage(summary);
+    store.say(m.text, m.kind);
+    proposal = null;
+    view = "precizno";
+    store.loadVocal();
+  }
+  const shiftNote = $derived.by(() => {
+    if (!data) return "";
+    const sh = textShift(data.transpose), o = shiftOptions(data.chords).find((x) => x.value === sh);
+    return sh ? `Akordi u ovom tekstu su ${o?.text ?? toneShiftLabel(sh)} u odnosu na snimak. Traka iznad pokazuje akorde kako se čuju.`
+      : "Akordi u ovom tekstu su u tonalitetu snimka.";
+  });
   async function shift(value: number) {
     try {
       store.data = await store.post<ReviewData>("chart/transpose", { shift: value });
@@ -257,8 +284,8 @@
     <span class="time">{mmss(time)} <span class="muted">/ {mmss(duration)}</span></span>
     <span class="sp"></span>
     <div class="seg" role="group" aria-label="Pogled">
-      <button type="button" aria-pressed={view === "tekst"} onclick={() => { proposal = null; view = "tekst"; }}>Tekst</button>
-      <button type="button" aria-pressed={view === "precizno"} onclick={() => (view = "precizno")}>Precizno</button>
+      <button type="button" aria-pressed={view === "tekst"} onclick={openText}>Tekst</button>
+      <button type="button" aria-pressed={view === "precizno"} onclick={toPrecizno}>Precizno</button>
     </div>
   </div>
 
@@ -279,7 +306,7 @@
           <button class="btn" onclick={confirmChord} title="Akord je dobar: skida „?“ (Enter). Dok pjesma svira, potvrđuje akord koji se upravo čuje; u pauzi izabrani.">Potvrdi akord</button>
           <button class="btn" onclick={deleteChord} title="Akord ne postoji u snimku: izbriši ga (Backspace). Njegovo vrijeme preuzme prethodni akord. Dok pjesma svira, briše akord koji se upravo čuje; u pauzi izabrani.">Izbriši akord</button>
           <button class="btn" onclick={confirmAll} title="Svi akordi iz teksta su dobri: skida „?“ sa svih odjednom">Potvrdi sve</button>
-          <button class="btn" onclick={() => { proposal = null; view = "tekst"; }}
+          <button class="btn" onclick={openText}
             title="Otvori akordi.txt (tekst i akorde) u editoru. Akord koji tamo izbrišeš, dodaš ili promijeniš mijenja se i na traci; ostala vremena i potvrde ostaju.">Uredi tekst i akorde</button>
           <span class="label" title="Crtice ispod akorada su udarci (dobe). Na njih se lijepe kucanje, povlačenje ivica i strelice. Mreža se ne ocjenjuje.">Mreža</span>
           <button class="btn sq" onclick={() => grid(2)} title="Udvostruči mrežu: doda crticu između svake dvije. Kad su crtice duplo rjeđe od doba koje čuješ.">×2</button>
@@ -304,10 +331,9 @@
           <kbd>Enter</kbd> potvrđuje akord: dok pjesma svira onaj koji se čuje, u pauzi izabrani. <kbd>Razmaknica</kbd> pušta/pauzira; u kucanju postavlja početak sljedećeg akorda. <kbd>Esc</kbd> izlazi iz kucanja.
         </p>
       {:else}
-        <section class="panel box">
-          <p>Pogled Tekst (akordi.txt u editoru) dolazi u sljedećem koraku.</p>
-          {#if proposal}<pre class="proposal">{proposal.text}</pre>{/if}
-        </section>
+        {#key proposal}
+          <TextView bind:this={textView} {store} {proposal} {shiftNote} onapplied={applied} oncancel={() => { proposal = null; view = "precizno"; }} />
+        {/key}
       {/if}
     </section>
 
@@ -371,6 +397,5 @@
   .dirty { color: var(--accent); text-transform: none; letter-spacing: 0; font-weight: 500; }
   .shift { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
   .row { display: flex; flex-wrap: wrap; gap: 8px; }
-  .proposal { font: 14px/1.4 var(--f-mono); white-space: pre; overflow: auto; max-height: 50vh; }
   .err { color: var(--err); }
 </style>

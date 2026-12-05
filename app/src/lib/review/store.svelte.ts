@@ -1,6 +1,7 @@
 // Stanje editora akorada za jednu pjesmu. Server ne drži stanje: svaki POST nosi cijele podatke (`data`).
 import { ApiError } from "../api";
 import type { ReviewData } from "../types";
+import { checkMessage, type CheckResult, type FillReport, type Message, type SectionReport } from "./messages";
 import { deleteChord } from "./timeline";
 
 export interface ReviewApi {
@@ -10,6 +11,24 @@ export interface ReviewApi {
 
 export type Summary = Record<string, number> | null | undefined;
 export interface Status { text: string; kind: "ok" | "err" }
+export interface TextDoc { text: string; report: SectionReport | null }
+
+/** Poruka poslije Primijeni: koliko je akorada na traci zadržano, izbrisano, dodano i promijenjeno. */
+export function applyMessage(sum: Summary): Status {
+  if (!sum) return { kind: "err", text: "Tekst je sasvim drugačiji od trake, pa je sve poravnato iznova. Spremi nacrt." };
+  const parts = [`zadržano ${sum.zadrzano}`];
+  if (sum.izbrisano) parts.push(`izbrisano ${sum.izbrisano}`);
+  if (sum.dodano) parts.push(`dodano ${sum.dodano}`);
+  if (sum.promijenjeno) parts.push(`promijenjeno ${sum.promijenjeno}`);
+  const q = sum.dodano || sum.promijenjeno ? " (novi i promijenjeni imaju „?“)" : "";
+  return { kind: "ok", text: `akordi.txt sačuvan. Akordi: ${parts.join(", ")}${q}. Spremi nacrt.` };
+}
+
+/** Broj reda iz poruke greške servera („red 12: …“), ili null. */
+export function errorLine(message: string): number | null {
+  const m = /red (\d+)/.exec(message);
+  return m ? +m[1] : null;
+}
 
 export class ReviewStore {
   readonly id: string;
@@ -93,6 +112,30 @@ export class ReviewStore {
     } catch {
       this.vocal = [];
     }
+  }
+
+  /** Tekst za pogled Tekst: prijedlog iz trake kakav jeste, inače akordi.txt sa servera. */
+  async openText(proposal?: { text: string; report: SectionReport }): Promise<TextDoc> {
+    if (proposal) return { text: proposal.text, report: proposal.report };
+    const r = await this.post<{ text: string }>("chart/text");
+    return { text: r.text, report: null };
+  }
+
+  /** Provjera dok se kuca, bez upisa. */
+  async check(text: string): Promise<Message> {
+    return checkMessage(await this.post<CheckResult>("chart/check", { text }));
+  }
+
+  /** Cijeli tekst pjesme rasporedi u prazna mjesta „…“; ništa se ne upisuje. */
+  fill(text: string, lyrics: string): Promise<{ text: string; report: FillReport }> {
+    return this.post("chart/fill", { text, lyrics });
+  }
+
+  /** Primijeni: server upiše akordi.txt i spoji ga s trakom. */
+  async applyText(text: string): Promise<Summary> {
+    const summary = this.apply(await this.post<ReviewData & { summary?: Summary }>("chart", { text }));
+    this.selected = -1;
+    return summary;
   }
 
   say(text: string, kind: Status["kind"] = "ok"): void {
