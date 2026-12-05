@@ -19,7 +19,7 @@ Tehnologija:
 - **Provjereni akordi** (faza 2, 2026-12-05): `training/<pjesma>/` (mp3 + `akordi.txt`, ne commita se) → `python -m tools.pregled "<pjesma>"` (poravnanje `engine/align.py`, parser `engine/chart.py`, stranica `tools/pregled.html`) → `ground_truth/<pjesma>.json`. Pravila: oznake akorada dolaze samo iz teksta, poravnanje mijenja samo vremena; dijelovi van teksta su `X` (ne mjere se), `N` samo iz `N.C.`; `reviewed: true` tek kad su svi označeni akordi potvrđeni; `eval.py` mjeri samo pregledane; u ground truth nikad ne ide tekst pjesme; `beat_grid` nije provjeren i ne mjeri se.
 - **Prikaz:** `web/viewer.html`; čisti HTML/CSS/JS + canvas, bez frameworka. Podaci se ubacuju kao JSON preko `build_viewer.py`. Audio korisnik učitava sam kroz file input (pjesme se ne hostuju).
 
-Testna pjesma: Sinan Sakić i Južni Vetar, „Još uvek seća me sve na tebe“ (1986). Rezultat: h-mol, oko 129 BPM, akordi Bm, F#, E/E7, B7/G u uvodu (hidžaz boja), D, A.
+Testna pjesma: Sinan Sakić i Južni Vetar, „Još uvek seća me sve na tebe“ (1986). **Odlučeno 2026-12-05: ona je stalna pjesma za mjerenje napretka i nikad ne ulazi u učenje** (agent uči na 10 pjesama u `training/`, a svaka iteracija se mjeri i na njoj). Rezultat: h-mol, oko 129 BPM, akordi Bm, F#, E/E7, B7/G u uvodu (hidžaz boja), D, A.
 
 ## Planirani paketi (vidi README)
 `demucs-onnx` (htdemucs_6s), `basic-pitch` (polifone note → MIDI, Python ≤ 3.11), `madmom` (beat/downbeat/akordi), `PyGuitarPro` (izvoz .gp5), `alphaTab` (prikaz taba na webu). Ciljna verzija Pythona je 3.11.
