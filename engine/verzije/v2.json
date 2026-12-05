@@ -28,6 +28,7 @@
     "softmax_scale": 20.0,
     "self_transition": 0.85,
     "key_penalty": 0.1,
+    "key_third_gate": 0.0,
     "silence_ratio": 0.05
   }
 }

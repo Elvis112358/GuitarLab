@@ -1,4 +1,5 @@
 - 2026-12-05: akordi.txt je NACRT iz modela v2 (prepoznavanje bez teksta), ne iz izvora. Elvis ga presluša i ispravi; potvrđena pjesma postaje referenca za mjerenje (nikad ne ulazi u učenje).
+- Elvis 2026-12-05: na mjestima gdje v1 kaže E/E7, a v2 Em, tačan je E dur. U nacrtu tamo piše Em (iz v2); ispraviti u E/E7. Model v3 to čuje kao E7/E.
 - Mjesta gdje se v1 i v2 razlikuju (u nacrtu je v2); ovdje se vidi koja je verzija u pravu:
   - 0:00.0–0:06.8: v1 G7, v2 G
   - 0:06.8–0:08.1: v1 B7, v2 Bm

@@ -10,15 +10,28 @@ Sve što pregled potvrđenih pjesama otkrije o greškama modela, i šta iz toga 
 
 ## Verzije modela (prepoznavanje akorada bez teksta, dur/mol)
 
-| Verzija | Datum | Šta je novo | Bajaga | Smak* | Sinan |
+| Verzija | Datum | Šta je novo | Bajaga | Smak* | Sinan E** |
 |---|---|---|---|---|---|
-| v1 | 2026-12-05 | prototip (`softmax_scale` 12, bez tonaliteta) | 69,4 | 46,5 | čeka referencu |
-| v2 | 2026-12-05 | `softmax_scale` 20; tonalitet iz ocjena akorada (`chord_key`), akordi van njega −0,1 (`key_penalty`) | 77,8 | 76,7 | čeka referencu |
+| v1 | 2026-12-05 | prototip (`softmax_scale` 12, bez tonaliteta) | 69,4 | 46,5 | 99,6 |
+| v2 | 2026-12-05 | `softmax_scale` 20; tonalitet iz ocjena akorada (`chord_key`), akordi van njega −0,1 (`key_penalty`) | 77,8 | 76,7 | 0,0 |
+| v3 | 2026-12-05 | akord van tonaliteta kome se terca jasno čuje ne gubi ništa (`key_third_gate` 0,125, `heard_thirds`) | 77,8 | 76,7 | 99,6 |
 
 \* Smak nije potvrđen; mjereno prema prijedlogu iz pregleda.
+\** Sinan nije potvrđen; mjereno samo na šest mjesta gdje je Elvis potvrdio E dur (v2 je tu čuo Em).
+
+**Zašto v3.** Sinan je narodna pjesma s akordima van tonaliteta (h-mol/D dur s E durom i B7, hidžaz boja). v2 je svaki akord van tonaliteta kažnjavao, pa je E dur postao Em. Problem nije bio u skali, nego u tome što pravilo nije gledalo da li se terca čuje. Mjera je (vlastita terca − tuđa terca) / korijen, medijan na udarcima gdje je taj korijen najjači kroz cijelu pjesmu:
+
+| Pjesma | Akord | Mjera | Stvarno |
+|---|---|---|---|
+| Sinan | E | 0,15 | E dur |
+| Smak | D | 0,10 | Dm (kvintni akord) |
+| Smak | G | 0,05 | Gm (kvintni akord) |
+| Bajaga | E | 0,05 | nema ga u referenci |
+
+Prag 0,125 je sredina između Smakovog D i Sinanovog E. Margina je mala (±0,025), pa se prag mora provjeravati sa svakom novom pjesmom. Po udarcu ista mjera ne radi (previše šuma): Sinan bi se vratio, a Smak bi pao na 57.
 
 - Stara verzija se pokreće s `--config engine/verzije/v1.json` (`python -m engine analyze-stems …`), a poređenje s `python -m tools.uporedi_verzije v1 v2 [--nepregledane] [--greske]`.
-- Poznat rizik v2: na Sinanu E7 postaje Em, a B7 u uvodu postaje Bm (v1 čuje E7 i B7). Sinan je pušten na pregled s nacrtom iz v2. Mjesta gdje se v1 i v2 razlikuju su u `training/Još uvek seća me sve na tebe/napomene.txt`. Kad Elvis potvrdi, vidi se koja je verzija u pravu.
+- Otvoreno: u Sinanovom uvodu (0:07–0:23) v1 čuje B7, a v2 i v3 Bm s kratkim A. Mjera terce za B je −0,10, pa ga v3 ne pušta. Elvisov pregled će reći šta je tačno.
 
 ## Struktura
 - `pjesme/<pjesma>.md`: nalazi jedne potvrđene pjesme (greške modela, eksperimenti s tabelom, pouke). Naziv kao folder u `training/`.
@@ -41,7 +54,7 @@ Dvije mjere: **poravnanje** (tekst je poznat, model traži samo vremena) i **pre
 | Bas najavi sljedeći akord prije gitare (D → A) | Bajaga: 12 mjesta | broj takvih ispravki po pjesmama; ako je opšta pojava, ocjena koja manje vjeruje basu na samoj granici akorda |
 | Dio bez pratnje počinje dobu prerano i odsiječe akord koji traje | Bajaga: 9 akorada | provjeriti na drugim pjesmama s prazninom; popravku `_retime` mjeriti tek kad D → A ne kvari tipične dužine |
 | Prepoznavanje: `softmax_scale` 20 umjesto 12 | Bajaga +5,8, Smak −0,5 (korijen +4) | usvojeno u v2 |
-| Prepoznavanje: mol/dur iz tonaliteta (tonalitet iz ocjena akorada, −0,1 za akorde van njega) | Smak +24 | usvojeno u v2; na Sinanu E7 → Em i B7 → Bm, provjera na Sinanovoj referenci; ako je v1 u pravu, kazna samo za kvintne akorde bez terce |
+| Prepoznavanje: mol/dur iz tonaliteta (tonalitet iz ocjena akorada, −0,1 za akorde van njega) | Smak +24 | usvojeno u v2; u v3 ne važi za akorde kojima se terca jasno čuje (Sinanov E dur vraćen); prag 0,125 provjeravati sa svakom pjesmom |
 | Prepoznavanje: kratak akord između dva ista (Bajaga: A D A, D 1–1,6 s) se preskoči | Bajaga: D → A 12% u v1, 7% u v2 | manji `self_transition` pomaže (0,7: +3), ali zajedno s v2 slabije; mjeriti na više pjesama |
 | Prepoznavanje: tonalitet računati iz akorada, ne Krumhanslom na chromi | Smak: Krumhansl kaže C, a pjesma je u F | provjeriti na svim pjesmama; utiče i na prikaz tonaliteta u playeru |
 

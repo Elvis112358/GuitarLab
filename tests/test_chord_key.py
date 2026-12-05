@@ -64,3 +64,24 @@ def test_clear_non_diatonic_chord_survives_key_penalty():
     clear_d = [_chroma({"D": 1, "A": .9, "F#": .8, "F": .05})] * 2
     p = dataclasses.replace(ChordParams(), key_penalty=0.1)
     assert _run(PROGRESSION[:6] + clear_d, p)[-1] == "D"
+
+
+# D dur (Sinan): D, G, A, Bm jasni; E dur van tonaliteta, ali mu se velika terca (G#) jasno čuje iznad male (G)
+SINAN = [_chroma({"D": 1, "F#": .7, "A": .9})] * 3 + [_chroma({"G": 1, "B": .7, "D": .9})] * 3 \
+    + [_chroma({"A": 1, "C#": .7, "E": .9})] * 3 + [_chroma({"B": 1, "D": .7, "F#": .9})] * 3 \
+    + [_chroma({"E": 1, "B": .9, "G#": .3, "G": .12})] * 6
+
+
+def test_key_penalty_without_third_gate_turns_clear_major_into_minor():
+    p = dataclasses.replace(ChordParams(), key_penalty=0.1, key_third_gate=0.0)  # v2
+    assert _run(SINAN, p)[-1] == "Em"
+
+
+def test_third_gate_keeps_chord_whose_third_is_heard():
+    p = dataclasses.replace(ChordParams(), key_penalty=0.1, key_third_gate=0.125)
+    assert _run(SINAN, p)[-1] == "E"
+
+
+def test_third_gate_still_decides_power_chords_by_key():
+    p = dataclasses.replace(ChordParams(), key_penalty=0.1, key_third_gate=0.125)
+    assert _run(PROGRESSION, p) == ["F", "A#", "C", "Dm"]

@@ -106,6 +106,34 @@ def chord_key(score: np.ndarray, labels: list[tuple[str, int]]) -> str:
     return best[1]
 
 
+def heard_thirds(C: np.ndarray, score: np.ndarray, labels: list[tuple[str, int]], key_chords: set[str],
+                 gate: float, min_beats: int = 4) -> set[str]:
+    """Akordi van tonaliteta kojima se kroz pjesmu jasno čuje vlastita terca.
+
+    Za akord van tonaliteta čiji je par istog korijena (E za Em, Dm za D) u tonalitetu: na udarcima gdje je taj
+    korijen najjači, (medijan vlastite terce − medijan tuđe terce) / medijan korijena. Kvintni akordi na
+    distorziranoj gitari (Smak) imaju tu razliku malu (D 0,10, G 0,05), pa o duru i molu odlučuje tonalitet;
+    Sinanov E dur ima 0,15 i ostaje dur.
+    """
+    Cn = C / (np.linalg.norm(C, axis=0, keepdims=True) + 1e-9)
+    roots = np.array([r for _, r in labels])
+    best_root = roots[np.argmax(score, axis=0)]
+    heard = set()
+    for name, r in labels:
+        quality = name[len(NAMES[r]):]
+        twin = NAMES[r] + ("" if quality == "m" else "m")
+        if name in key_chords or twin not in key_chords:
+            continue
+        sel = best_root == r
+        if sel.sum() < min_beats:
+            continue
+        own, other = ((r + 3) % 12, (r + 4) % 12) if quality == "m" else ((r + 4) % 12, (r + 3) % 12)
+        contrast = (np.median(Cn[own, sel]) - np.median(Cn[other, sel])) / (np.median(Cn[r, sel]) + 1e-9)
+        if contrast >= gate:
+            heard.add(name)
+    return heard
+
+
 def recognize_chords(chroma: np.ndarray, bass_chroma: np.ndarray, beats: Beats, duration: float,
                      p: ChordParams) -> list[dict]:
     C, B, times = beat_sync(chroma, bass_chroma, beats, duration)
@@ -117,6 +145,8 @@ def recognize_chords(chroma: np.ndarray, bass_chroma: np.ndarray, beats: Beats, 
     if p.key_penalty > 0 and score.shape[1] > 0:
         # dur ili mol se na kvintnim akordima ne čuje; tad odlučuje tonalitet pjesme
         ok = diatonic_chords(chord_key(score, labels))
+        if p.key_third_gate > 0:
+            ok = ok | heard_thirds(C, score, labels, ok, p.key_third_gate)
         score[np.array([name not in ok for name, _ in labels])] -= p.key_penalty
     energy = np.linalg.norm(C, axis=0)
 

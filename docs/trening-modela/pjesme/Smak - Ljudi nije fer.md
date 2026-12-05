@@ -53,6 +53,8 @@ Sinan nema referencu, pa se ne zna koliko je od tih 16 s B7 stvarno.
 
 Usvojeno kao **model v2** (Elvis, 2026-12-05): `softmax_scale` 20 i tonalitet iz ocjena akorada sa `key_penalty` 0,1. Stara verzija je v1.
 
+Elvis je na Sinanu potvrdio E dur tamo gdje je v2 čuo Em. **v3** zato pušta akord van tonaliteta kad mu se terca kroz pjesmu jasno čuje (`key_third_gate` 0,125). Smak ostaje 76,7, jer su njegovi D i G kvintni akordi (mjera 0,10 i 0,05).
+
 ## Pouke
 - Mol i dur se na distorziranim gitarama ne čuju, zaključuju se iz tonaliteta. Tonalitet treba računati iz akorada, ne iz Krumhansla na chromi.
 - Pravilo tonaliteta pomaže rok pjesmama, a kvari pjesme s akordima van tonaliteta (hidžaz, posuđeni akordi). Prije usvajanja treba referenca za Sinana i još pjesama.
