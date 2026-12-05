@@ -71,7 +71,7 @@ Red akorda iznad reda teksta, `[Dio]` za dijelove, `| … |` za taktove (više a
 .venv\Scripts\python -m tools.pregled "Još uvek seća me sve na tebe"
 ```
 
-Otvori se stranica: akordi su već poravnati sa snimkom (i transpozicija pronađena). Slušaš, pomjeraš granice (`←`/`→` doba, `Shift` četvrtina dobe), po potrebi kucaš razmaknicom (kucanje gura i sljedeće akorde kad je poravnanje daleko), uvod ili kraj kojeg nema u tekstu označiš dugmadima „Tekst počinje ovdje“ i „Tekst završava ovdje“, potvrđuješ označene akorde i na kraju „Potvrdi pjesmu“. Rezultat je `ground_truth/<pjesma>.json` (bez teksta pjesme); `eval.py` računa samo potvrđene pjesme. Dijelovi snimka koje tekst ne bilježi su `X` i ne ocjenjuju se.
+Otvori se stranica: akordi su već poravnati sa snimkom (i transpozicija pronađena). Slušaš, pomjeraš granice (`←`/`→` doba, `Shift` četvrtina dobe), po potrebi kucaš razmaknicom (kucanje gura i sljedeće akorde kad je poravnanje daleko), uvod ili kraj kojeg nema u tekstu označiš dugmadima „Tekst počinje ovdje“ i „Tekst završava ovdje“, potvrđuješ označene akorde i na kraju „Potvrdi pjesmu“. Rezultat je `ground_truth/<pjesma>.json` (bez teksta pjesme); `eval.py` računa samo potvrđene pjesme. Dijelovi snimka koje tekst ne bilježi su `X` i ne ocjenjuju se. Kad pratnja utihne (bas tiši za 5 dB ili više, a akord se ne čuje jasno; npr. samo glas i bubanj), poravnanje tu ne sluša snimak: akordi iz teksta dobiju trajanje koje imaju drugdje u pjesmi, označe se za provjeru, a stranica javi „Bez pratnje od … do …“.
 
 ## Plan
 

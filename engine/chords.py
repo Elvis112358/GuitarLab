@@ -46,7 +46,16 @@ def beat_loudness(st: Stems, hop: int, beats: Beats) -> np.ndarray:
 
     Chroma je normirana po okviru, pa se iz nje tišina ne vidi; za to služi ova glasnoća.
     """
-    rms = librosa.feature.rms(y=st.other + st.bass, hop_length=hop)
+    return _beat_rms(st.other + st.bass, hop, beats)
+
+
+def beat_bass(st: Stems, hop: int, beats: Beats) -> np.ndarray:
+    """Glasnoća bas trake po segmentima kao beat_sync; kad bas utihne, možda nema pratnje."""
+    return _beat_rms(st.bass, hop, beats)
+
+
+def _beat_rms(y: np.ndarray, hop: int, beats: Beats) -> np.ndarray:
+    rms = librosa.feature.rms(y=y, hop_length=hop)
     keep = beats.frames > 0
     bounds = np.concatenate([[0], beats.frames[keep], [rms.shape[1]]])
     return librosa.util.sync(rms, bounds, aggregate=np.mean)[0]

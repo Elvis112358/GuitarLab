@@ -4,7 +4,7 @@ import pytest
 from engine.align import align_chart, transpose_label
 from engine.beats import track_beats
 from engine.chart import parse_chart
-from engine.chords import beat_loudness, beat_sync, compute_chroma
+from engine.chords import beat_bass, beat_loudness, beat_sync, compute_chroma
 from engine.config import AnalysisConfig
 from engine.stems import load_stems
 from tests.synth import chart_text, make_stems
@@ -32,6 +32,13 @@ def test_beat_sync_shapes(synth_features):
     assert len(loud) == C.shape[1]
     assert C.shape[0] == 12 and B.shape[1] == C.shape[1]
     assert len(times) == C.shape[1] + 1
+
+
+def test_beat_bass_matches_beats(synth_stems, synth_features):
+    cfg = AnalysisConfig()
+    st = load_stems(synth_stems[0], cfg.sr)
+    bass = beat_bass(st, cfg.hop, track_beats(st.mix, cfg.sr, cfg.hop, cfg.beats))
+    assert len(bass) == synth_features[0].shape[1] and (bass > 0).all()
 
 
 def test_aligns_synth(synth_stems, synth_features):

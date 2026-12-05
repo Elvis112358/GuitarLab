@@ -12,7 +12,7 @@ from pathlib import Path
 from engine.align import align_chart, transpose_label
 from engine.beats import track_beats
 from engine.chart import Chart, read_chart
-from engine.chords import beat_loudness, beat_sync, compute_chroma, recognize_chords
+from engine.chords import beat_bass, beat_loudness, beat_sync, compute_chroma, recognize_chords
 from engine.config import AnalysisConfig
 from engine.evaluate import is_chord_label
 from engine.jsonio import read_json
@@ -104,7 +104,8 @@ def build_candidate(song: str, p: Paths, cfg: AnalysisConfig) -> dict:
     beats = track_beats(st.mix, cfg.sr, cfg.hop, cfg.beats)
     chroma, bchroma = compute_chroma(st, cfg.hop, cfg.chords)
     C, B, times = beat_sync(chroma, bchroma, beats, st.duration)
-    res = align_chart(chart, C, B, times, cfg.chords, beat_loudness(st, cfg.hop, beats))
+    res = align_chart(chart, C, B, times, cfg.chords, beat_loudness(st, cfg.hop, beats),
+                      beat_bass(st, cfg.hop, beats))
     cover = coverage_warning(len(chart.chords), recognize_chords(chroma, bchroma, beats, st.duration, cfg.chords))
     if cover:
         res.warnings.insert(0, cover)
