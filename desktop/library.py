@@ -105,3 +105,26 @@ def song_state(ref: SongRef, job: dict | None = None) -> dict:
         "chords": chords[:8],
         "posao": job,
     }
+
+
+_FORBIDDEN = set('<>:"/\\|?*')
+_RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
+
+
+def safe_folder_name(filename: str) -> str:
+    """Ime foldera iz imena fajla: bez ekstenzije audija i znakova koje Windows/Mac ne dozvoljavaju."""
+    base = filename[:-4] if filename.lower().endswith((".mp3", ".wav")) else filename
+    base = "".join(ch for ch in base if ch not in _FORBIDDEN and ord(ch) >= 32)
+    base = base.strip().rstrip(". ").lstrip(".").strip()
+    if base.upper() in _RESERVED:
+        base += "_"
+    return base or "Pjesma"
+
+
+def unique_folder(parent: Path, name: str) -> str:
+    if not (Path(parent) / name).exists():
+        return name
+    n = 2
+    while (Path(parent) / f"{name} ({n})").exists():
+        n += 1
+    return f"{name} ({n})"

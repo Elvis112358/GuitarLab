@@ -1,13 +1,15 @@
 """FastAPI aplikacija programa za računar."""
+import shutil
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from desktop.guard import GuardMiddleware
-from desktop.library import STEMS, SongRef, audio_file, list_songs, resolve, song_state
+from desktop.library import (STEMS, SongRef, audio_file, list_songs, resolve, safe_folder_name, song_state,
+                             unique_folder)
 from desktop.player import SERVED_STEMS, player_data
 from desktop.settings import Settings
 from engine.config import AnalysisConfig
@@ -16,12 +18,13 @@ ROOT = Path(__file__).resolve().parent.parent
 DIST = ROOT / "app" / "dist"
 UPLOAD_PATH = "/api/songs/upload"
 MEDIA = {".mp3": "audio/mpeg", ".wav": "audio/wav"}
+MAX_UPLOAD = 300 * 1024 * 1024  # bajtova
 NO_BUILD = ("<!doctype html><meta charset=utf-8><title>GuitarLab</title>"
             "<p>Frontend nije izgrađen: u folderu app pokreni <code>npm install</code> i <code>npm run build</code>.</p>")
 
 
 def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int = 47800,
-               dist: Path | None = None) -> FastAPI:
+               dist: Path | None = None, *, max_upload: int = MAX_UPLOAD) -> FastAPI:
     app = FastAPI(title="GuitarLab", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.settings = settings
     app.state.cfg = cfg or AnalysisConfig()
@@ -52,6 +55,37 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
     @app.get("/api/songs")
     def songs():
         return {"songs": [song_state(r) for r in list_songs(app.state.settings)]}
+
+    @app.post(UPLOAD_PATH)
+    async def upload(request: Request, name: str):
+        s = app.state.settings
+        src = next((x for x in s.sources if x.key == s.default_source), None)
+        if src is None:
+            raise HTTPException(400, "Nije podešen izvor za nove pjesme (default_source)")
+        ext = Path(name).suffix.lower()
+        if ext not in MEDIA:
+            raise HTTPException(400, "Pjesma mora biti mp3 ili wav")
+        src.training.mkdir(parents=True, exist_ok=True)
+        folder = unique_folder(src.training, safe_folder_name(name))
+        target = src.training / folder
+        target.mkdir()
+        part = target / f"audio{ext}.part"
+        size = 0
+        try:
+            with open(part, "wb") as f:
+                async for chunk in request.stream():
+                    size += len(chunk)
+                    if size > max_upload:
+                        raise HTTPException(413, "Fajl je prevelik (najviše 300 MB)")
+                    f.write(chunk)
+            if size == 0:
+                raise HTTPException(400, "Fajl je prazan")
+            part.rename(target / f"audio{ext}")
+        except BaseException:
+            part.unlink(missing_ok=True)
+            shutil.rmtree(target, ignore_errors=True)
+            raise
+        return {"id": f"{src.key}:{folder}", "job": None}
 
     @app.get("/api/songs/{song_id}/audio")
     def audio(song_id: str):
