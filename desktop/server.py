@@ -13,6 +13,7 @@ from desktop.jobs import JobQueue
 from desktop.library import (STEMS, SongRef, audio_file, list_songs, resolve, safe_folder_name, song_state,
                              unique_folder)
 from desktop.player import SERVED_STEMS, player_data
+from desktop.review import make_router
 from desktop.settings import Settings
 from engine.config import AnalysisConfig
 
@@ -145,6 +146,8 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
     @app.get("/api/songs/{song_id}/player")
     def player(song_id: str):
         return player_data(song(song_id))
+
+    app.include_router(make_router(app.state))
 
     dist = DIST if dist is None else Path(dist)
     if (dist / "index.html").exists():

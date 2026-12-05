@@ -1,0 +1,119 @@
+"""Rute pregleda akorada za sve pjesme (zamjena za tools/pregled.py).
+
+Server ne drži stanje: GET čita disk (nacrt iz ground_truth ili kandidat iz pripreme), a svaki POST nosi `data`.
+Tako stari i novi pregled na istoj pjesmi ne mogu jedan drugom tiho pregaziti nacrt u memoriji.
+"""
+import json
+
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import JSONResponse
+
+from desktop.library import SongRef, resolve
+from desktop.priprema import KANDIDAT
+from engine.chart import read_chart
+from tools.groundtruth import (MAX_CHART_TEXT, apply_chart_text, boundary_proposal, change_chord, chart_lines,
+                               check_chart_text, editor_text, load_draft, reload_chart, save_ground_truth,
+                               solo_proposal, transpose_chart, vocal_suggestions)
+from tools.lyricfill import fill_lyrics
+
+
+def review_data(ref: SongRef) -> dict | None:
+    if (ref.source.gt / f"{ref.folder}.json").is_file():
+        return load_draft(ref.folder, ref.paths)
+    cand = ref.work_dir / KANDIDAT
+    if not cand.is_file():
+        return None
+    data = json.loads(cand.read_text(encoding="utf-8"))
+    data["lines"] = chart_lines(read_chart(ref.dir / "akordi.txt"), data.get("transpose", 0))
+    return data
+
+
+def _text(body: dict, key: str) -> str:
+    value = body[key]
+    if not isinstance(value, str):
+        raise TypeError(f"{key} mora biti string")
+    if len(value) > MAX_CHART_TEXT:
+        raise HTTPException(413, "Tekst je prevelik")
+    return value
+
+
+def _routes(ref: SongRef, cfg, body: dict, data: dict) -> dict:
+    song, p = ref.folder, ref.paths
+    return {
+        "realign": lambda: _merged(reload_chart(data, song, p, cfg)),
+        "chart/text": lambda: {"text": editor_text(data, song, p)},
+        "sections/solo": lambda: _proposal(solo_proposal(data, song, p, body["sec"], body["solo"])),
+        "sections/boundary": lambda: _proposal(boundary_proposal(data, song, p, body["sec"], body["k"])),
+        "sections/vocal": lambda: {"suggest": vocal_suggestions(data, song, p, cfg)},
+        "chord": lambda: _merged(change_chord(data, song, p, cfg, body["k"], body["label"])),
+        "chart/transpose": lambda: transpose_chart(data, song, p, body["shift"]),
+        "chart/check": lambda: check_chart_text(_text(body, "text"), data),
+        "chart": lambda: _merged(apply_chart_text(_text(body, "text"), data, song, p, cfg)),
+        "save": lambda: _save(ref, data, bool(body.get("confirm"))),
+    }
+
+
+def _merged(res) -> dict:
+    data, summary = res
+    return {**data, "summary": summary}
+
+
+def _proposal(res) -> dict:
+    text, report = res
+    return {"text": text, "report": report}
+
+
+def _save(ref: SongRef, data: dict, confirm: bool) -> dict:
+    path = save_ground_truth(data, ref.paths, confirm=confirm)
+    (ref.work_dir / KANDIDAT).unlink(missing_ok=True)  # nacrt je sad u ground_truth
+    return {"path": str(path), "reviewed": confirm}
+
+
+def make_router(app_state) -> APIRouter:
+    router = APIRouter(prefix="/api/songs/{song_id}/review")
+
+    def song(song_id: str) -> SongRef:
+        try:
+            ref = resolve(app_state.settings, song_id)
+        except KeyError:
+            raise HTTPException(404, "Nema te pjesme")
+        if not (ref.dir / "akordi.txt").is_file():
+            raise HTTPException(404, "Pjesma nema akordi.txt")
+        return ref
+
+    @router.get("")
+    def get(song_id: str):
+        ref = song(song_id)
+        try:
+            data = review_data(ref)
+        except (ValueError, FileNotFoundError) as e:
+            raise HTTPException(400, str(e))
+        if data is None:
+            return JSONResponse({"error": "Pregled nije pripremljen", "priprema": True}, status_code=409)
+        return data
+
+    @router.post("/{route:path}")
+    async def post(song_id: str, route: str, request: Request):
+        ref = song(song_id)
+        try:
+            body = await request.json()
+        except ValueError:
+            raise HTTPException(400, "Neispravan JSON")
+        if not isinstance(body, dict):
+            raise HTTPException(400, "Očekujem JSON objekat")
+        try:
+            if route == "chart/fill":  # samo raspored u editoru; ništa se ne upisuje
+                filled, report = fill_lyrics(_text(body, "text"), _text(body, "lyrics"))
+                return {"text": filled, "report": report}
+            data = body.get("data")
+            if not isinstance(data, dict):
+                raise HTTPException(400, "Nedostaju podaci pjesme (data)")
+            data["song"] = ref.folder  # naziv određuje server, nikad stranica
+            handler = _routes(ref, app_state.cfg, body, data).get(route)
+            if handler is None:
+                raise HTTPException(404, "Nema te adrese")
+            return handler()
+        except (ValueError, FileNotFoundError, KeyError, TypeError) as e:
+            raise HTTPException(400, str(e))
+
+    return router
