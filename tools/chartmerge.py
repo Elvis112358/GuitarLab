@@ -90,6 +90,29 @@ def merge_chart(old: dict, chart: Chart) -> tuple[list[dict], dict]:
     return head + out + tail, summary
 
 
+def describe_changes(old: dict, chart: Chart) -> list[dict]:
+    """Šta bi Primijeni promijenilo na traci, akord po akord, s redom u tekstu (akordi u tonalitetu teksta)."""
+    t = old.get("transpose", 0) % 12
+    text = [c.label for c in chart.chords]
+    want = [transpose_label(lab, t) for lab in text]
+    have = [c["c"] for c in old["chords"] if c["c"] != "X"]
+    back = [transpose_label(lab, (12 - t) % 12) for lab in have]
+    lines = [c.line for c in chart.chords]
+    out: list[dict] = []
+    for op, i1, i2, j1, j2 in _edit_ops(have, want):
+        if op == "equal":
+            continue
+        n = min(i2 - i1, j2 - j1)
+        for k in range(n):
+            out.append({"op": "promijenjen", "c": text[j1 + k], "old": back[i1 + k], "line": lines[j1 + k]})
+        for k in range(j1 + n, j2):
+            out.append({"op": "dodan", "c": text[k], "old": None, "line": lines[k]})
+        at = lines[j2 - 1] if j2 else (lines[0] if lines else 1)
+        for k in range(i1 + n, i2):
+            out.append({"op": "izbrisan", "c": None, "old": back[k], "line": at})
+    return out
+
+
 def _edit_ops(a: list[str], b: list[str]) -> list[tuple]:
     """Najmanje izmjena (Levenshtein) od a do b, kao difflib opcodes.
 

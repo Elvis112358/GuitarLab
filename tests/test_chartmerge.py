@@ -1,6 +1,6 @@
 """Spajanje izmijenjenog teksta (akordi.txt) s trakom: vremena i potvrde ostaju gdje se akordi nisu mijenjali."""
 from engine.chart import parse_chart
-from tools.chartmerge import merge_chart
+from tools.chartmerge import describe_changes, merge_chart
 
 
 def _old(*spec, transpose=0):
@@ -86,3 +86,23 @@ def test_one_change_in_a_repetitive_song_touches_only_that_chord():
     assert summary == {"zadrzano": len(labels) - 1, "izbrisano": 0, "dodano": 0, "promijenjeno": 1}
     assert (chords[11]["c"], chords[11]["s"]) == ("Em", 11)
     assert [c["s"] for c in chords] == list(range(len(labels)))
+
+
+def test_describe_changes_names_line_and_chord():
+    old = _old(("X", 0, 1), ("D", 1, 2), ("G", 2, 3), ("A", 3, 4))
+    changes = describe_changes(old, parse_chart("[S]\nD Em\nstih\nA F#m\n"))
+    assert changes == [
+        {"op": "promijenjen", "c": "Em", "old": "G", "line": 2},
+        {"op": "dodan", "c": "F#m", "old": None, "line": 4},
+    ]
+
+
+def test_describe_changes_deleted_points_to_previous_line():
+    old = _old(("D", 0, 1), ("G", 1, 2), ("A", 2, 3))
+    changes = describe_changes(old, parse_chart("D\n\nA\n"))
+    assert changes == [{"op": "izbrisan", "c": None, "old": "G", "line": 1}]
+
+
+def test_describe_changes_respects_transpose():
+    old = _old(("C#m", 0, 2), ("G#", 2, 4), transpose=2)
+    assert describe_changes(old, parse_chart("Bm F#\n")) == []

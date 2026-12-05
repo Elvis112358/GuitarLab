@@ -105,8 +105,32 @@ const GL = (() => {
     return k;
   }
 
+  // Broj s imenicom: 1 akord, 2–4 akorda, 5 akorada (11–14 kao 5).
+  function plural(n, one, few, many) {
+    const d = n % 10, h = n % 100;
+    if (d === 1 && h !== 11) return `${n} ${one}`;
+    return `${n} ${d >= 2 && d <= 4 && (h < 12 || h > 14) ? few : many}`;
+  }
+
+  // Poruka provjere editora (odgovor /api/chart/check) dok se kuca.
+  function checkMessage(res) {
+    if (res.error) return {kind: "err", text: res.error, line: res.line};
+    const empty = res.empty || [];
+    const slots = empty.length
+      ? ` · nepopunjeno ${plural(empty.length, "mjesto", "mjesta", "mjesta")} za stih (${empty.length === 1 ? "red" : "redovi"} ${
+          empty.slice(0, 8).join(", ")}${empty.length > 8 ? ", …" : ""})`
+      : "";
+    const ch = res.changes || [];
+    if (!ch.length) return {kind: "ok", text: `Akordi isti kao na traci ✓${slots}`};
+    const one = x => x.op === "promijenjen" ? `red ${x.line}: ${x.old} → ${x.c}`
+      : x.op === "dodan" ? `red ${x.line}: dodan ${x.c}` : `red ${x.line}: izbrisan ${x.old}`;
+    const shown = ch.slice(0, 6).map(one).join(" · ");
+    const more = ch.length > 6 ? ` … i još ${ch.length - 6}` : "";
+    return {kind: "warn", text: `Na traci bi se promijenilo ${plural(ch.length, "akord", "akorda", "akorada")}: ${shown}${more}${slots}`};
+  }
+
   return {setBoundary, pushBoundary, setTextStart, setTextEnd, tapStartIndex, confirmAll, resizeEdge, confirmTarget,
-          deleteChord};
+          deleteChord, checkMessage};
 })();
 
 if (typeof module !== "undefined") module.exports = GL;

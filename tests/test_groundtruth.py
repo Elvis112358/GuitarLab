@@ -249,3 +249,36 @@ def test_apply_chart_text_rejects_bad_text_and_keeps_file(tmp_path):
     with pytest.raises(ChartError, match="red 2"):
         apply_chart_text("[S]\nBm Fxx\n", old, SONG, p, AnalysisConfig())
     assert chart.read_text(encoding="utf-8") == before
+
+
+def test_apply_chart_text_strips_unused_slots(tmp_path):
+    from tools.chartprep import PLACEHOLDER
+    from tools.groundtruth import apply_chart_text
+    p, _ = make_song(tmp_path)
+    old = _confirm_all(build_candidate(SONG, p, AnalysisConfig()))
+    chart = p.training / SONG / "akordi.txt"
+    before = chart.read_text(encoding="utf-8")
+    edited = before.replace("prvi red teksta", PLACEHOLDER).replace("drugi red teksta", "-\ndrugi red teksta")
+    data, summary = apply_chart_text(edited, old, SONG, p, AnalysisConfig())
+    assert chart.read_text(encoding="utf-8") == before.replace("prvi red teksta\n", "")
+    assert not any(l["lyric"] == PLACEHOLDER for sec in data["lines"] for l in sec["lines"])
+    assert summary["promijenjeno"] == summary["dodano"] == summary["izbrisano"] == 0
+
+
+def test_check_chart_text_lists_changes_and_empty_slots(tmp_path):
+    from tools.chartprep import PLACEHOLDER
+    from tools.groundtruth import check_chart_text, editor_text
+    p, _ = make_song(tmp_path)
+    old = build_candidate(SONG, p, AnalysisConfig())
+    chart = p.training / SONG / "akordi.txt"
+    before = chart.read_text(encoding="utf-8")
+    assert editor_text(old, SONG, p) == before          # sve popunjeno: nema šta pripremiti
+    text = before.replace("prvi red teksta", PLACEHOLDER)
+    first = before.splitlines()[1].split()[0]
+    text = text.replace(first, "F#m", 1)
+    res = check_chart_text(text, old)
+    assert res["empty"] == [3]
+    assert res["changes"] == [{"op": "promijenjen", "c": "F#m", "old": first, "line": 2}]
+    assert chart.read_text(encoding="utf-8") == before   # provjera ništa ne upisuje
+    bad = check_chart_text("[S]\nBm Fxx\n", old)
+    assert bad["line"] == 2 and "Fxx" in bad["error"]

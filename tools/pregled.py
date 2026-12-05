@@ -13,8 +13,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from engine.config import AnalysisConfig, load_config
-from tools.groundtruth import (MAX_CHART_TEXT, Paths, apply_chart_text, build_candidate, chart_text_for_page,
-                               load_draft, reload_chart, save_ground_truth, song_paths)
+from tools.groundtruth import (MAX_CHART_TEXT, Paths, apply_chart_text, build_candidate, check_chart_text,
+                               editor_text, load_draft, reload_chart, save_ground_truth, song_paths)
 
 PAGE = Path(__file__).with_name("pregled.html")
 LOGIC = Path(__file__).with_name("pregled.js")
@@ -111,15 +111,16 @@ def make_server(song: str, p: Paths, cfg: AnalysisConfig, port: int = 0) -> Thre
                     state["data"], summary = reload_chart(body.get("data") or state["data"], song, p, cfg)
                     return self._json(200, {**state["data"], "summary": summary})
                 if self.path == "/api/chart/text":
-                    _, chart_path, _ = song_paths(song, p)
-                    text = chart_path.read_text(encoding="utf-8-sig")
-                    return self._json(200, {"text": chart_text_for_page(text, body.get("data") or state["data"])})
-                if self.path == "/api/chart":
+                    return self._json(200, {"text": editor_text(body.get("data") or state["data"], song, p)})
+                if self.path in ("/api/chart", "/api/chart/check"):
                     text = body["text"]
                     if not isinstance(text, str):
                         raise TypeError("tekst mora biti string")
                     if len(text) > MAX_CHART_TEXT:
                         return self._json(413, {"error": "Tekst je prevelik"})
+                if self.path == "/api/chart/check":
+                    return self._json(200, check_chart_text(text, body.get("data") or state["data"]))
+                if self.path == "/api/chart":
                     state["data"], summary = apply_chart_text(text, body["data"], song, p, cfg)
                     return self._json(200, {**state["data"], "summary": summary})
                 if self.path == "/api/save":

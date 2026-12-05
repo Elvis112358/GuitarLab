@@ -13,13 +13,14 @@ from pathlib import Path
 
 from engine.align import align_chart, transpose_label
 from engine.beats import track_beats
-from engine.chart import Chart, parse_chart, read_chart
+from engine.chart import Chart, ChartError, parse_chart, read_chart
 from engine.chords import beat_bass, beat_loudness, beat_sync, compute_chroma, recognize_chords
 from engine.config import AnalysisConfig
 from engine.evaluate import is_chord_label
 from engine.jsonio import read_json
 from engine.pipeline import analyze_song
-from tools.chartmerge import merge_chart
+from tools.chartmerge import describe_changes, merge_chart
+from tools.chartprep import placeholder_lines, prepare_for_editing, strip_placeholders
 from engine.stems import REQUIRED, load_stems
 
 AUDIO_NAMES = ("audio.mp3", "audio.wav")
@@ -187,11 +188,34 @@ def reload_chart(old: dict | None, song: str, p: Paths, cfg: AnalysisConfig) -> 
     return build_candidate(song, p, cfg), None
 
 
+def editor_text(old: dict | None, song: str, p: Paths) -> str:
+    """Tekst za editor na stranici: akordi.txt bez akorada izbrisanih na traci, s mjestima za stihove i akorde."""
+    _, chart_path, _ = song_paths(song, p)
+    return prepare_for_editing(chart_text_for_page(chart_path.read_text(encoding="utf-8-sig"), old))
+
+
+_LINE = re.compile(r"red (\d+)")
+
+
+def check_chart_text(text: str, old: dict) -> dict:
+    """Provjera dok se kuca, bez upisa: greška s redom, ili izmjene akorada na traci i nepopunjena mjesta."""
+    if len(text) > MAX_CHART_TEXT:
+        raise ValueError("Tekst je prevelik")
+    try:
+        chart = parse_chart(text)
+    except ChartError as e:
+        m = _LINE.search(str(e))
+        return {"error": str(e), "line": int(m.group(1)) if m else None}
+    return {"changes": describe_changes(old, chart), "empty": placeholder_lines(text)}
+
+
 def apply_chart_text(text: str, old: dict, song: str, p: Paths, cfg: AnalysisConfig) -> tuple[dict, dict | None]:
     """Tekst iz editora na stranici: provjeri, sačuvaj staru verziju u .arhiva, upiši akordi.txt i spoji s trakom."""
     if len(text) > MAX_CHART_TEXT:
         raise ValueError("Tekst je prevelik")
-    chart = parse_chart(text)  # ChartError s brojem reda; fajl se ne dira
+    parse_chart(text)  # ChartError s brojem reda kako ga vidi editor; fajl se ne dira
+    text = strip_placeholders(text)  # neiskorištena mjesta „…“ i „-“ ne idu u fajl
+    chart = parse_chart(text)
     _, chart_path, _ = song_paths(song, p)
     if chart_path.exists():
         archive = chart_path.parent / ".arhiva"

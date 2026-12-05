@@ -89,6 +89,30 @@ def _merge(chords: list[ChartChord]) -> list[ChartChord]:
     return merged
 
 
+def _chord_tokens(line: str) -> list:
+    return [t for t in _TOKEN.finditer(line) if not _HOLD.match(t.group())]
+
+
+def line_kind(line: str) -> str:
+    """Vrsta reda u akordi.txt: blank, header, meter, bar, hold (samo „-“), chords ili lyric."""
+    if not line.strip():
+        return "blank"
+    if _HEADER.match(line):
+        return "header"
+    if _METER.match(line):
+        return "meter"
+    stripped = line.strip()
+    if stripped.startswith("|") and stripped.endswith("|") and len(stripped) > 1:
+        return "bar"
+    tokens = _chord_tokens(line)
+    if not tokens:
+        return "hold"
+    shaped = [is_chord_label(t.group()) or bool(_SHAPE.match(t.group())) for t in tokens]
+    # Većina tokena liči na akord; kod neriješenog („E da“ / „Bm Fxx“) red s malim slovom je tekst.
+    tie = 2 * sum(shaped) == len(shaped) and not any(t.group()[0].islower() for t in tokens)
+    return "chords" if sum(shaped) > len(shaped) / 2 or tie else "lyric"
+
+
 def parse_chart(text: str) -> Chart:
     sections: list[Section] = []
     chords: list[ChartChord] = []
@@ -108,30 +132,32 @@ def parse_chart(text: str) -> Chart:
 
     for lineno, raw in enumerate(text.lstrip("﻿").splitlines(), start=1):
         line = raw.rstrip()
-        if not line.strip():
+        kind = line_kind(line)
+        if kind == "blank":
             flush()
             continue
-        if m := _HEADER.match(line):
+        if kind == "header":
             flush()
-            sections.append(Section(m.group(1).strip()))
+            sections.append(Section(_HEADER.match(line).group(1).strip()))
             continue
-        if m := _METER.match(line):
+        if kind == "meter":
             flush()
-            beats_per_bar = int(m.group(1))
+            beats_per_bar = int(_METER.match(line).group(1))
             continue
-        stripped = line.strip()
-        if stripped.startswith("|") and stripped.endswith("|") and len(stripped) > 1:
+        if kind == "bar":
             flush()
             current()
             bar = _bar_chords(line, lineno, len(sections) - 1, beats_per_bar)
             chords.extend(bar)
             current().lines.append(ChartLine([(c.col, c.label) for c in bar], None))
             continue
-        tokens = [t for t in _TOKEN.finditer(line) if not _HOLD.match(t.group())]
-        shaped = [is_chord_label(t.group()) or bool(_SHAPE.match(t.group())) for t in tokens]
-        # Većina tokena liči na akord; kod neriješenog („E da“ / „Bm Fxx“) red s malim slovom je tekst.
-        tie = 2 * sum(shaped) == len(shaped) and not any(t.group()[0].islower() for t in tokens)
-        if tokens and (sum(shaped) > len(shaped) / 2 or tie):
+        if kind == "hold":  # samo „-“: red akorada bez promjene (akord se drži), stih ispod mu pripada
+            flush()
+            current()
+            pending = ChartLine([], None)
+            continue
+        if kind == "chords":
+            tokens = _chord_tokens(line)
             # Red akorda: svaki token mora biti poznat akord, inače greška (nikad tiho preskakanje).
             bad = next((t for t in tokens if not is_chord_label(t.group())), None)
             if bad is not None:

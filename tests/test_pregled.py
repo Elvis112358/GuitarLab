@@ -168,3 +168,17 @@ def test_chart_apply_rejects_foreign_and_huge(server):
     assert status == 403
     status, _ = _post(url + "/api/chart", {"data": {}, "text": "Bm\n" * 200_000})
     assert status == 413
+
+
+def test_chart_check_route(server):
+    url, p = server
+    chart = p.training / SONG / "akordi.txt"
+    before = chart.read_text(encoding="utf-8")
+    status, body = _post(url + "/api/chart/check", {"data": _song_data(url), "text": before})
+    assert status == 200 and body["changes"] == [] and body["empty"] == []
+    status, body = _post(url + "/api/chart/check", {"data": _song_data(url), "text": "[S]\nBm Fxx\n"})
+    assert status == 200 and body["line"] == 2
+    assert chart.read_text(encoding="utf-8") == before
+    status, _ = _raw_post(url + "/api/chart/check", {"data": {}, "text": "Bm"},
+                          {"Content-Type": "application/json", "Origin": "https://evil.example"})
+    assert status == 403

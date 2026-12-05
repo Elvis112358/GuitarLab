@@ -132,3 +132,28 @@ test("equal neighbours in different sections stay apart; the last chord cannot b
   assert.strictEqual(GL.deleteChord(one, 0), -1);
   assert.strictEqual(one.length, 1);
 });
+
+test("check message: same chords, empty slots listed by line", () => {
+  const m = GL.checkMessage({changes: [], empty: [3, 5, 9]});
+  assert.strictEqual(m.kind, "ok");
+  assert.match(m.text, /Akordi isti kao na traci/);
+  assert.match(m.text, /nepopunjeno 3 mjesta za stih \(redovi 3, 5, 9\)/);
+});
+
+test("check message: changes listed with line numbers, long lists shortened", () => {
+  const changes = [
+    {op: "promijenjen", c: "Em", old: "G", line: 4},
+    {op: "dodan", c: "F#m", old: null, line: 6},
+    {op: "izbrisan", c: null, old: "A", line: 8},
+  ];
+  const m = GL.checkMessage({changes, empty: []});
+  assert.strictEqual(m.kind, "warn");
+  assert.strictEqual(m.text, "Na traci bi se promijenilo 3 akorda: red 4: G → Em · red 6: dodan F#m · red 8: izbrisan A");
+  const many = GL.checkMessage({changes: Array(9).fill(changes[0]), empty: []});
+  assert.match(many.text, /… i još 3$/);
+});
+
+test("check message: parse error names the line", () => {
+  const m = GL.checkMessage({error: "red 2, kolona 4: nepoznat akord 'Fxx'", line: 2});
+  assert.deepStrictEqual(m, {kind: "err", text: "red 2, kolona 4: nepoznat akord 'Fxx'", line: 2});
+});

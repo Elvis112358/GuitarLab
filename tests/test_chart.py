@@ -114,3 +114,10 @@ def test_read_chart_non_utf8_names_file(tmp_path, encoding):
 def test_merged_chord_keeps_all_its_tokens():
     ch = parse_chart("[S]\nBm  Bm   F#\ntekst\n| F# | E |\n")
     assert [(c.label, c.tokens) for c in ch.chords] == [("Bm", [(2, 0), (2, 4)]), ("F#", [(2, 9), (4, 2)]), ("E", [(4, 7)])]
+
+
+def test_dash_only_row_is_an_empty_chord_row():
+    """„-“ iznad stiha: akord se tu ne mijenja (mjesto za akord koji fali)."""
+    chart = parse_chart("[A]\nBm\nprvi stih\n-\ndrugi stih\n")
+    assert [c.label for c in chart.chords] == ["Bm"]
+    assert [(ln.chords, ln.lyric) for ln in chart.sections[0].lines] == [([(0, "Bm")], "prvi stih"), ([], "drugi stih")]
