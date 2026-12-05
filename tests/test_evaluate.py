@@ -7,7 +7,7 @@ from engine.evaluate import compare, evaluate_chords, to_mirex
     ("Bm", "B:min"), ("F#", "F#:maj"), ("E7", "E:7"), ("N", "N"), ("Emaj7", "E:maj7"),
     ("Bm7", "B:min7"), ("E/G#", "E:maj/3"), ("Asus4", "A:sus4"), ("Bdim", "B:dim"),
     ("Hm", "B:min"), ("Bb", "Bb:maj"),
-    ("Bm7b5", "B:hdim7"), ("A7sus4", "A:sus4(b7)"), ("Asus", "A:sus4"), ("C6/9", "C:maj6(9)"),
+    ("Bm7b5", "B:hdim7"), ("A7sus4", "A:sus4(b7)"), ("A7sus2", "A:sus2(b7)"), ("Asus", "A:sus4"), ("C6/9", "C:maj6(9)"),
     ("Cmaj9", "C:maj9"), ("Am9", "A:min9"), ("G11", "G:11"), ("G13", "G:13"), ("X", "X"), ("N.C.", "N"),
 ])
 def test_to_mirex_table(label, expected):

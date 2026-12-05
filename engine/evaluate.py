@@ -19,7 +19,7 @@ COLUMNS = [("root", "Korijen"), ("majmin", "Dur/mol"), ("sevenths", "Septakordi"
 AVERAGE = "PROSJEK"
 
 _QUALITY = {"": "maj", "m": "min", "7": "7", "maj7": "maj7", "m7": "min7", "dim": "dim", "dim7": "dim7",
-            "aug": "aug", "sus2": "sus2", "sus4": "sus4", "sus": "sus4", "7sus4": "sus4(b7)", "6": "maj6", "m6": "min6",
+            "aug": "aug", "sus2": "sus2", "sus4": "sus4", "sus": "sus4", "7sus4": "sus4(b7)", "7sus2": "sus2(b7)", "6": "maj6", "m6": "min6",
             "6/9": "maj6(9)", "9": "9", "add9": "maj(9)", "maj9": "maj9", "m9": "min9", "m7b5": "hdim7",
             "m7-5": "hdim7", "5": "5", "11": "11", "13": "13"}
 _DEGREE = ["1", "b2", "2", "b3", "3", "4", "b5", "5", "b6", "6", "b7", "7"]
