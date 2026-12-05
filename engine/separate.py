@@ -5,7 +5,6 @@ klavir, ostalo) — radi samo na numpy + onnxruntime, bez PyTorcha.
 Rezerva: separate_dsp.py (obrada signala, bez modela) kad model nije dostupan.
 """
 import argparse
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -23,17 +22,8 @@ def separate(song: Path, out: Path, model: str = "htdemucs_6s") -> dict[str, Pat
         return {s: found[s] for s in STEMS_6S if s in found}
     except Exception as e:  # model ili paket nedostupan -> rezervni put
         print(f"[separate] Demucs nije dostupan ({e}); koristim DSP razdvajanje.", file=sys.stderr)
-        here = Path(__file__).parent
-        subprocess.run([sys.executable, str(here / "separate_dsp.py"), str(song), str(out)], check=True)
-        mapping = {"vokal": "vocals", "bas": "bass", "bubnjevi": "drums", "ostalo": "other"}
-        res = {}
-        for bs, en in mapping.items():
-            src = out / f"{bs}.wav"
-            if src.exists():
-                dst = out / f"{en}.wav"
-                shutil.move(src, dst)
-                res[en] = dst
-        return res
+        from engine.separate_dsp import separate_dsp
+        return separate_dsp(song, out)
 
 
 if __name__ == "__main__":

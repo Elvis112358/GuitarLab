@@ -30,18 +30,27 @@ mp3 ──► 1. razdvajanje ──► 2. analiza ──────────
 
 Zbog `basic-pitch` i `madmom` koristi **Python 3.11**.
 
-## Pokretanje (prototip)
+## Pokretanje
+
+Treba Python 3.11 (npr. `uv venv --python 3.11 .venv`).
 
 ```bash
-python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-python engine/separate.py pjesma.mp3 work/stems
-python engine/analyze.py work/stems          # -> work/analysis.json
-python engine/fretboard.py work              # -> work/analysis_g.json
-python build_viewer.py work/analysis_g.json out/index.html
+uv pip install --python .venv/Scripts/python.exe -r requirements-dev.txt   # osnovno + pytest
+.venv\Scripts\python -m engine analyze pjesma.mp3 --work work/pjesma   # -> work/pjesma/analysis.json
+.venv\Scripts\python build_viewer.py work/pjesma/analysis.json out/index.html
+.venv\Scripts\python -m pytest                                          # testovi
 ```
 
-Otvori `out/index.html`, klikni „Učitaj mp3“ i sviraj.
+Otvori `out/index.html`, klikni „Učitaj mp3“ i sviraj. Već razdvojene trake: `python -m engine analyze-stems work/pjesma/stems`. Parametri analize su u `engine/config.py`; izmjene se daju kao JSON preko `--config cfg.json` (npr. `{"chords": {"bass_weight": 0.4}}`).
+
+### Mjerenje tačnosti
+
+Provjereni akordi idu u `ground_truth/<pjesma>.json` (format u `engine/evaluate.py`), a analiza u `work/<pjesma>/analysis.json`.
+
+```bash
+.venv\Scripts\python eval.py --gt ground_truth --pred work --save prije.json
+.venv\Scripts\python eval.py compare prije.json poslije.json
+```
 
 ## Plan
 

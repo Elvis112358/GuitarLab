@@ -1,0 +1,65 @@
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import numpy as np
+
+from engine.config import AnalysisConfig
+from engine.pipeline import analyze_stems
+from tests.synth import make_stems
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def _run(*args):
+    return subprocess.run([sys.executable, *args], cwd=ROOT, capture_output=True, encoding="utf-8")
+
+
+def test_analyze_stems_matches_golden(synth_stems, golden):
+    res = analyze_stems(synth_stems[0], AnalysisConfig())
+    engine = res.pop("engine")
+    assert set(res) == set(golden)
+    for key in ("key", "notes", "bass", "contour"):
+        assert res[key] == golden[key], key
+    assert [c["c"] for c in res["chords"]] == [c["c"] for c in golden["chords"]]
+    np.testing.assert_allclose([[c["s"], c["e"]] for c in res["chords"]],
+                               [[c["s"], c["e"]] for c in golden["chords"]], atol=1e-3)
+    np.testing.assert_allclose(res["beats"], golden["beats"], atol=1e-3)
+    assert engine["config"]["chords"]["self_transition"] == 0.85
+
+
+def test_cli_unicode(tmp_path):
+    song = "Još uvek seća me"
+    truth = make_stems(tmp_path / "work" / song / "stems")
+    r = _run("-m", "engine", "analyze-stems", str(tmp_path / "work" / song / "stems"))
+    assert r.returncode == 0, r.stderr
+    assert (tmp_path / "work" / song / "analysis.json").exists()
+    gt = tmp_path / "ground_truth"
+    gt.mkdir()
+    (gt / f"{song}.json").write_text(json.dumps({"song": song, "chords": truth}, ensure_ascii=False), encoding="utf-8")
+    r = _run("eval.py", "--gt", str(gt), "--pred", str(tmp_path / "work"))
+    assert r.returncode == 0, r.stderr
+    assert song in r.stdout
+    assert "PROSJEK" in r.stdout
+
+
+def test_cli_bad_config(tmp_path):
+    make_stems(tmp_path / "stems")
+    cfg = tmp_path / "cfg.json"
+    cfg.write_text('{"chords": {"bass_weigth": 1}}', encoding="utf-8")
+    r = _run("-m", "engine", "analyze-stems", str(tmp_path / "stems"), "--config", str(cfg))
+    assert r.returncode != 0
+    assert "chords.bass_weigth" in r.stderr
+
+
+def test_analyze_song_mono_dsp_fallback(tmp_path):
+    import soundfile as sf
+    stems = tmp_path / "synth"
+    make_stems(stems)
+    mix = sum(sf.read(str(stems / f"{n}.wav"))[0] for n in ("vocals", "bass", "drums", "other"))
+    sf.write(str(tmp_path / "pjesma.wav"), mix, 22050)
+    r = _run("-m", "engine", "analyze", str(tmp_path / "pjesma.wav"), "--work", str(tmp_path / "work"))
+    assert r.returncode == 0, r.stderr
+    res = json.loads((tmp_path / "work" / "analysis.json").read_text(encoding="utf-8"))
+    assert res["chords"] and res["engine"]["version"]

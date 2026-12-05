@@ -15,6 +15,7 @@ Tehnologija:
 - **Akordi:** chroma (CQT) + šabloni dur/mol/7 + bas korijen + Viterbi izglađivanje, sinhronizovano po udarcima (`engine/analyze.py`).
 - **Melodija:** `librosa.pyin` na vokalnoj traci (monofono, djelimično).
 - **Bas i pozicije na vratu:** `engine/fretboard.py`; izbor žice i praga s minimalnim pomjeranjem ruke (melodija oko 7. praga, bas u prvoj poziciji).
+- **Engine je paket** (faza 1, 2026-12-05): `python -m engine analyze|analyze-stems`, moduli `stems, beats, chords, key, notes, fretboard, pipeline`, svi parametri u `engine/config.py` (JSON preko `--config`, nepoznat ključ je greška). `eval.py` + `engine/evaluate.py` mjere tačnost prema `ground_truth/<pjesma>.json` (mir_eval: korijen, dur/mol, septakordi, taktovi; H = B). Testovi: `.venv\Scripts\python -m pytest` na Pythonu 3.11; `tests/fixtures/golden_synth.json` je izlaz starog prototipa na sintetičkoj pjesmi i čuva isto ponašanje.
 - **Prikaz:** `web/viewer.html`; čisti HTML/CSS/JS + canvas, bez frameworka. Podaci se ubacuju kao JSON preko `build_viewer.py`. Audio korisnik učitava sam kroz file input (pjesme se ne hostuju).
 
 Testna pjesma: Sinan Sakić i Južni Vetar, „Još uvek seća me sve na tebe“ (1986). Rezultat: h-mol, oko 129 BPM, akordi Bm, F#, E/E7, B7/G u uvodu (hidžaz boja), D, A.
