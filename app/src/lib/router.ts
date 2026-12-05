@@ -19,3 +19,6 @@ export function href(r: Route): string {
   const base = `#/pjesma/${encodeURIComponent(r.id)}`;
   return r.name === "editor" ? `${base}/uredi` : base;
 }
+
+/** Ekran s nespremljenim izmjenama postavi `leave`; vraća false ako korisnik ostaje. */
+export const guard: { leave: (() => boolean) | null } = { leave: null };

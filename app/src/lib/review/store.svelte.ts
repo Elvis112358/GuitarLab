@@ -1,0 +1,101 @@
+// Stanje editora akorada za jednu pjesmu. Server ne drži stanje: svaki POST nosi cijele podatke (`data`).
+import { ApiError } from "../api";
+import type { ReviewData } from "../types";
+import { deleteChord } from "./timeline";
+
+export interface ReviewApi {
+  get(id: string): Promise<ReviewData>;
+  post<T>(id: string, route: string, body: Record<string, unknown>): Promise<T>;
+}
+
+export type Summary = Record<string, number> | null | undefined;
+export interface Status { text: string; kind: "ok" | "err" }
+
+export class ReviewStore {
+  readonly id: string;
+  private api: ReviewApi;
+  state: "ucitavam" | "priprema" | "spremno" | "greska" = $state("ucitavam");
+  error = $state("");
+  data: ReviewData | null = $state(null);
+  dirty = $state(false);
+  selected = $state(-1);
+  status: Status | null = $state(null);
+  vocal: number[] = $state([]);
+
+  constructor(id: string, api: ReviewApi) {
+    this.id = id;
+    this.api = api;
+  }
+
+  async load(): Promise<void> {
+    this.state = "ucitavam";
+    try {
+      this.data = await this.api.get(this.id);
+      this.dirty = false;
+      this.selected = -1;
+      this.state = "spremno";
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409 && e.body.priprema) this.state = "priprema";
+      else {
+        this.error = (e as Error).message;
+        this.state = "greska";
+      }
+    }
+  }
+
+  /** POST na rutu pregleda; uvijek s trenutnim podacima. */
+  post<T>(route: string, extra: Record<string, unknown> = {}): Promise<T> {
+    return this.api.post<T>(this.id, route, { data: $state.snapshot(this.data), ...extra });
+  }
+
+  /** Odgovor servera s novim podacima postaje stanje; vraća sažetak promjene ako ga ima. */
+  apply(res: ReviewData & { summary?: Summary }): Summary {
+    const { summary, ...rest } = res;
+    this.data = rest as ReviewData;
+    this.dirty = true;
+    return summary;
+  }
+
+  touch(): void {
+    this.dirty = true;
+  }
+
+  async save(confirm: boolean): Promise<string> {
+    const r = await this.post<{ path: string; reviewed: boolean }>("save", { confirm });
+    if (this.data) this.data.reviewed = r.reviewed;
+    this.dirty = false;
+    return r.path;
+  }
+
+  /** Briše akord i; vrijeme preuzme prethodni (prvi daje sljedećem). Vraća indeks akorda koji je preuzeo vrijeme. */
+  remove(i: number): number {
+    if (!this.data) return -1;
+    const k = deleteChord(this.data.chords, i);
+    if (k < 0) return k;
+    this.data.deleted = (this.data.deleted ?? 0) + 1;
+    this.selected = k;
+    this.dirty = true;
+    return k;
+  }
+
+  /** Indeks akorda među akordima iz teksta (bez X), kako ga traži server. */
+  realIndex(i: number): number {
+    return (this.data?.chords ?? []).slice(0, i).filter((c) => c.c !== "X").length;
+  }
+
+  pending(): number {
+    return (this.data?.chords ?? []).filter((c) => c.flag && !c.confirmed).length;
+  }
+
+  async loadVocal(): Promise<void> {
+    try {
+      this.vocal = (await this.post<{ suggest: number[] }>("sections/vocal")).suggest;
+    } catch {
+      this.vocal = [];
+    }
+  }
+
+  say(text: string, kind: Status["kind"] = "ok"): void {
+    this.status = { text, kind };
+  }
+}

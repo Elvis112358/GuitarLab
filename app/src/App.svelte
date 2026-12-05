@@ -2,11 +2,21 @@
   import Nav from "./components/Nav.svelte";
   import Biblioteka from "./screens/Biblioteka.svelte";
   import Player from "./screens/Player.svelte";
-  import { parseHash, type Route } from "./lib/router";
+  import Editor from "./screens/Editor.svelte";
+  import { guard, parseHash, type Route } from "./lib/router";
 
   let route: Route = $state(parseHash(location.hash));
   $effect(() => {
-    const update = () => (route = parseHash(location.hash));
+    let current = location.hash;
+    const update = () => {
+      if (location.hash === current) return;
+      if (guard.leave && !guard.leave()) {
+        history.replaceState(null, "", current || "#/");
+        return;
+      }
+      current = location.hash;
+      route = parseHash(current);
+    };
     addEventListener("hashchange", update);
     return () => removeEventListener("hashchange", update);
   });
@@ -19,7 +29,7 @@
   {:else if route.name === "player"}
     {#key route.id}<Player id={route.id} />{/key}
   {:else}
-    <p class="muted">{route.name}: {route.id}</p>
+    {#key route.id}<Editor id={route.id} />{/key}
   {/if}
 </main>
 
