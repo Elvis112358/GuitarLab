@@ -1,2 +1,3 @@
 - Strofe 2 i 3 dobile akorde Strofe 1; „Sad je cas“ je refren poslije svake strofe.
 - Spojeni akordi razdvojeni: GD -> G D, CG -> C G.
+- 2026-12-05: raspored prema GP fajlu (smak - ljudi nije fer.gp4, nije revidiran): dodani Intro, Intro 2, Intro 3 i Rif prije strofa; Strofa 3 izbačena jer je nema u snimku (GP i dužina snimka); kraj su tri refrena. Snimak je za cijeli ton niže (F). Akordi rifa očitani iz tonova, provjeriti na sluh; u 3. redu strofe GP nema Am.

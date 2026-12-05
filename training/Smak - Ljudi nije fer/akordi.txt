@@ -1,41 +1,55 @@
+[Intro]
+D Am Em D Am Em
+
+[Intro 2]
+G D Em C G D Am D Em C G D C G D G D Em G D Em
+
+[Intro 3]
+G D C Am D Em
+G D C Am D Em
+
+[Rif]
+G D C Am Em G D C Am Em
+
 [Strofa 1]
 G D Em        C G D Am G D Em
-Ljudi nije fer ,covek zivi kao ker , misli na sve.
+Ljudi nije fer, čovek živi kao ker, misli na sve.
 C  G D                                            C G  D
-Brani svoga tela greh , uvek placa drugom ceh.
+Brani svoga tela greh, uvek plaća drugom ceh.
 G       D Am                                       G  D Em
-Ludom glavom rusi zid , vrlo kratak ima vid.
+Ludom glavom ruši zid, vrlo kratak ima vid.
 
 [Refren]
 G D C Am D Em
-Sad je cas, bezi od zla.
+Sad je čas, beži od zla.
 G D C Am D Em
 Ja sam pas, ti si kao ja.
 
+[Rif]
+G D C Am Em G D C Am Em
+
 [Strofa 2]
 G D Em        C G D Am G D Em
-Svako nosi zig, vecno tece gorak med, ti si ko ja.
+Svako nosi žig, večno teče gorak med, ti si ko ja.
 C  G D                                            C G  D
-Volis pesmu majski dan, citas balzakov roman.
+Voliš pesmu majski dan, čita Balzakov roman.
 G       D Am                                       G  D Em
-Volis dobar modni film, elegantan tvoj je stil.
+Voliš dobar modni film, elegantan tvoj je stil.
 
 [Refren]
 G D C Am D Em
-Sad je cas bezi od zla
+Sad je čas, beži od zla.
 G D C Am D Em
-Ja sam pas ti si kao ja
-
-[Strofa 3]
-G D Em        C G D Am G D Em
-Ljudi nije fer, covek zivi kao ker, misli na sve.
-C  G D                                            C G  D
-Samo zivot nije laz, nosi neku cudnu draz.
-G       D Am                                       G  D Em
-Vino ljubav so i greh, zivot to je plac i smeh.
+Ja sam pas, ti si k'o ja.
 
 [Refren]
 G D C Am D Em
-Sad je cas bezi od zla.
+Sad je čas, beži od zla.
 G D C Am D Em
-Ja sam pas ti si kao ja.
+Ja sam pas, ti si kao ja.
+
+[Refren]
+G D C Am D Em
+Sad je čas, beži od zla.
+G D C Am D Em
+Ja sam pas, ti si kao ja.
