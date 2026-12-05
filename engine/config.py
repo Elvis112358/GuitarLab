@@ -1,0 +1,109 @@
+"""Svi parametri analize na jednom mjestu. Zadane vrijednosti su iste kao u prvom prototipu."""
+import dataclasses
+import json
+import typing
+from dataclasses import dataclass, field
+from pathlib import Path
+
+
+@dataclass
+class BeatParams:
+    start_bpm: float = 125.0
+
+
+@dataclass
+class ChordParams:
+    bins_per_octave: int = 36
+    bass_mix: float = 0.5           # udio bas trake u harmonskoj chromi
+    bass_fmin: str = "E1"
+    bass_octaves: int = 3
+    qualities: dict[str, list[int]] = field(default_factory=lambda: {"": [0, 4, 7], "m": [0, 3, 7], "7": [0, 4, 7, 10]})
+    root_boost: float = 0.5
+    bass_weight: float = 0.25
+    seventh_penalty: float = 0.04
+    softmax_scale: float = 12.0
+    self_transition: float = 0.85
+    silence_ratio: float = 0.05
+
+
+@dataclass
+class NoteParams:
+    fmin: float = 110.0
+    fmax: float = 900.0
+    hop: int = 512
+    frame_length: int = 2048
+    min_prob: float = 0.25
+    pitch_tol: float = 0.6
+    max_gap: float = 0.06
+    min_dur: float = 0.08
+    follow_pitch: bool = True       # centar note prati medijan (melodija) ili ostaje prva visina (bas)
+
+
+def _bass_notes() -> NoteParams:
+    return NoteParams(fmin=35.0, fmax=260.0, hop=256, frame_length=4096, min_prob=0.2,
+                      pitch_tol=0.7, max_gap=0.05, min_dur=0.07, follow_pitch=False)
+
+
+@dataclass
+class FretParams:
+    tuning: list[int] = field(default_factory=lambda: [40, 45, 50, 55, 59, 64])  # E2 A2 D3 G3 B3 E4
+    max_fret: int = 17
+    melody_pref: int = 7
+    bass_pref: int = 2
+    open_penalty: float = 0.6
+    open_penalty_above: int = 4
+    pref_weight: float = 0.5
+    bass_min_midi: int = 28
+
+
+@dataclass
+class AnalysisConfig:
+    sr: int = 22050
+    hop: int = 512
+    contour_step: int = 2
+    beats: BeatParams = field(default_factory=BeatParams)
+    chords: ChordParams = field(default_factory=ChordParams)
+    melody: NoteParams = field(default_factory=NoteParams)
+    bass: NoteParams = field(default_factory=_bass_notes)
+    fret: FretParams = field(default_factory=FretParams)
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "AnalysisConfig":
+        cfg = cls()
+        _apply(cfg, d, "")
+        return cfg
+
+    def to_dict(self) -> dict:
+        return dataclasses.asdict(self)
+
+
+def load_config(path: Path | None) -> AnalysisConfig:
+    if path is None:
+        return AnalysisConfig()
+    return AnalysisConfig.from_dict(json.loads(Path(path).read_text(encoding="utf-8")))
+
+
+def _type_ok(value, tp) -> bool:
+    origin = typing.get_origin(tp) or tp
+    if tp is float:
+        return isinstance(value, (int, float)) and not isinstance(value, bool)
+    if tp is int:
+        return isinstance(value, int) and not isinstance(value, bool)
+    return isinstance(value, origin)
+
+
+def _apply(obj, d: dict, prefix: str) -> None:
+    if not isinstance(d, dict):
+        raise ValueError(f"Konfiguracija '{prefix.rstrip('.') or '(korijen)'}' mora biti objekat")
+    hints = typing.get_type_hints(type(obj))
+    for key, value in d.items():
+        name = prefix + key
+        if key not in hints:
+            raise ValueError(f"Nepoznat parametar: '{name}'")
+        tp = hints[key]
+        if dataclasses.is_dataclass(tp):
+            _apply(getattr(obj, key), value, name + ".")
+        elif not _type_ok(value, tp):
+            raise ValueError(f"Parametar '{name}' mora biti {getattr(tp, '__name__', tp)}, a dobio je {value!r}")
+        else:
+            setattr(obj, key, float(value) if tp is float else value)
