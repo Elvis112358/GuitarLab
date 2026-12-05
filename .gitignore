@@ -9,3 +9,9 @@ training/**/*.docx
 training/**/.arhiva/
 ground_truth/.arhiva/
 .venv-sep/
+# Guitar Pro fajlovi: samo interno, nikad u repo
+*.gp
+*.gp3
+*.gp4
+*.gp5
+*.gpx
