@@ -10,6 +10,8 @@ import re
 import unicodedata
 from difflib import SequenceMatcher
 
+import numpy as np
+
 from engine.chart import _HEADER, _TOKEN, line_kind
 from tools.chartprep import PLACEHOLDER
 
@@ -37,6 +39,42 @@ def _pasted_lines(lyrics: str) -> list[str]:
             continue
         out.append(line)
     return out
+
+
+SPLIT_RATIO = 1.6   # zalijepljeni red s ovoliko puta više slogova od uobičajenog stiha nosi više stihova
+SPLIT_MATCH = 0.8   # dio reda koji je ovoliko sličan postojećem stihu je granica podjele
+
+
+def _syllables(s: str) -> int:
+    return sum(ch in _VOWELS for ch in s)
+
+
+def _split_line(line: str, target: float, known: list[str]) -> list[str]:
+    """Dug red podijeli na stihove: prvo na granici postojećeg stiha, inače na jednake dijelove po slogovima."""
+    if target <= 0 or _syllables(line) < SPLIT_RATIO * target:
+        return [line]
+    words = line.split()
+    if len(words) < 2:
+        return [line]
+    best = None
+    for i in range(1, len(words)):
+        left = _norm(" ".join(words[:i]))
+        sim = max((SequenceMatcher(None, left, k).ratio() for k in known), default=0.0)
+        if sim >= SPLIT_MATCH and (best is None or sim > best[0]):
+            best = (sim, i)
+    if best is None:
+        parts = max(2, round(_syllables(line) / target))
+        want = _syllables(line) / parts
+        acc, i = 0, 0
+        cuts = []
+        for w in range(len(words) - 1):
+            acc += _syllables(words[w])
+            cuts.append((abs(acc - want), w + 1))
+        i = min(cuts)[1]
+    else:
+        i = best[1]
+    head = " ".join(words[:i]).rstrip(",;")
+    return [head] + _split_line(" ".join(words[i:]), target, known)
 
 
 def _nuclei(s: str) -> list[int]:
@@ -87,7 +125,15 @@ def fill_lyrics(text: str, lyrics: str) -> tuple[str, dict]:
             entries.append((i, True, ""))
         elif line_kind(line) == "lyric":
             entries.append((i, False, _norm(line)))
-    pasted = _pasted_lines(lyrics)
+    # Izvori teksta često drže dva otpjevana stiha u jednom redu; dijele se na dužinu stihova u pjesmi.
+    known_raw = [lines[e[0]] for e in entries if not e[1]]
+    known = [e[2] for e in entries if not e[1]]
+    target = float(np.median([_syllables(x) for x in known_raw])) if known_raw else 0.0
+    pasted, split = [], 0
+    for p in _pasted_lines(lyrics):
+        parts = _split_line(p, target, known)
+        split += len(parts) > 1
+        pasted.extend(parts)
     norm = [_norm(p) for p in pasted]
     n, m = len(pasted), len(entries)
 
@@ -155,5 +201,6 @@ def fill_lyrics(text: str, lyrics: str) -> tuple[str, dict]:
         "popunjeno": len(fills),
         "prazno": sum(1 for e in entries if e[1]) - len(fills),
         "visak": leftover,
+        "podijeljeno": split,
     }
     return "\n".join(out) + ("\n" if end_nl else ""), report

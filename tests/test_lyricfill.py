@@ -26,7 +26,7 @@ def test_known_lines_are_skipped_and_new_ones_fill_slots_in_order():
     out, rep = fill_lyrics(EDITOR, pasted)
     tail = out.split("[Nastavak]\n")[1].splitlines()
     assert tail[1] == "ovo je nova linija" and tail[3] == "druga nova"
-    assert rep == {"prepoznato": 2, "popunjeno": 2, "prazno": 0, "visak": []}
+    assert rep == {"prepoznato": 2, "popunjeno": 2, "prazno": 0, "visak": [], "podijeljeno": 0}
     assert _labels(out) == _labels(EDITOR)
 
 
@@ -69,3 +69,27 @@ def test_place_chords_keeps_order_and_spacing():
     assert place_chords("Em F#m", "la la", "x y z la") == "      Em F#m"  # drugi akord se ne preklapa
     assert place_chords("Hm G", "ab cd", "x") == "Hm G"
     assert place_chords("     D", "", "nesto") == "     D"   # bez uzora ostaje kako jeste
+
+
+SHORT = prepare_for_editing(
+    "[Strofa 1]\n"
+    "D A\n"
+    "jedan dva tri\n"
+    "Hm G\n"
+    "cetiri pet sest\n"
+    "\n"
+    "[Nastavak]\n"
+    "D A Hm G\n"
+)
+
+
+def test_pasted_line_with_two_sung_lines_is_split_on_known_line():
+    out, rep = fill_lyrics(SHORT, "jedan dva tri, cetiri pet sest\nsedam osam devet deset\n")
+    tail = out.split("[Nastavak]\n")[1].splitlines()
+    assert rep["prepoznato"] == 2 and rep["popunjeno"] == 2 and rep["podijeljeno"] == 2
+    assert (tail[1], tail[3]) == ("sedam osam", "devet deset")
+
+
+def test_lines_of_normal_length_are_not_split():
+    _, rep = fill_lyrics(SHORT, "novi kratki stih\ndrugi kratki\n")
+    assert rep["podijeljeno"] == 0 and rep["popunjeno"] == 2

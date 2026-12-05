@@ -185,3 +185,8 @@ test("section message", () => {
   assert.strictEqual(GL.sectionMessage({naziv: "Nastavak 2", prazno: 3, visak: ["a"]}),
     "Prijedlog: „Nastavak 2“, stihovi su pomjereni, prazno ostalo 3 mjesta. Bez mjesta je ostao 1 stih (vidi ispod). Pregledaj pa Primijeni.");
 });
+
+test("fill message mentions long lines that were split", () => {
+  assert.strictEqual(GL.fillMessage({prepoznato: 0, popunjeno: 4, prazno: 0, visak: [], podijeljeno: 2}),
+    "Upisana 4 nova. Redovi s više stihova podijeljeni na stihove: 2. Pregledaj pa Primijeni.");
+});

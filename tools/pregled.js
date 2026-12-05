@@ -146,6 +146,7 @@ const GL = (() => {
     if (empty) parts.push(empty);
     let text = parts.join(", ") + ".";
     text = text[0].toUpperCase() + text.slice(1);
+    if (r.podijeljeno) text += ` Redovi s više stihova podijeljeni na stihove: ${r.podijeljeno}.`;
     const left = (r.visak || []).length;
     if (left) text += ` Bez mjesta ${form(left, "je ostao", "su ostala", "je ostalo")} ${plural(left, "stih", "stiha", "stihova")} (vidi ispod).`;
     return text + " Pregledaj pa Primijeni.";
