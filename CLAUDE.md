@@ -84,12 +84,16 @@ Uloge:
 ## Alat za evaluaciju (poslije dizajna)
 Interni alat samo za razvoj, nije dio aplikacije. Elvis u playeru ispravlja akorde, taktove i note, a ispravke se spremaju kao referenca (`ground_truth/<pjesma>.json`). Skripta `eval.py` računa tačnost akorada, ritma i nota. Svaka iteracija modela mijenja jednu stvar (madmom, htdemucs_6s, basic-pitch, pravila za hvatove) i dobija tabelu prije/poslije i A/B player, a Elvis odlučuje da li je prihvata.
 
-## Arhitektura (odlučeno 2026-12-05)
-Detaljan plan: `docs/plan-backend-desktop-trening.md`.
-- **Desktop:** pywebview (Python engine + web prikaz u prozoru), pakovanje PyInstaller + Inno Setup. Sva analiza (razdvajanje traka, akordi, poravnanje teksta i tuđeg snimka) radi lokalno, na grafičkoj kartici (onnxruntime DirectML) ili procesoru. Audio nikad ne napušta računar.
-- **Model se ne hostuje kao servis:** težine (ONNX) se skidaju pri prvom pokretanju po `models/manifest.json` (verzija, URL, sha256) sa statičkog hostinga (Cloudflare R2 ili GitHub Releases). Novi model = nova verzija u manifestu.
-- **Server:** FastAPI + Postgres (Alembic), mali VPS ili Fly.io. Samo nalozi, akorde s tekstom (revizije), `beat_map` za poravnanje tuđeg snimka, prijedlozi, kolaboratori, komentari, glasovi, kolekcije, obavještenja. Ne prima audio i ne pokreće model.
-- **Prijava:** Google, OAuth 2.0 za instalirane aplikacije (sistemski preglednik, PKCE, loopback na 127.0.0.1). Server provjerava Google ID token i izdaje svoj JWT (15 min) i refresh token (30 dana, u Windows Credential Manageru preko `keyring`). Nalog treba samo za Zajednicu i saradnju.
+## Arhitektura (odlučeno 2026-12-05, izmijenjeno isti dan: web aplikacija umjesto desktopa)
+Detaljan plan: `docs/plan-backend-desktop-trening.md` (sekcija 0 ima izmjenu).
+- **Aplikacija za korisnike je hostana web aplikacija (SPA).** Korisnik otvori stranicu, model (ONNX) se jednom skine u preglednik i radi na njegovom računaru (onnxruntime-web: WebGPU, bez nje procesor), da hosting bude jeftin. Audio nikad ne ide na server. Engine za korisnike se zato piše u TypeScriptu (Web Worker); Python engine ostaje za trening i mjerenje, a test čuva da oba daju iste akorde. Prvi korak je proba brzine Demucsa u pregledniku na Elvisovom računaru (Intel UHD).
+- **Alat za trening i pregled ima samo Elvis**, lokalno: isti SPA u pregledniku + lokalni FastAPI na 127.0.0.1 (jedan server, sve pjesme na spisku). Svi ostali dobijaju istreniran model.
+- **Frontend:** Svelte + TypeScript + Vite, isti kod za web aplikaciju i Elvisov alat.
+- **Model se ne hostuje kao servis:** težine (ONNX) se skidaju po `models/manifest.json` (verzija, URL, sha256) sa statičkog hostinga (Cloudflare R2 ili GitHub Releases) i čuvaju u pregledniku. Novi model = nova verzija u manifestu.
+- **Server:** FastAPI + Postgres (Alembic), mali VPS ili Fly.io. Nalozi, rezultati analize korisnika (akordi i vremena, ne audio), akordi s tekstom (revizije), `beat_map`, prijedlozi, kolaboratori, komentari, glasovi, kolekcije, obavještenja i podaci za trening. Ne prima audio i ne pokreće model.
+- **Prijava:** Google (web OAuth). Server provjerava Google ID token i izdaje svoj JWT. Rezultati analize se čuvaju na nalogu (vide se na mobitelu i drugom računaru); bez prijave ostaju samo u pregledniku.
+- **Ispravke korisnika su podaci za trening** (odlučeno 2026-12-05): kad korisnik ispravi akorde ili vremena, na server ide verzija s akordima, vremenima i „otiskom“ zvuka (chroma 12 brojeva + bas po okviru; iz njega se pjesma ne može vratiti), uz verziju modela koja je dala prvi prijedlog. Jedna pjesma može imati više verzija na pregledu. Potvrda **TRUSTED** vlasnika je odmah referenca za trening; ostalo je potencijalna referenca koju odobrava Elvis u svom alatu. TRUSTED status daje Elvis. Korisnik u uslovima pristaje na korištenje ispravki za trening i može to isključiti u postavkama. Otisak služi za učenje modela za akorde (ne za razdvajanje traka) i nosi verziju načina računanja.
+- **YouTube link kao izvor zvuka** (prijedlog Elvisa 2026-12-05, otvoreno): uz verziju se čuva YouTube link snimka; preuzimanje zvuka s YouTubea je otvoreno pitanje (uslovi YouTubea i autorska prava, vidi pravilo „bez masovnog preuzimanja“ ispod).
 - **Agent za trening** (samo kod Elvisa): 10 pjesama + provjereni akordi s tekstom (format editora) → poravnanje u `ground_truth/` → agent sam podešava parametre (Optuna) i fino uči mali model za akorde (transpozicija u 12 tonaliteta), mjereno uvijek na neviđenoj pjesmi (uči na 9, mjeri na 10.). Na kraju tabela prije/poslije i A/B player; Elvis prihvata ili odbija. Kod agent mijenja samo uz Elvisovo odobrenje.
 - **Guitar Pro kao drugi izvor** (odlučeno 2026-12-05): Elvisova lokalna zbirka GP fajlova (mješano .gp3–5 i novije) koristi se samo interno za učenje i mjerenje, ne objavljuje se i ne dijeli; bez masovnog preuzimanja sa sajtova; prije komercijalne upotrebe modela provjeriti licencu. GP se poravna s mp3 DTW-om i puni isti `ground_truth` (akordi, taktovi, note sa žicom i pragom, `source`). Agent uči na oba izvora.
 
@@ -101,7 +105,7 @@ Dizajn je gotov (prva verzija). Redom, svaka faza s vlastitim detaljnim planom p
 1. engine kao Python paket s konfiguracijom parametara + `eval.py`,
 2. format `akordi.txt`, parser i poravnanje u `ground_truth` (Elvis daje 10 pjesama),
 3. agent za trening (prvo Optuna, onda fino učenje),
-4. desktop ljuska (pywebview), lokalna biblioteka, preuzimanje modela,
+4. Elvisov alat (Svelte SPA + lokalni FastAPI) umjesto servera po pjesmi; proba Demucsa u pregledniku; web aplikacija s engineom u pregledniku, preuzimanje modela,
 5. server: Google prijava, verzije i revizije, pa prijedlozi, komentari, glasovi, kolekcije, obavještenja,
 6. Tvoj snimak (beat_map + DTW).
-Kasnije: alati za vježbu, izvoz (Guitar Pro, MusicXML), Demucs 6s + basic-pitch za pravu gitarsku traku. Tablet i mobitel samo čitaju i sviraju već obrađene pjesme; analiza u pregledniku (ONNX/WebGPU) nije u planu.
+Kasnije: alati za vježbu, izvoz (Guitar Pro, MusicXML), Demucs 6s + basic-pitch za pravu gitarsku traku. Tablet i mobitel samo čitaju i sviraju već obrađene pjesme (rezultati s naloga); analiza radi u pregledniku na računaru.

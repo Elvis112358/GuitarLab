@@ -5,6 +5,14 @@ Prva verzija dizajna je gotova. Elvis želi plan za server (s prijavom preko Goo
 
 Odluke (2026-12-05): **FastAPI + Postgres** za server, **pywebview** za desktop, agent **sam podešava i trenira**, a Elvis prihvata ili odbija rezultat. Kod mijenja samo uz Elvisovo odobrenje.
 
+## 0. Izmjena (Elvis, 2026-12-05): web aplikacija umjesto desktopa
+- Aplikacija za korisnike je **hostana web aplikacija (SPA)**. Model se skida u preglednik i radi na korisnikovom računaru (onnxruntime-web, WebGPU ili procesor). Engine za korisnike se piše u TypeScriptu; Python engine ostaje za trening i mjerenje.
+- Sekcija 3 (pywebview) više ne važi za korisnike. Desktop/lokalni alat ima samo Elvis: Svelte SPA + lokalni FastAPI na 127.0.0.1.
+- Prijava je web Google OAuth (ne loopback iz desktop aplikacije). Rezultati analize se čuvaju na nalogu.
+- Ispravke korisnika idu na server kao podaci za trening: akordi, vremena i otisak zvuka (chroma + bas po okviru), uz verziju modela. TRUSTED vlasnik → odmah referenca; ostali → potencijalna referenca koju odobrava Elvis.
+- Otvoreno: YouTube link kao izvor zvuka za trening (čuvanje linka da, preuzimanje zvuka: uslovi YouTubea i autorska prava).
+- Prvi korak: proba brzine Demucsa (htdemucs_6s, ONNX) u Chromeu na Elvisovom računaru.
+
 ## 1. Kako novi korisnik dobija model
 - Model nije kod na serveru, nego **fajlovi s težinama** (ONNX): `htdemucs_6s` za razdvajanje traka (oko 100–200 MB) i naš model za akorde (nekoliko MB).
 - Instalacija sadrži aplikaciju i engine, ali bez težina. Pri prvom pokretanju aplikacija pročita `models/manifest.json` sa servera (naziv, verzija, URL, sha256, veličina), skine fajlove u `%APPDATA%/GuitarLab/models` i provjeri hash. Ekran: „Preuzimam modele za analizu (180 MB), jednom.“
