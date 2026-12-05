@@ -1,0 +1,78 @@
+import json
+import threading
+import urllib.error
+import urllib.request
+
+import pytest
+
+from engine.config import AnalysisConfig
+from tests.test_groundtruth import SONG, make_song
+from tools.pregled import make_server
+
+
+@pytest.fixture(scope="module")
+def server(tmp_path_factory):
+    root = tmp_path_factory.mktemp("pregled")
+    p, _ = make_song(root)
+    srv = make_server(SONG, p, AnalysisConfig())
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{srv.server_address[1]}", p
+    srv.shutdown()
+
+
+def _get(url, headers=None):
+    return urllib.request.urlopen(urllib.request.Request(url, headers=headers or {}))
+
+
+def _post(url, body):
+    req = urllib.request.Request(url, data=json.dumps(body).encode(), method="POST",
+                                 headers={"Content-Type": "application/json"})
+    try:
+        r = urllib.request.urlopen(req)
+        return r.status, json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read())
+
+
+def test_index_served(server):
+    html = _get(server[0] + "/").read().decode("utf-8")
+    assert "<title>" in html and "Pregled" in html
+
+
+def test_get_song(server):
+    data = json.loads(_get(server[0] + "/api/song").read())
+    assert data["chords"] and data["lines"]
+
+
+def test_audio_supports_range(server):
+    r = _get(server[0] + "/audio", {"Range": "bytes=0-99"})
+    assert r.status == 206
+    assert len(r.read()) == 100
+    assert r.headers["Content-Range"].startswith("bytes 0-99/")
+
+
+def test_save_draft_then_confirm(server):
+    url, _ = server
+    data = json.loads(_get(url + "/api/song").read())
+    for c in data["chords"]:
+        c["confirmed"] = True
+    data["chords"][0]["flag"], data["chords"][0]["confirmed"] = True, False
+    status, body = _post(url + "/api/save", {"data": data, "confirm": False})
+    assert status == 200 and body["reviewed"] is False
+    status, body = _post(url + "/api/save", {"data": data, "confirm": True})
+    assert status == 400 and "nepotvrđen" in body["error"]
+    data["chords"][0]["confirmed"] = True
+    status, body = _post(url + "/api/save", {"data": data, "confirm": True})
+    assert status == 200 and body["reviewed"] is True
+
+
+def test_realign_bad_chart(server):
+    url, p = server
+    chart = p.training / SONG / "akordi.txt"
+    good = chart.read_text(encoding="utf-8")
+    chart.write_text("Bm Fxx D\n", encoding="utf-8")
+    try:
+        status, body = _post(url + "/api/realign", {})
+        assert status == 400 and "red 1" in body["error"]
+    finally:
+        chart.write_text(good, encoding="utf-8")

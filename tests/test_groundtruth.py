@@ -91,3 +91,15 @@ def test_missing_chart_errors(tmp_path):
     p, _ = make_song(tmp_path, chart=False)
     with pytest.raises(FileNotFoundError, match="akordi.txt"):
         build_candidate(SONG, p, AnalysisConfig())
+
+
+def test_sections_follow_moved_chords(candidate):
+    p, _, cand = candidate
+    data = _confirm_all(cand)
+    first_of_second = next(i for i, c in enumerate(data["chords"]) if c.get("sec") == 1)
+    data["chords"][first_of_second - 1]["e"] = data["chords"][first_of_second]["s"] = 7.5
+    saved = json.loads(save_ground_truth(data, p, confirm=False).read_text(encoding="utf-8"))
+    assert [s["name"] for s in saved["sections"]] == ["Strofa 1", "Strofa 2"]
+    assert saved["sections"][0]["e"] == 7.5 and saved["sections"][1]["s"] == 7.5
+    draft = load_draft(SONG, p)
+    assert [c["sec"] for c in draft["chords"] if c["c"] != "X"] == [0, 0, 0, 0, 1, 1, 1, 1]

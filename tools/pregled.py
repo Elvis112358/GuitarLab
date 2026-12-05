@@ -1,0 +1,131 @@
+"""Stranica za pregled provjerenih akorada.
+
+  python -m tools.pregled "<pjesma>" [--training training] [--work work] [--gt ground_truth] [--config cfg.json]
+
+Pokrene lokalni server (127.0.0.1), napravi prijedlog vremena iz akordi.txt i otvori stranicu u pregledniku.
+"""
+import argparse
+import json
+import re
+import sys
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from engine.config import AnalysisConfig, load_config
+from tools.groundtruth import Paths, build_candidate, load_draft, save_ground_truth, song_paths
+
+PAGE = Path(__file__).with_name("pregled.html")
+_RANGE = re.compile(r"bytes=(\d*)-(\d*)")
+_TYPES = {".mp3": "audio/mpeg", ".wav": "audio/wav"}
+
+
+def make_server(song: str, p: Paths, cfg: AnalysisConfig, port: int = 0) -> ThreadingHTTPServer:
+    state: dict = {"data": None}
+
+    def current() -> dict:
+        if state["data"] is None:
+            state["data"] = load_draft(song, p) or build_candidate(song, p, cfg)
+        return state["data"]
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):  # tiho; greške idu kao JSON na stranicu
+            pass
+
+        def _send(self, status: int, body: bytes, ctype: str, extra: dict | None = None):
+            self.send_response(status)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            for k, v in (extra or {}).items():
+                self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _json(self, status: int, obj):
+            self._send(status, json.dumps(obj, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+
+        def _audio(self):
+            audio, _, _ = song_paths(song, p)
+            size = audio.stat().st_size
+            ctype = _TYPES.get(audio.suffix.lower(), "application/octet-stream")
+            m = _RANGE.fullmatch(self.headers.get("Range", "").strip())
+            with open(audio, "rb") as f:
+                if not m or (not m.group(1) and not m.group(2)):
+                    return self._send(200, f.read(), ctype, {"Accept-Ranges": "bytes"})
+                if m.group(1):
+                    start = int(m.group(1))
+                    end = min(int(m.group(2)) if m.group(2) else size - 1, size - 1)
+                else:  # bytes=-N: zadnjih N bajta
+                    start, end = max(size - int(m.group(2)), 0), size - 1
+                if start > end or start >= size:
+                    return self._send(416, b"", ctype, {"Content-Range": f"bytes */{size}"})
+                f.seek(start)
+                body = f.read(end - start + 1)
+            self._send(206, body, ctype, {"Accept-Ranges": "bytes", "Content-Range": f"bytes {start}-{end}/{size}"})
+
+        def do_GET(self):
+            try:
+                if self.path in ("/", "/index.html"):
+                    return self._send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
+                if self.path == "/audio":
+                    return self._audio()
+                if self.path == "/api/song":
+                    return self._json(200, current())
+                self._json(404, {"error": "Nema te stranice"})
+            except (ValueError, FileNotFoundError) as e:
+                self._json(400, {"error": str(e)})
+
+        def do_POST(self):
+            try:
+                length = int(self.headers.get("Content-Length", 0))
+                body = json.loads(self.rfile.read(length) or b"{}")
+                if self.path == "/api/realign":
+                    state["data"] = build_candidate(song, p, cfg)
+                    return self._json(200, state["data"])
+                if self.path == "/api/save":
+                    data = body["data"]
+                    path = save_ground_truth(data, p, confirm=bool(body.get("confirm")))
+                    data["reviewed"] = bool(body.get("confirm"))
+                    state["data"] = data
+                    return self._json(200, {"path": str(path), "reviewed": data["reviewed"]})
+                self._json(404, {"error": "Nema te adrese"})
+            except (ValueError, FileNotFoundError, KeyError) as e:
+                self._json(400, {"error": str(e)})
+
+    return ThreadingHTTPServer(("127.0.0.1", port), Handler)
+
+
+def main(argv=None) -> int:
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
+    ap = argparse.ArgumentParser(prog="python -m tools.pregled", description="Pregled provjerenih akorada")
+    ap.add_argument("song")
+    ap.add_argument("--training", type=Path, default=Path("training"))
+    ap.add_argument("--work", type=Path, default=Path("work"))
+    ap.add_argument("--gt", type=Path, default=Path("ground_truth"))
+    ap.add_argument("--config", type=Path)
+    ap.add_argument("--port", type=int, default=0)
+    ap.add_argument("--no-browser", action="store_true")
+    a = ap.parse_args(argv)
+    try:
+        cfg = load_config(a.config)
+        p = Paths(a.training, a.work, a.gt)
+        song_paths(a.song, p)
+    except (ValueError, FileNotFoundError) as e:
+        print(f"Greška: {e}", file=sys.stderr)
+        return 1
+    srv = make_server(a.song, p, cfg, a.port)
+    url = f"http://127.0.0.1:{srv.server_address[1]}/"
+    print(f"Pregled: {url}  (Ctrl+C za kraj)", flush=True)
+    if not a.no_browser:
+        webbrowser.open(url)
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

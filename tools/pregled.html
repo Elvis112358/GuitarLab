@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="bs">
+<head>
+<meta charset="utf-8">
+<title>Pregled akorada</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;800&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#121819;--panel:#1B2527;--line:#2F4044;--ink:#F2EADB;--mut:#A3AFAB;--acc:#FF8A3D;--cyan:#4FC3D9;--ok:#9BD17A}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Instrument Sans",system-ui,sans-serif}
+h1,.big{font-family:"Big Shoulders Display",system-ui,sans-serif;font-weight:800;letter-spacing:.02em;margin:0}
+header{padding:16px 24px 8px;display:flex;flex-wrap:wrap;gap:8px 24px;align-items:baseline}
+h1{font-size:28px}
+.mut{color:var(--mut)}
+.lbl{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--mut)}
+#status{margin:0 24px;padding:8px 12px;border-radius:8px;display:none}
+#status.err{display:block;background:#3a1d17;border:1px solid var(--acc)}
+#status.ok{display:block;background:#1d2b1a;border:1px solid var(--ok)}
+#warnings{margin:4px 24px 0;padding:0;list-style:none;color:var(--acc)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 24px;background:var(--panel);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+button,select{min-height:40px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--ink);font:500 14px "Instrument Sans",system-ui,sans-serif;cursor:pointer}
+button:hover{border-color:var(--mut)}
+button.pri{background:var(--acc);border-color:var(--acc);color:#121819;font-weight:600}
+button.on{background:var(--ink);color:var(--bg)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+#time{font-variant-numeric:tabular-nums;min-width:110px}
+.sep{flex:1}
+#scroller{overflow-x:auto;padding:12px 24px 4px;scrollbar-color:var(--line) var(--bg)}
+#tl{position:relative;height:150px}
+.sec,.ch{position:absolute;overflow:hidden;white-space:nowrap;border-radius:6px}
+.sec{top:0;height:26px;padding:3px 8px;font-size:12px;background:var(--panel);border:1px solid var(--line);color:var(--mut)}
+.ch{top:34px;height:64px;padding:6px 8px;border:1px solid var(--line);background:var(--panel);cursor:pointer}
+.ch .n{font-family:"Big Shoulders Display",system-ui,sans-serif;font-weight:800;font-size:28px;line-height:1}
+.ch .m{font-size:11px;color:var(--mut)}
+.ch.x{background:transparent;border-style:dotted;color:var(--mut)}
+.ch.flag{border:2px dashed var(--mut)}
+.ch.flag .n::after{content:" ?";color:var(--mut)}
+.ch.done .m::before{content:"✓ ";color:var(--ok)}
+.ch.now{background:#2a2016;border-color:var(--acc)}
+.ch.sel{outline:3px solid var(--cyan);outline-offset:-3px}
+.beat{position:absolute;top:104px;width:1px;height:10px;background:var(--line)}
+#ph{position:absolute;top:0;bottom:0;width:2px;background:var(--acc);pointer-events:none}
+#lyrics{padding:8px 24px 24px}
+#lyrics pre{margin:0 0 10px;font:16px/1.35 "JetBrains Mono",ui-monospace,monospace;white-space:pre}
+#lyrics .cl{color:var(--acc);font-weight:600}
+#help{padding:0 24px 24px;font-size:13px}
+kbd{border:1px solid var(--line);border-radius:4px;padding:0 5px;font-family:inherit}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Pregled akorada</h1>
+  <span id="transpose" class="mut"></span>
+  <span class="sep"></span>
+  <span id="left" class="lbl"></span>
+  <span id="dirty" class="mut"></span>
+</header>
+<div id="status" role="status" aria-live="polite"></div>
+<ul id="warnings"></ul>
+
+<div class="bar">
+  <button id="play" class="pri" aria-label="Pusti">▶</button>
+  <span id="time">0:00 / 0:00</span>
+  <label class="mut">Brzina <select id="speed"><option value="0.5">50 %</option><option value="0.75">75 %</option><option value="1" selected>100 %</option></select></label>
+  <button id="tap" aria-pressed="false">Kucaj od ovdje</button>
+  <button id="nextFlag">Sljedeći označeni</button>
+  <button id="confirmChord">Potvrdi akord</button>
+  <span class="lbl">Mreža</span><button id="grid2">×2</button><button id="gridHalf">÷2</button>
+  <span class="sep"></span>
+  <button id="realign">Učitaj tekst ponovo</button>
+  <button id="saveDraft">Spremi nacrt</button>
+  <button id="confirmSong" class="pri">Potvrdi pjesmu</button>
+</div>
+
+<div id="scroller"><div id="tl"><div id="ph"></div></div></div>
+<section id="lyrics" aria-label="Tekst trenutnog dijela"></section>
+<p id="help" class="mut">
+  Klik na akord: skok i izbor. <kbd>←</kbd>/<kbd>→</kbd> pomjera početak izabranog akorda za dobu, <kbd>Shift</kbd> za četvrtinu dobe.
+  <kbd>Enter</kbd> potvrđuje akord. <kbd>Razmaknica</kbd> pušta/pauzira; u kucanju postavlja početak sljedećeg akorda. <kbd>Esc</kbd> izlazi iz kucanja.
+</p>
+<audio id="audio" src="/audio" preload="auto"></audio>
+
+<script>
+const PX = 70;            // piksela po sekundi
+const TAP_LATENCY = 0.05; // s, prosječno kašnjenje pritiska
+const $ = id => document.getElementById(id);
+const audio = $("audio");
+let data = null, sel = -1, tapping = false, tapIdx = -1, dirty = false;
+
+const fmt = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+function status(msg, kind) { const s = $("status"); s.textContent = msg; s.className = kind || ""; }
+function setDirty(v) { dirty = v; $("dirty").textContent = v ? "Nespremljene izmjene" : ""; }
+function pending() { return data.chords.filter(c => c.flag && !c.confirmed).length; }
+
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+
+function beatLen(t) {
+  const g = data.beat_grid;
+  if (g.length < 2) return 0.5;
+  let i = g.findIndex(b => b > t); if (i <= 0) i = 1; if (i >= g.length) i = g.length - 1;
+  return g[i] - g[i - 1];
+}
+function nearestBeat(t) {
+  let best = null;
+  for (const b of data.beat_grid) if (best === null || Math.abs(b - t) < Math.abs(best - t)) best = b;
+  return best ?? t;
+}
+
+function sections() {          // dijelovi se uvijek izvode iz akorada (sec = indeks dijela u tekstu)
+  const out = [];
+  for (const c of data.chords) {
+    if (c.sec === undefined || c.sec < 0) continue;
+    if (out.length && out.at(-1).sec === c.sec) out.at(-1).e = c.e;
+    else out.push({sec: c.sec, name: data.lines[c.sec]?.name ?? "", s: c.s, e: c.e});
+  }
+  return out.length ? out : data.sections;
+}
+
+function render() {
+  const tl = $("tl"), dur = audio.duration || data.chords.at(-1).e;
+  tl.style.width = (dur * PX + 40) + "px";
+  tl.querySelectorAll(".sec,.ch,.beat").forEach(e => e.remove());
+  for (const s of sections()) {
+    const d = document.createElement("div");
+    d.className = "sec"; d.textContent = s.name;
+    d.style.left = s.s * PX + "px"; d.style.width = Math.max(2, (s.e - s.s) * PX - 2) + "px";
+    tl.appendChild(d);
+  }
+  data.chords.forEach((c, i) => {
+    const d = document.createElement("div");
+    d.className = "ch" + (c.c === "X" ? " x" : "") + (c.flag && !c.confirmed ? " flag" : "") + (c.confirmed ? " done" : "") + (i === sel ? " sel" : "");
+    d.style.left = c.s * PX + "px"; d.style.width = Math.max(4, (c.e - c.s) * PX - 2) + "px";
+    d.innerHTML = `<div class="n">${c.c === "X" ? "van teksta" : c.c}</div><div class="m">${fmt(c.s)}</div>`;
+    d.title = c.c === "X" ? "Dio snimka koji tekst ne bilježi (ne ocjenjuje se)" : `${c.c} od ${c.s.toFixed(2)} s`;
+    d.dataset.i = i;
+    d.addEventListener("click", () => { select(i); audio.currentTime = c.s; });
+    tl.appendChild(d);
+  });
+  for (const b of data.beat_grid) {
+    const d = document.createElement("div"); d.className = "beat"; d.style.left = b * PX + "px"; tl.appendChild(d);
+  }
+  const n = pending();
+  $("left").textContent = n ? `Ostalo za provjeru: ${n}` : "Sve označeno je provjereno";
+  $("confirmSong").disabled = n > 0;
+  $("confirmSong").textContent = n ? `Potvrdi pjesmu (još ${n})` : "Potvrdi pjesmu";
+  tick(true);
+}
+
+function renderHeader() {
+  $("title").textContent = "Pregled akorada: " + data.song;
+  const t = data.transpose;
+  $("transpose").textContent = t ? `Akordi u tekstu su ${Math.abs(t)} ${Math.abs(t) === 1 ? "poluton" : "polutona"} ${t > 0 ? "niže" : "više"} od snimka; prikazani su kako se čuju.` : "";
+  $("warnings").innerHTML = (data.warnings || []).map(w => `<li>${w}</li>`).join("");
+  if (data.reviewed) status("Ova pjesma je već potvrđena. Izmjene i ponovna potvrda prave novu verziju (stara ide u arhivu).", "ok");
+}
+
+function renderLyrics(t) {
+  const c = data.chords.find(c => t >= c.s && t < c.e);
+  const sec = c && c.sec >= 0 ? data.lines[c.sec] : null;
+  if (!sec) { $("lyrics").innerHTML = ""; return; }
+  const esc = s => s.replace(/[&<>]/g, ch => ({"&": "&amp;", "<": "&lt;", ">": "&gt;"}[ch]));
+  $("lyrics").innerHTML = `<p class="lbl">${esc(sec.name)}</p>` + sec.lines.map(l => {
+    let row = "";
+    for (const [col, lab] of l.chords) { row = row.padEnd(col) + lab + " "; }
+    return `<pre>${row ? `<span class="cl">${esc(row)}</span>\n` : ""}${esc(l.lyric || "")}</pre>`;
+  }).join("");
+}
+
+let lastNow = -1, lastSec = -1;
+function tick(force) {
+  const t = audio.currentTime;
+  $("ph").style.left = t * PX + "px";
+  $("time").textContent = `${fmt(t)} / ${fmt(audio.duration || 0)}`;
+  const now = data.chords.findIndex(c => t >= c.s && t < c.e);
+  if (force || now !== lastNow) {
+    document.querySelectorAll(".ch.now").forEach(e => e.classList.remove("now"));
+    const el = document.querySelector(`.ch[data-i="${now}"]`); if (el) el.classList.add("now");
+    lastNow = now;
+  }
+  const sec = now >= 0 ? data.chords[now].sec : -1;
+  if (force || sec !== lastSec) { renderLyrics(t); lastSec = sec; }
+  const sc = $("scroller"), x = t * PX;
+  if (!audio.paused && (x < sc.scrollLeft + 80 || x > sc.scrollLeft + sc.clientWidth - 160)) sc.scrollLeft = x - 160;
+}
+function loop() { tick(false); requestAnimationFrame(loop); }
+
+function select(i) { sel = i; render(); }
+
+function setBoundary(i, t) {           // početak akorda i (= kraj akorda i-1)
+  if (i <= 0 || i >= data.chords.length) return false;
+  const prev = data.chords[i - 1], cur = data.chords[i];
+  if (t <= prev.s + 0.05 || t >= cur.e - 0.05) return false;
+  const v = +t.toFixed(3);
+  prev.e = v; cur.s = v;
+  setDirty(true);
+  return true;
+}
+
+function move(dir, fine) {
+  if (sel <= 0) { status("Izaberi akord (ne prvi) čiji početak pomjeraš.", "err"); return; }
+  const c = data.chords[sel];
+  let t;
+  if (fine) t = c.s + dir * beatLen(c.s) / 4;
+  else {
+    const g = data.beat_grid, b = nearestBeat(c.s), k = g.indexOf(b);
+    t = Math.abs(b - c.s) > 1e-3 ? (dir > 0 ? (g.find(x => x > c.s) ?? c.s) : ([...g].reverse().find(x => x < c.s) ?? c.s)) : (g[k + dir] ?? c.s);
+  }
+  if (setBoundary(sel, t)) { c.confirmed = true; audio.currentTime = Math.max(0, t - 1); render(); }
+}
+
+function tapAt() {
+  if (tapIdx >= data.chords.length) { status("Kucanje je stiglo do kraja pjesme.", "ok"); stopTap(); return; }
+  const raw = audio.currentTime - TAP_LATENCY, b = nearestBeat(raw);
+  const t = Math.abs(b - raw) <= beatLen(raw) / 4 ? b : raw;
+  if (setBoundary(tapIdx, t)) { data.chords[tapIdx].confirmed = true; sel = tapIdx; tapIdx++; render(); }
+}
+function startTap() {
+  tapping = true; tapIdx = Math.max(1, sel > 0 ? sel : data.chords.findIndex(c => audio.currentTime < c.e) + 1);
+  $("tap").classList.add("on"); $("tap").setAttribute("aria-pressed", "true");
+  status(`Kucanje: razmaknica na početak akorda ${data.chords[tapIdx]?.c ?? ""} i svakog sljedećeg. Esc za kraj.`, "ok");
+  if (audio.paused) audio.play();
+}
+function stopTap() { tapping = false; $("tap").classList.remove("on"); $("tap").setAttribute("aria-pressed", "false"); }
+
+function regrid(factor) {
+  const g = data.beat_grid;
+  if (factor === 2) { const out = []; g.forEach((b, i) => { out.push(b); if (i + 1 < g.length) out.push(+((b + g[i + 1]) / 2).toFixed(3)); }); data.beat_grid = out; }
+  else data.beat_grid = g.filter((_, i) => i % 2 === 0);
+  setDirty(true); render();
+}
+
+async function save(confirm) {
+  try {
+    const r = await api("/api/save", {data, confirm});
+    data.reviewed = r.reviewed; setDirty(false);
+    status(confirm ? `Potvrđeno i spremljeno: ${r.path}` : `Nacrt spremljen: ${r.path}`, "ok");
+  } catch (e) { status(e.message, "err"); }
+}
+
+$("play").onclick = () => audio.paused ? audio.play() : audio.pause();
+audio.onplay = () => { $("play").textContent = "❚❚"; $("play").setAttribute("aria-label", "Pauza"); };
+audio.onpause = () => { $("play").textContent = "▶"; $("play").setAttribute("aria-label", "Pusti"); };
+audio.onloadedmetadata = () => { if (data) render(); };
+$("speed").onchange = e => { audio.playbackRate = +e.target.value; };
+$("tap").onclick = () => tapping ? stopTap() : startTap();
+$("nextFlag").onclick = () => {
+  const i = data.chords.findIndex((c, k) => k > sel && c.flag && !c.confirmed);
+  const j = i >= 0 ? i : data.chords.findIndex(c => c.flag && !c.confirmed);
+  if (j < 0) { status("Nema više označenih akorada.", "ok"); return; }
+  select(j); audio.currentTime = Math.max(0, data.chords[j].s - 1);
+  document.querySelector(`.ch[data-i="${j}"]`)?.scrollIntoView({inline: "center", block: "nearest"});
+};
+$("confirmChord").onclick = () => { if (sel >= 0) { data.chords[sel].confirmed = true; setDirty(true); render(); } };
+$("grid2").onclick = () => regrid(2);
+$("gridHalf").onclick = () => regrid(0.5);
+$("saveDraft").onclick = () => save(false);
+$("confirmSong").onclick = () => save(true);
+$("realign").onclick = async () => {
+  if (dirty && !window.confirm("Ponovo poravnati iz akordi.txt? Nespremljene izmjene se gube.")) return;
+  try { data = await api("/api/realign", {}); sel = -1; setDirty(false); renderHeader(); render(); status("Tekst ponovo učitan i poravnat.", "ok"); }
+  catch (e) { status(e.message, "err"); }
+};
+
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "SELECT") return;
+  if (e.code === "Space") { e.preventDefault(); if (tapping) tapAt(); else audio.paused ? audio.play() : audio.pause(); }
+  else if (e.key === "Escape" && tapping) stopTap();
+  else if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); move(e.key === "ArrowRight" ? 1 : -1, e.shiftKey); }
+  else if (e.key === "Enter" && sel >= 0) { e.preventDefault(); $("confirmChord").click(); }
+});
+window.addEventListener("beforeunload", e => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+
+(async () => {
+  try { data = await api("/api/song"); renderHeader(); render(); loop(); }
+  catch (e) { status(e.message, "err"); }
+})();
+</script>
+</body>
+</html>

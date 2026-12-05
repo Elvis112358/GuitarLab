@@ -49,6 +49,33 @@ def chart_lines(chart: Chart, transpose: int) -> list[dict]:
             for sec in chart.sections]
 
 
+def sections_from_chords(chords: list[dict], names: list[str]) -> list[dict]:
+    """Dijelovi pjesme iz akorada: svaki akord nosi indeks dijela (sec), X nema dio (-1)."""
+    out: list[dict] = []
+    for c in chords:
+        sec = c.get("sec", -1)
+        if sec is None or sec < 0:
+            continue
+        if out and out[-1]["sec"] == sec:
+            out[-1]["e"] = c["e"]
+        else:
+            out.append({"name": names[sec], "s": c["s"], "e": c["e"], "sec": sec})
+    return [{"name": o["name"], "s": round(float(o["s"]), 3), "e": round(float(o["e"]), 3)} for o in out]
+
+
+def _attach_sections(chords: list[dict], chart: Chart) -> None:
+    """Akordi bez X idu redom kao u tekstu; tako svaki dobija svoj dio."""
+    real = [c for c in chords if c["c"] != "X"]
+    if len(real) != len(chart.chords):
+        for c in chords:
+            c.setdefault("sec", -1)
+        return
+    for c in chords:
+        c["sec"] = -1
+    for c, cc in zip(real, chart.chords):
+        c["sec"] = cc.section
+
+
 def build_candidate(song: str, p: Paths, cfg: AnalysisConfig) -> dict:
     audio, chart_path, _ = song_paths(song, p)
     chart = read_chart(chart_path)
@@ -61,7 +88,8 @@ def build_candidate(song: str, p: Paths, cfg: AnalysisConfig) -> dict:
     chroma, bchroma = compute_chroma(st, cfg.hop, cfg.chords)
     C, B, times = beat_sync(chroma, bchroma, beats, st.duration)
     res = align_chart(chart, C, B, times, cfg.chords, beat_loudness(st, cfg.hop, beats))
-    chords = [{"c": c["c"], "s": c["s"], "e": c["e"], "flag": c["flag"], "confirmed": False} for c in res.chords]
+    chords = [{"c": c["c"], "s": c["s"], "e": c["e"], "flag": c["flag"], "confirmed": False,
+               "sec": chart.chords[c["src"]].section if c["src"] >= 0 else -1} for c in res.chords]
     return {
         "song": song,
         "source": "tekst",
@@ -84,8 +112,16 @@ def load_draft(song: str, p: Paths) -> dict | None:
     pending = set(data.get("pending", []))
     data["chords"] = [{**c, "flag": i in pending, "confirmed": i not in pending} for i, c in enumerate(data["chords"])]
     data.setdefault("warnings", [])
-    data["lines"] = chart_lines(read_chart(chart_path), data.get("transpose", 0))
+    chart = read_chart(chart_path)
+    _attach_sections(data["chords"], chart)
+    data["lines"] = chart_lines(chart, data.get("transpose", 0))
     return data
+
+
+def _sections_for_save(data: dict) -> list[dict]:
+    if data.get("lines") and any(c.get("sec", -1) >= 0 for c in data["chords"]):
+        return sections_from_chords(data["chords"], [sec["name"] for sec in data["lines"]])
+    return data.get("sections", [])
 
 
 def save_ground_truth(data: dict, p: Paths, *, confirm: bool) -> Path:
@@ -98,7 +134,7 @@ def save_ground_truth(data: dict, p: Paths, *, confirm: bool) -> Path:
         "transpose": data.get("transpose", 0),
         "reviewed": bool(confirm),
         "chords": [{"c": c["c"], "s": round(float(c["s"]), 3), "e": round(float(c["e"]), 3)} for c in data["chords"]],
-        "sections": data.get("sections", []),
+        "sections": _sections_for_save(data),
         "beat_grid": data.get("beat_grid", []),
         "align": data.get("align", {}),
     }
