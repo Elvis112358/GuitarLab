@@ -1,8 +1,5 @@
 # Python 3.11
-numpy
-scipy
-librosa
-soundfile
+-r requirements-core.txt
 demucs-onnx
 onnxruntime
 basic-pitch
