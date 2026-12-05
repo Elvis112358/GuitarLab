@@ -1,0 +1,147 @@
+"""Čitanje teksta s akordima (akordi.txt).
+
+Format:
+    [Strofa 1]              naziv dijela
+    Bm              F#      red akorda (svi tokeni su akordi); kolona se pamti
+    Još uvek seća me sve    red teksta ispod reda akorda
+    | Bm | F# E |           taktovi: jedan akord po taktu ili više jednako podijeljenih
+    Takt: 3/4               broj doba u taktu za taktove od tog mjesta (zadano 4)
+Ostali redovi se zanemaruju za akorde, a čuvaju kao tekst.
+"""
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from engine.evaluate import is_chord_label, to_mirex
+
+_HEADER = re.compile(r"^\s*\[(.+?)\]\s*$")
+_METER = re.compile(r"^\s*takt\s*:\s*(\d+)\s*/\s*(\d+)\s*$", re.IGNORECASE)
+_TOKEN = re.compile(r"\S+")
+
+
+class ChartError(ValueError):
+    pass
+
+
+@dataclass
+class ChartChord:
+    label: str
+    line: int
+    col: int
+    section: int
+    beats: float | None = None
+
+
+@dataclass
+class ChartLine:
+    chords: list[tuple[int, str]]
+    lyric: str | None
+
+
+@dataclass
+class Section:
+    name: str
+    lines: list[ChartLine] = field(default_factory=list)
+
+
+@dataclass
+class Chart:
+    sections: list[Section]
+    chords: list[ChartChord]
+
+
+def _label(token: str) -> str:
+    return "N" if to_mirex(token) == "N" else token
+
+
+def _bar_chords(line: str, lineno: int, section: int, beats_per_bar: int) -> list[ChartChord]:
+    out = []
+    pos = 0
+    for part in line.split("|"):
+        start = line.index(part, pos) if part else pos
+        pos = start + len(part) + 1
+        tokens = list(_TOKEN.finditer(part))
+        for m in tokens:
+            if not is_chord_label(m.group()):
+                raise ChartError(f"red {lineno}, kolona {start + m.start() + 1}: nepoznat akord '{m.group()}'")
+            out.append(ChartChord(_label(m.group()), lineno, start + m.start(), section, beats_per_bar / len(tokens)))
+    return out
+
+
+def _merge(chords: list[ChartChord]) -> list[ChartChord]:
+    merged: list[ChartChord] = []
+    for c in chords:
+        if merged and merged[-1].label == c.label:
+            prev = merged[-1]
+            prev.beats = prev.beats + c.beats if prev.beats is not None and c.beats is not None else None
+        else:
+            merged.append(ChartChord(c.label, c.line, c.col, c.section, c.beats))
+    return merged
+
+
+def parse_chart(text: str) -> Chart:
+    sections: list[Section] = []
+    chords: list[ChartChord] = []
+    beats_per_bar = 4
+    pending: ChartLine | None = None
+
+    def current() -> Section:
+        if not sections:
+            sections.append(Section("Uvod"))
+        return sections[-1]
+
+    def flush():
+        nonlocal pending
+        if pending is not None:
+            current().lines.append(pending)
+            pending = None
+
+    for lineno, raw in enumerate(text.lstrip("﻿").splitlines(), start=1):
+        line = raw.rstrip()
+        if not line.strip():
+            flush()
+            continue
+        if m := _HEADER.match(line):
+            flush()
+            sections.append(Section(m.group(1).strip()))
+            continue
+        if m := _METER.match(line):
+            flush()
+            beats_per_bar = int(m.group(1))
+            continue
+        stripped = line.strip()
+        if stripped.startswith("|") and stripped.endswith("|") and len(stripped) > 1:
+            flush()
+            current()
+            bar = _bar_chords(line, lineno, len(sections) - 1, beats_per_bar)
+            chords.extend(bar)
+            current().lines.append(ChartLine([(c.col, c.label) for c in bar], None))
+            continue
+        tokens = list(_TOKEN.finditer(line))
+        known = [is_chord_label(t.group()) for t in tokens]
+        if all(known):
+            flush()
+            current()
+            row = [ChartChord(_label(t.group()), lineno, t.start(), len(sections) - 1) for t in tokens]
+            chords.extend(row)
+            pending = ChartLine([(c.col, c.label) for c in row], None)
+            continue
+        if sum(known) > len(known) / 2:
+            bad = next(t for t, k in zip(tokens, known) if not k)
+            raise ChartError(f"red {lineno}, kolona {bad.start() + 1}: nepoznat akord '{bad.group()}'")
+        if pending is not None:
+            pending.lyric = line
+            flush()
+        else:
+            current().lines.append(ChartLine([], line))
+    flush()
+    if not chords:
+        raise ChartError("tekst nema nijednog akorda")
+    return Chart(sections, _merge(chords))
+
+
+def read_chart(path: Path) -> Chart:
+    try:
+        return parse_chart(Path(path).read_text(encoding="utf-8-sig"))
+    except ChartError as e:
+        raise ChartError(f"{path}: {e}") from None
