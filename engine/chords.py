@@ -1,5 +1,6 @@
 """Akordi: chroma (CQT), šabloni dur/mol/7 + bas korijen, Viterbi izglađivanje po udarcima."""
 import librosa
+import mir_eval
 import numpy as np
 
 from engine.beats import Beats
@@ -29,18 +30,54 @@ def chord_templates(p: ChordParams) -> tuple[np.ndarray, list[tuple[str, int]]]:
     return np.array(templates), labels
 
 
-def recognize_chords(chroma: np.ndarray, bass_chroma: np.ndarray, beats: Beats, duration: float,
-                     p: ChordParams) -> list[dict]:
-    bounds = np.concatenate([[0], beats.frames, [chroma.shape[1]]])
+def beat_sync(chroma: np.ndarray, bass_chroma: np.ndarray, beats: Beats,
+              duration: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Chroma po udarcima: C, B (12 x segmenti) i granice segmenata u sekundama (segmenti + 1)."""
+    keep = beats.frames > 0  # udarac na okviru 0 bi dao segment bez trajanja
+    bounds = np.concatenate([[0], beats.frames[keep], [chroma.shape[1]]])
     C = librosa.util.sync(chroma, bounds, aggregate=np.median)
     B = librosa.util.sync(bass_chroma, bounds, aggregate=np.median)
-    times = np.concatenate([[0], beats.times, [duration]])
+    times = np.concatenate([[0], beats.times[keep], [duration]])
+    return C, B, times
 
-    T, labels = chord_templates(p)
+
+def beat_loudness(st: Stems, hop: int, beats: Beats) -> np.ndarray:
+    """Glasnoća harmonskog dijela (ostalo + bas) po istim segmentima kao beat_sync.
+
+    Chroma je normirana po okviru, pa se iz nje tišina ne vidi; za to služi ova glasnoća.
+    """
+    rms = librosa.feature.rms(y=st.other + st.bass, hop_length=hop)
+    keep = beats.frames > 0
+    bounds = np.concatenate([[0], beats.frames[keep], [rms.shape[1]]])
+    return librosa.util.sync(rms, bounds, aggregate=np.mean)[0]
+
+
+def template_for(label: str, p: ChordParams) -> tuple[np.ndarray, int]:
+    """Normirani šablon iz tonova akorda (bilo koji akord iz rječnika) i korijen."""
+    from engine.evaluate import to_mirex
+
+    root, bitmap, _ = mir_eval.chord.encode(to_mirex(label))
+    if root < 0:
+        raise ValueError(f"Akord bez tonova nema šablon: '{label}'")
+    t = np.roll(bitmap.astype(float), root)
+    t[root] += p.root_boost
+    return t / np.linalg.norm(t), int(root)
+
+
+def chord_scores(C: np.ndarray, B: np.ndarray, templates: np.ndarray, roots: np.ndarray,
+                 p: ChordParams) -> np.ndarray:
+    """Skor (šabloni x segmenti): sličnost chrome sa šablonom + udio basa na korijenu."""
     Cn = C / (np.linalg.norm(C, axis=0, keepdims=True) + 1e-9)
     Bn = B / (B.max(axis=0, keepdims=True) + 1e-9)
+    return templates @ Cn + p.bass_weight * Bn[roots, :]
+
+
+def recognize_chords(chroma: np.ndarray, bass_chroma: np.ndarray, beats: Beats, duration: float,
+                     p: ChordParams) -> list[dict]:
+    C, B, times = beat_sync(chroma, bass_chroma, beats, duration)
+    T, labels = chord_templates(p)
     roots = np.array([r for _, r in labels])
-    score = T @ Cn + p.bass_weight * Bn[roots, :]
+    score = chord_scores(C, B, T, roots, p)
     sevenths = np.array([name[len(NAMES[r]):] == "7" for name, r in labels])
     score[sevenths] -= p.seventh_penalty
     energy = np.linalg.norm(C, axis=0)

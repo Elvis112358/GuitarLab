@@ -18,14 +18,16 @@ def _tone(midi, n, sr, amp=0.2):
     return sum(amp / k * np.sin(2 * np.pi * _hz(midi) * k * t) for k in (1, 2, 3))
 
 
-def make_stems(out_dir: Path, *, six_stems: bool = False, seconds: float = 16.0, sr: int = 22050) -> list[dict]:
+def make_stems(out_dir: Path, *, six_stems: bool = False, seconds: float = 16.0, sr: int = 22050,
+               intro_seconds: float = 0.0) -> list[dict]:
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    n = int(round(seconds * sr))
+    intro = int(round(intro_seconds * sr))
+    n = int(round(seconds * sr)) + intro
     seg = int(CHORD_SEC * sr)
     chords, bass, vocals, drums = (np.zeros(n) for _ in range(4))
     truth = []
-    for i, start in enumerate(range(0, n, seg)):
+    for i, start in enumerate(range(intro, n, seg)):
         name, root, triad = PROGRESSION[i % len(PROGRESSION)]
         end = min(start + seg, n)
         m = end - start
@@ -49,3 +51,19 @@ def make_stems(out_dir: Path, *, six_stems: bool = False, seconds: float = 16.0,
     for k, v in tracks.items():
         sf.write(str(out_dir / f"{k}.wav"), v.astype(np.float32), sr)
     return truth
+
+
+NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+
+
+def _shift(label: str, semis: int) -> str:
+    root = label[:2] if len(label) > 1 and label[1] == "#" else label[:1]
+    return NAMES[(NAMES.index(root) + semis) % 12] + label[len(root):]
+
+
+def chart_text(transpose: int = 0) -> str:
+    """Tekst s akordima za sintetičku pjesmu; transpose pomjera akorde u tekstu u odnosu na snimak."""
+    names = [_shift(name, transpose) for name, _, _ in PROGRESSION]
+    row = "   ".join(names)
+    lines = ["[Strofa 1]", row, "prvi red teksta", "", "[Strofa 2]", row, "drugi red teksta"]
+    return "\n".join(lines) + "\n"

@@ -1,0 +1,72 @@
+import numpy as np
+import pytest
+
+from engine.align import align_chart, transpose_label
+from engine.beats import track_beats
+from engine.chart import parse_chart
+from engine.chords import beat_loudness, beat_sync, compute_chroma
+from engine.config import AnalysisConfig
+from engine.stems import load_stems
+from tests.synth import chart_text, make_stems
+
+
+def _features(stem_dir):
+    cfg = AnalysisConfig()
+    st = load_stems(stem_dir, cfg.sr)
+    beats = track_beats(st.mix, cfg.sr, cfg.hop, cfg.beats)
+    chroma, bchroma = compute_chroma(st, cfg.hop, cfg.chords)
+    return (*beat_sync(chroma, bchroma, beats, st.duration), cfg.chords, beat_loudness(st, cfg.hop, beats))
+
+
+@pytest.fixture(scope="module")
+def synth_features(synth_stems):
+    return _features(synth_stems[0])
+
+
+def _no_x(res):
+    return [c for c in res.chords if c["c"] != "X"]
+
+
+def test_beat_sync_shapes(synth_features):
+    C, B, times, _, loud = synth_features
+    assert len(loud) == C.shape[1]
+    assert C.shape[0] == 12 and B.shape[1] == C.shape[1]
+    assert len(times) == C.shape[1] + 1
+
+
+def test_aligns_synth(synth_stems, synth_features):
+    _, truth = synth_stems
+    res = align_chart(parse_chart(chart_text()), *synth_features)
+    got = _no_x(res)
+    assert [c["c"] for c in got] == [c["c"] for c in truth]
+    for g, t in zip(got[1:], truth[1:]):
+        assert abs(g["s"] - t["s"]) <= 0.3
+    assert res.transpose == 0
+    assert [s["name"] for s in res.sections] == ["Strofa 1", "Strofa 2"]
+
+
+def test_detects_transposition(synth_stems, synth_features):
+    _, truth = synth_stems
+    res = align_chart(parse_chart(chart_text(transpose=-2)), *synth_features)
+    assert res.transpose == 2
+    assert [c["c"] for c in _no_x(res)] == [c["c"] for c in truth]
+
+
+def test_unlisted_intro_is_x(tmp_path):
+    make_stems(tmp_path, intro_seconds=4.0)
+    res = align_chart(parse_chart(chart_text()), *_features(tmp_path))
+    assert res.chords[0]["c"] == "X"
+    assert 3.5 <= res.chords[0]["e"] <= 4.5
+
+
+def test_too_many_chords_errors(synth_features):
+    chart = parse_chart("\n".join(["Bm F#"] * 500))
+    with pytest.raises(ValueError, match="više akorada"):
+        align_chart(chart, *synth_features)
+
+
+@pytest.mark.parametrize("label,semis,expected", [
+    ("Bm", 2, "C#m"), ("E/G#", 1, "F/A"), ("Hm7", 1, "Cm7"), ("X", 3, "X"), ("N", 5, "N"), ("A7sus4", -2, "G7sus4"),
+])
+def test_transpose_label(label, semis, expected):
+    assert transpose_label(label, semis) == expected
