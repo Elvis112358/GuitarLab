@@ -1,4 +1,4 @@
-// Logika granica akorada na traci pregleda (prenesena iz tools/pregled.js, isto ponašanje).
+// Logika granica akorada na traci pregleda (prenesena iz starog pregleda akorada, isto ponašanje).
 // Akordi su niz {c, s, e, sec, flag, confirmed} bez rupa: kraj jednog je početak sljedećeg.
 import type { Chord } from "../types";
 

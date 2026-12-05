@@ -1,4 +1,4 @@
-// Mreža doba (beat_grid) i dijelovi na traci pregleda, kao u starom tools/pregled.html.
+// Mreža doba (beat_grid) i dijelovi na traci pregleda, kao u starom pregledu akorada (server po pjesmi).
 import type { ChartSection, Chord } from "../types";
 
 export function beatLen(g: number[], t: number): number {

@@ -1,4 +1,4 @@
-"""Rute pregleda akorada za sve pjesme (zamjena za tools/pregled.py).
+"""Rute pregleda akorada za sve pjesme (zamjena za stari server pregleda po pjesmi).
 
 Server ne drži stanje: GET čita disk (nacrt iz ground_truth ili kandidat iz pripreme), a svaki POST nosi `data`.
 Tako stari i novi pregled na istoj pjesmi ne mogu jedan drugom tiho pregaziti nacrt u memoriji.

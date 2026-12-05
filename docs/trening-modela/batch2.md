@@ -36,4 +36,4 @@ Model v4 na Demucs trakama (`work/batch2/<pjesma>/stems/`). GP nacrt (`training/
 3. Đurđevdan (GP već potvrđen na uho, samo vremena).
 4. Johnny tek kad se vidi da GP odgovara snimku.
 
-Komanda: `.venv\Scripts\python -m tools.pregled "<pjesma>" --training training/batch2 --work work/batch2`.
+Pregled: u programu za računar (`python -m desktop`), pjesma iz izvora `training/batch2`, „Uredi akorde“.

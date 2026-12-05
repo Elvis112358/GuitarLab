@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Editor akorada (Uređivanje), pogled Precizno: traka iz starog tools/pregled.html, sva ista ponašanja.
+  // Editor akorada (Uređivanje), pogled Precizno: traka iz starog pregleda akorada, sva ista ponašanja.
   import { onDestroy, untrack } from "svelte";
   import * as api from "../lib/api";
   import { guard, href } from "../lib/router";

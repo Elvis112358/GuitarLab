@@ -1,4 +1,4 @@
-"""Rute pregleda u programu (preneseno iz tests/test_pregled.py): bez stanja na serveru, data u svakom POST-u."""
+"""Rute pregleda u programu (preneseno iz testova starog pregleda): bez stanja na serveru, data u svakom POST-u."""
 import json
 from urllib.parse import quote
 

@@ -1,4 +1,4 @@
-// Poruke i transpozicija oznaka na stranici pregleda (preneseno iz tools/pregled.js, isto ponašanje).
+// Poruke i transpozicija oznaka na stranici pregleda (preneseno iz starog pregleda akorada, isto ponašanje).
 
 /** Broj s imenicom: 1 akord, 2–4 akorda, 5 akorada (11–14 kao 5). */
 export function plural(n: number, one: string, few: string, many: string): string {

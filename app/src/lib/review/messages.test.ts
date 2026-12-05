@@ -1,4 +1,4 @@
-// Preneseno iz tests/js/pregled.test.js (iste tvrdnje); `assert` je tanki omotač oko Vitest expect.
+// Preneseno iz JS testova starog pregleda akorada (iste tvrdnje); `assert` je tanki omotač oko Vitest expect.
 import { expect, test } from "vitest";
 import type { Chord } from "../types";
 import * as M from "./messages";
