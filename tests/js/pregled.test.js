@@ -166,3 +166,22 @@ test("fill message: counts and leftover lines", () => {
   assert.strictEqual(GL.fillMessage({prepoznato: 0, popunjeno: 0, prazno: 3, visak: []}),
     "Nijedan novi stih nije upisan, prazno ostalo 3 mjesta.");
 });
+
+test("section boundary: nearest chord start, counted without X", () => {
+  const ch = mk(["X", 0, 1], ["D", 1, 3], ["A", 3, 5], ["Hm", 5, 7], ["X", 7, 9]);
+  assert.strictEqual(GL.boundaryIndex(ch, 3.2), 1);   // A je 2. akord iz teksta (indeks 1)
+  assert.strictEqual(GL.boundaryIndex(ch, 4.4), 2);
+  assert.strictEqual(GL.boundaryIndex(ch, 0.2), 0);
+});
+
+test("instrumental by name matches the server rule", () => {
+  assert.ok(GL.isInstrumental("Solo · Nastavak 1") && GL.isInstrumental("Intro") && GL.isInstrumental("međuigra"));
+  assert.ok(!GL.isInstrumental("Strofa 1") && !GL.isInstrumental("Nastavak 1"));
+});
+
+test("section message", () => {
+  assert.strictEqual(GL.sectionMessage({naziv: "Solo · Nastavak 1", prazno: 0, visak: []}),
+    "Prijedlog: „Solo · Nastavak 1“, stihovi su pomjereni. Pregledaj pa Primijeni.");
+  assert.strictEqual(GL.sectionMessage({naziv: "Nastavak 2", prazno: 3, visak: ["a"]}),
+    "Prijedlog: „Nastavak 2“, stihovi su pomjereni, prazno ostalo 3 mjesta. Bez mjesta je ostao 1 stih (vidi ispod). Pregledaj pa Primijeni.");
+});

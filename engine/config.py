@@ -57,6 +57,16 @@ class FretParams:
 
 
 @dataclass
+class VocalParams:
+    """Prijedlog instrumentalnih dijelova (solo) iz vokalne trake; podešava ga agent za trening."""
+    hop: int = 2048
+    ref_percentile: float = 90.0   # glasnoća pjevanja u pjesmi: ovaj percentil dB vokalne trake
+    quiet_db: float = 15.0         # medijan dijela bar ovoliko ispod glasnoće pjevanja
+    active_db: float = 12.0        # okvir „pjeva se“ kad je najviše ovoliko ispod glasnoće pjevanja
+    max_active: float = 0.3        # i takvih okvira u dijelu ima manje od ovog udjela
+
+
+@dataclass
 class AnalysisConfig:
     sr: int = 22050
     hop: int = 512
@@ -66,6 +76,7 @@ class AnalysisConfig:
     melody: NoteParams = field(default_factory=NoteParams)
     bass: NoteParams = field(default_factory=_bass_notes)
     fret: FretParams = field(default_factory=FretParams)
+    vocal: VocalParams = field(default_factory=VocalParams)
 
     @classmethod
     def from_dict(cls, d: dict) -> "AnalysisConfig":
@@ -125,6 +136,10 @@ def _validate(cfg: "AnalysisConfig") -> None:
         _check(0 < n.fmin < n.fmax, f"{part}.fmin", f"mora biti veći od 0 i manji od {part}.fmax")
         for name in ("hop", "frame_length"):
             _check(getattr(n, name) > 0, f"{part}.{name}", "mora biti veći od 0")
+    v = cfg.vocal
+    _check(v.hop > 0, "vocal.hop", "mora biti veći od 0")
+    _check(0 < v.ref_percentile <= 100, "vocal.ref_percentile", "mora biti između 0 i 100")
+    _check(0 <= v.max_active <= 1, "vocal.max_active", "mora biti između 0 i 1")
     f = cfg.fret
     _check(len(f.tuning) > 0, "fret.tuning", "ne smije biti prazan")
     _check(f.max_fret > 0, "fret.max_fret", "mora biti veći od 0")

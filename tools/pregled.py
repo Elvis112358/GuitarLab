@@ -14,8 +14,9 @@ from pathlib import Path
 
 from engine.config import AnalysisConfig, load_config
 from tools.lyricfill import fill_lyrics
-from tools.groundtruth import (MAX_CHART_TEXT, Paths, apply_chart_text, build_candidate, check_chart_text,
-                               editor_text, load_draft, reload_chart, save_ground_truth, song_paths)
+from tools.groundtruth import (MAX_CHART_TEXT, Paths, apply_chart_text, boundary_proposal, build_candidate,
+                               check_chart_text, editor_text, load_draft, reload_chart, save_ground_truth,
+                               solo_proposal, song_paths, vocal_suggestions)
 
 PAGE = Path(__file__).with_name("pregled.html")
 LOGIC = Path(__file__).with_name("pregled.js")
@@ -113,6 +114,14 @@ def make_server(song: str, p: Paths, cfg: AnalysisConfig, port: int = 0) -> Thre
                     return self._json(200, {**state["data"], "summary": summary})
                 if self.path == "/api/chart/text":
                     return self._json(200, {"text": editor_text(body.get("data") or state["data"], song, p)})
+                if self.path == "/api/sections/solo":  # prijedlog za editor; ništa se ne upisuje
+                    text, report = solo_proposal(body["data"], song, p, body["sec"], body["solo"])
+                    return self._json(200, {"text": text, "report": report})
+                if self.path == "/api/sections/boundary":
+                    text, report = boundary_proposal(body["data"], song, p, body["sec"], body["k"])
+                    return self._json(200, {"text": text, "report": report})
+                if self.path == "/api/sections/vocal":
+                    return self._json(200, {"suggest": vocal_suggestions(body.get("data") or state["data"], song, p, cfg)})
                 if self.path in ("/api/chart", "/api/chart/check", "/api/chart/fill"):
                     text = body["text"]
                     if not isinstance(text, str):

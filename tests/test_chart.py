@@ -121,3 +121,9 @@ def test_dash_only_row_is_an_empty_chord_row():
     chart = parse_chart("[A]\nBm\nprvi stih\n-\ndrugi stih\n")
     assert [c.label for c in chart.chords] == ["Bm"]
     assert [(ln.chords, ln.lyric) for ln in chart.sections[0].lines] == [([(0, "Bm")], "prvi stih"), ([], "drugi stih")]
+
+
+def test_is_instrumental_by_name():
+    from engine.chart import is_instrumental
+    assert is_instrumental("Solo · Nastavak 1") and is_instrumental("Intro") and is_instrumental("Instrumental")
+    assert not is_instrumental("Strofa 1") and not is_instrumental("Nastavak 1") and not is_instrumental(None)

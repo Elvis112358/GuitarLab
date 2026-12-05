@@ -11,16 +11,20 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+import soundfile as sf
+
 from engine.align import align_chart, transpose_label
 from engine.beats import track_beats
-from engine.chart import Chart, ChartError, parse_chart, read_chart
+from engine.chart import Chart, ChartError, is_instrumental, parse_chart, read_chart
 from engine.chords import beat_bass, beat_loudness, beat_sync, compute_chroma, recognize_chords
 from engine.config import AnalysisConfig
 from engine.evaluate import is_chord_label
 from engine.jsonio import read_json
 from engine.pipeline import analyze_song
+from engine.vocal import frame_db, instrumental_spans
 from tools.chartmerge import describe_changes, merge_chart
 from tools.chartprep import placeholder_lines, prepare_for_editing, strip_placeholders
+from tools.sections import move_boundary, set_solo
 from engine.stems import REQUIRED, load_stems
 
 AUDIO_NAMES = ("audio.mp3", "audio.wav")
@@ -67,7 +71,8 @@ def sections_from_chords(chords: list[dict], names: list[str]) -> list[dict]:
             out[-1]["e"] = c["e"]
         else:
             out.append({"name": names[sec], "s": c["s"], "e": c["e"], "sec": sec})
-    return [{"name": o["name"], "s": round(float(o["s"]), 3), "e": round(float(o["e"]), 3)} for o in out]
+    return [{"name": o["name"], "s": round(float(o["s"]), 3), "e": round(float(o["e"]), 3),
+             "instrumental": is_instrumental(o["name"])} for o in out]
 
 
 def _attach_sections(chords: list[dict], chart: Chart) -> None:
@@ -192,6 +197,53 @@ def editor_text(old: dict | None, song: str, p: Paths) -> str:
     """Tekst za editor na stranici: akordi.txt bez akorada izbrisanih na traci, s mjestima za stihove i akorde."""
     _, chart_path, _ = song_paths(song, p)
     return prepare_for_editing(chart_text_for_page(chart_path.read_text(encoding="utf-8-sig"), old))
+
+
+def _synced_text(old: dict, song: str, p: Paths) -> str:
+    """Tekst za editor, ali samo kad mu niz akorada odgovara traci (inače indeksi dijelova i akorada ne važe)."""
+    text = editor_text(old, song, p)
+    t = old.get("transpose", 0) % 12
+    want = [transpose_label(c.label, t) for c in parse_chart(text).chords]
+    have = [c["c"] for c in old["chords"] if c["c"] != "X"]
+    if want != have:
+        raise ValueError("Tekst i traka nisu usklađeni: otvori „Uredi tekst i akorde“ i klikni Primijeni")
+    return text
+
+
+def solo_proposal(old: dict, song: str, p: Paths, sec: int, solo: bool) -> tuple[str, dict]:
+    """Prijedlog teksta za editor: dio `sec` označen kao solo (ili bez oznake), stihovi pomjereni."""
+    return set_solo(_synced_text(old, song, p), int(sec), bool(solo))
+
+
+def boundary_proposal(old: dict, song: str, p: Paths, sec: int, k: int) -> tuple[str, dict]:
+    """Prijedlog teksta za editor: dio `sec` počinje od k-tog akorda trake (bez X)."""
+    return move_boundary(_synced_text(old, song, p), int(sec), int(k))
+
+
+_VOCAL_CACHE: dict = {}
+
+
+def vocal_suggestions(old: dict, song: str, p: Paths, cfg: AnalysisConfig) -> list[int]:
+    """Dijelovi (indeksi) u kojima vokalna traka skoro ne pjeva, a nisu već instrumentalni po nazivu."""
+    path = Path(p.work) / song / "stems" / "vocals.wav"
+    if not path.exists():
+        return []
+    key = (str(path), path.stat().st_mtime_ns, cfg.vocal.hop)
+    if key not in _VOCAL_CACHE:
+        _VOCAL_CACHE.clear()
+        y, sr = sf.read(str(path), always_2d=True)
+        _VOCAL_CACHE[key] = frame_db(y, sr, cfg.vocal.hop)
+    db, times = _VOCAL_CACHE[key]
+    spans: dict[int, list[float]] = {}
+    for c in old["chords"]:
+        sec = c.get("sec", -1)
+        if sec is None or sec < 0:
+            continue
+        spans.setdefault(sec, [c["s"], c["e"]])[1] = c["e"]
+    names = [s.get("name") for s in old.get("lines", [])]
+    secs = [k for k in sorted(spans) if not is_instrumental(names[k] if k < len(names) else None)]
+    flags = instrumental_spans(db, times, [tuple(spans[k]) for k in secs], cfg.vocal)
+    return [k for k, f in zip(secs, flags) if f]
 
 
 _LINE = re.compile(r"red (\d+)")

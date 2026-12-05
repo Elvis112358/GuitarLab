@@ -196,3 +196,16 @@ def test_chart_fill_route_places_pasted_lyrics_without_writing(server):
     assert chart.read_text(encoding="utf-8") == before
     status, _ = _post(url + "/api/chart/fill", {"text": text, "lyrics": "x\n" * 200_000})
     assert status == 413
+
+
+def test_section_routes(server):
+    url, p = server
+    chart = p.training / SONG / "akordi.txt"
+    before = chart.read_text(encoding="utf-8")
+    status, body = _post(url + "/api/sections/solo", {"data": _song_data(url), "sec": 1, "solo": True})
+    assert status == 200 and "[Solo · Strofa 2]" in body["text"] and body["report"]["naziv"] == "Solo · Strofa 2"
+    status, body = _post(url + "/api/sections/boundary", {"data": _song_data(url), "sec": 1, "k": 0})
+    assert status == 400
+    status, body = _post(url + "/api/sections/vocal", {"data": _song_data(url)})
+    assert status == 200 and isinstance(body["suggest"], list)
+    assert chart.read_text(encoding="utf-8") == before

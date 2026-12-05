@@ -23,6 +23,15 @@ _SHAPE = re.compile(r"^(N\.C\.|[A-H][#b]?(m|maj|min|dim|aug|sus|add|M|\+|-|°|ø
 _HOLD = re.compile(r"^[-/.%]+$")  # „Bm - - - F#“: crtice drže akord
 
 
+# Dio bez pjevanja po nazivu: „Intro“, „Solo · Nastavak 1“… Takav dio nema stihova, a u ground truth je instrumental.
+_INSTRUMENTAL = re.compile(r"^\s*(intro|uvod|instrumental|solo|outro|interlude|me(đ|dj)uigra|za(vr|vrš)etak)",
+                           re.IGNORECASE)
+
+
+def is_instrumental(name: str | None) -> bool:
+    return bool(name and _INSTRUMENTAL.match(name))
+
+
 class ChartError(ValueError):
     pass
 

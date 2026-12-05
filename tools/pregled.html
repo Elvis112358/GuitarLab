@@ -32,6 +32,14 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-o
 #tl{position:relative;height:150px}
 .sec,.ch{position:absolute;overflow:hidden;white-space:nowrap;border-radius:6px}
 .sec{top:0;height:26px;padding:3px 8px;font-size:12px;background:var(--panel);border:1px solid var(--line);color:var(--mut)}
+.sec{cursor:pointer;user-select:none}
+.sec.solo{background:transparent;border-style:dotted;color:var(--ink)}
+.sec.solo::before{content:"♪ "}
+.sec.sug{border:2px dashed var(--mut)}
+.sec .sedge{position:absolute;top:0;bottom:0;width:9px;cursor:ew-resize;z-index:2}
+.sec .sedge.l{left:0}.sec .sedge.r{right:0}
+.sec .sedge:hover,.sec .sedge.drag{background:rgba(79,195,217,.45)}
+#guide{position:absolute;top:0;bottom:0;width:2px;background:var(--cyan);pointer-events:none;display:none}
 .ch{top:34px;height:64px;padding:6px 8px;border:1px solid var(--line);background:var(--panel);cursor:pointer}
 .ch .n{font-family:"Big Shoulders Display",system-ui,sans-serif;font-weight:800;font-size:28px;line-height:1}
 .ch .m{font-size:11px;color:var(--mut)}
@@ -101,7 +109,7 @@ kbd{border:1px solid var(--line);border-radius:4px;padding:0 5px;font-family:inh
   <button id="confirmSong" class="pri" title="Sve je provjereno: pjesma ulazi u mjerenje (eval.py). Moguće tek kad nema akorada s „?“.">Potvrdi pjesmu</button>
 </div>
 
-<div id="scroller"><div id="tl"><div id="ph"></div></div></div>
+<div id="scroller"><div id="tl"><div id="ph"></div><div id="guide"></div></div></div>
 <section id="lyrics" aria-label="Tekst trenutnog dijela"></section>
 <p id="help" class="mut">
   Klik na akord: skok i izbor. Povuci lijevu ili desnu ivicu akorda da ga proširiš ili suziš: susjed se skrati, a sa <kbd>Shift</kbd> se gura i sljedeće akorde. Ivica se lijepi za udarac; <kbd>Alt</kbd> bez lijepljenja.
@@ -123,6 +131,12 @@ kbd{border:1px solid var(--line);border-radius:4px;padding:0 5px;font-family:inh
   <details id="fillLeft" hidden><summary>Stihovi bez mjesta</summary><pre id="fillLeftText"></pre></details>
   <p id="editErr" role="alert"></p>
   <div class="row"><button id="fillOpen" title="Zalijepi cijeli tekst pjesme: stihovi koji već postoje se prepoznaju, a ostali redom upišu u prazna mjesta „…“, s akordima na istom slogu kao u dijelu s istim akordima. Ništa se ne upisuje u fajl dok ne klikneš Primijeni.">Zalijepi cijeli tekst</button><span class="sep"></span><button id="fillUndo" hidden title="Vrati tekst editora kakav je bio prije rasporeda">Poništi raspored</button><button id="editNo">Odustani</button><button id="editYes" class="pri">Primijeni</button></div>
+</dialog>
+<dialog id="secDialog" aria-labelledby="secTitle">
+  <p id="secTitle" class="lbl"></p>
+  <p id="secText"></p>
+  <p class="hint mut">Dužinu dijela mijenjaš povlačenjem lijeve ili desne ivice oznake dijela na traci; granica se lijepi za početak akorda. Prije upisa sve vidiš u editoru.</p>
+  <div class="row"><button id="secNo">Zatvori</button><button id="secSolo" class="pri"></button></div>
 </dialog>
 <dialog id="fillDialog" class="editor" aria-labelledby="fillTitle">
   <p id="fillTitle" class="lbl">Cijeli tekst pjesme</p>
@@ -178,12 +192,21 @@ function render() {
   const tl = $("tl"), dur = audio.duration || data.chords.at(-1).e;
   tl.style.width = (dur * PX + 40) + "px";
   tl.querySelectorAll(".sec,.ch,.beat").forEach(e => e.remove());
-  for (const s of sections()) {
+  const secs = sections();
+  secs.forEach((s, j) => {
     const d = document.createElement("div");
-    d.className = "sec"; d.textContent = s.name;
+    const solo = GL.isInstrumental(s.name), sug = !solo && vocalSuggest.includes(s.sec);
+    d.className = "sec" + (solo ? " solo" : "") + (sug ? " sug" : "");
+    d.textContent = s.name + (sug ? " · bez vokala?" : "");
+    d.title = (solo ? "Instrumentalni dio: nema stihova. " : sug ? "Model u ovom dijelu skoro ne čuje pjevanje: možda je solo. " : "")
+      + "Dupli klik: označi kao solo ili skini oznaku. Povuci ivicu: promijeni dužinu dijela.";
     d.style.left = s.s * PX + "px"; d.style.width = Math.max(2, (s.e - s.s) * PX - 2) + "px";
+    d.addEventListener("dblclick", () => openSection(s));
+    const prev = secs[j - 1], next = secs[j + 1];
+    if (prev && prev.sec === s.sec - 1) addSecEdge(d, "l", s.sec);
+    if (next && next.sec === s.sec + 1) addSecEdge(d, "r", next.sec);
     tl.appendChild(d);
-  }
+  });
   data.chords.forEach((c, i) => {
     const d = document.createElement("div");
     d.className = "ch" + (c.c === "X" ? " x" : "") + (c.flag && !c.confirmed ? " flag" : "") + (c.confirmed ? " done" : "") + (i === sel ? " sel" : "");
@@ -209,6 +232,74 @@ function render() {
   $("confirmSong").disabled = n > 0;
   $("confirmSong").textContent = n ? `Potvrdi pjesmu (još ${n})` : "Potvrdi pjesmu";
   tick(true);
+}
+
+// Dijelovi: prijedlog „bez vokala?“, dupli klik (solo) i povlačenje granice. Sve ide kao prijedlog u editor.
+let vocalSuggest = [];
+async function loadVocal() {
+  try { vocalSuggest = (await api("/api/sections/vocal", {data})).suggest; render(); } catch (e) { vocalSuggest = []; }
+}
+let secOpen = null;
+function openSection(s) {
+  secOpen = s;
+  const solo = GL.isInstrumental(s.name);
+  $("secTitle").textContent = s.name;
+  $("secText").textContent = solo
+    ? "Ovo je instrumentalni dio: nema stihova. Ako se ipak pjeva, skini oznaku pa se stihovi vrate."
+    : vocalSuggest.includes(s.sec)
+      ? "Model u ovom dijelu skoro ne čuje pjevanje. Ako je to solo, označi ga: stihovi iz njega idu u sljedeće dijelove."
+      : "Ako se u ovom dijelu ne pjeva (solo, instrumental), označi ga: stihovi iz njega idu u sljedeće dijelove.";
+  $("secSolo").textContent = solo ? "Skini oznaku solo" : "Označi kao solo";
+  $("secSolo").disabled = solo && !s.name.startsWith("Solo · ");
+  if ($("secSolo").disabled) $("secText").textContent += " Ovaj naziv preimenuj u editoru.";
+  $("secDialog").showModal();
+}
+$("secNo").onclick = () => $("secDialog").close();
+$("secSolo").onclick = async () => {
+  const s = secOpen; $("secDialog").close();
+  try {
+    const r = await api("/api/sections/solo", {data, sec: s.sec, solo: !GL.isInstrumental(s.name)});
+    openProposal(r);
+  } catch (e) { status(e.message, "err"); }
+};
+function addSecEdge(el, side, secB) {
+  const h = document.createElement("div");
+  h.className = "sedge " + side;
+  h.title = "Povuci: pomjeri granicu između dva dijela (lijepi se za početak akorda)";
+  h.addEventListener("dblclick", e => e.stopPropagation());
+  h.addEventListener("pointerdown", e => {
+    e.preventDefault(); e.stopPropagation();
+    h.setPointerCapture(e.pointerId); h.classList.add("drag");
+    let k = -1;
+    const move = ev => {
+      const t = (ev.clientX - $("tl").getBoundingClientRect().left) / PX;
+      k = GL.boundaryIndex(data.chords, t);
+      const c = data.chords.filter(c => c.c !== "X")[k];
+      $("guide").style.display = "block"; $("guide").style.left = c.s * PX + "px";
+      status(`Granica dijela na ${c.c} (${fmt(c.s)})`, "ok");
+    };
+    h.addEventListener("pointermove", move);
+    h.addEventListener("pointerup", async () => {
+      h.removeEventListener("pointermove", move); h.classList.remove("drag");
+      $("guide").style.display = "none";
+      if (k < 0) return;
+      try { openProposal(await api("/api/sections/boundary", {data, sec: secB, k})); }
+      catch (err) { status(err.message, "err"); }
+    }, {once: true});
+  });
+  el.appendChild(h);
+}
+function openProposal(r) {   // prijedlog iz trake otvara se u editoru; upisuje ga tek Primijeni
+  editLoaded = null;
+  $("editText").value = r.text; $("editErr").textContent = "";
+  $("fillMsg").textContent = GL.sectionMessage(r.report);
+  $("fillLeftText").textContent = r.report.visak.join("\n");
+  $("fillLeft").hidden = !r.report.visak.length;
+  $("fillUndo").hidden = true; beforeFill = null;
+  $("editDialog").showModal(); $("editText").focus(); $("editText").setSelectionRange(0, 0);
+  const n = r.text.split("\n").findIndex(l => l.trim() === `[${r.report.naziv}]`);
+  if (n >= 0) markLine(n + 1);
+  checkEditor();
 }
 
 function renderHeader() {
@@ -454,7 +545,7 @@ $("editYes").onclick = async () => {
   try {
     const r = await api("/api/chart", {text: $("editText").value, data});
     const sum = r.summary; delete r.summary;
-    data = r; sel = -1; setDirty(true); renderHeader(); render();
+    data = r; sel = -1; setDirty(true); renderHeader(); render(); loadVocal();
     editLoaded = $("editText").value; $("editDialog").close();
     if (!sum) status("Tekst je sasvim drugačiji od trake, pa je sve poravnato iznova. Spremi nacrt.", "err");
     else {
@@ -482,7 +573,7 @@ document.addEventListener("keydown", e => {
 window.addEventListener("beforeunload", e => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
 
 (async () => {
-  try { data = await api("/api/song"); renderHeader(); render(); loop(); }
+  try { data = await api("/api/song"); renderHeader(); render(); loop(); loadVocal(); }
   catch (e) { status(e.message, "err"); }
 })();
 </script>

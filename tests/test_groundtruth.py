@@ -282,3 +282,45 @@ def test_check_chart_text_lists_changes_and_empty_slots(tmp_path):
     assert chart.read_text(encoding="utf-8") == before   # provjera ništa ne upisuje
     bad = check_chart_text("[S]\nBm Fxx\n", old)
     assert bad["line"] == 2 and "Fxx" in bad["error"]
+
+
+def test_saved_sections_mark_instrumental_parts():
+    from tools.groundtruth import sections_from_chords
+    chords = [{"c": "D", "s": 0, "e": 2, "sec": 0}, {"c": "A", "s": 2, "e": 4, "sec": 1}]
+    out = sections_from_chords(chords, ["Strofa 1", "Solo · Nastavak 1"])
+    assert [s["instrumental"] for s in out] == [False, True]
+
+
+def test_solo_proposal_marks_section_without_writing(tmp_path):
+    from tools.groundtruth import solo_proposal
+    p, _ = make_song(tmp_path)
+    old = build_candidate(SONG, p, AnalysisConfig())
+    chart = p.training / SONG / "akordi.txt"
+    before = chart.read_text(encoding="utf-8")
+    text, rep = solo_proposal(old, SONG, p, 1, True)
+    assert "[Solo · Strofa 2]" in text and "drugi red teksta" not in text
+    assert rep["visak"] == ["drugi red teksta"]
+    assert chart.read_text(encoding="utf-8") == before
+
+
+def test_section_proposal_refuses_when_text_and_track_differ(tmp_path):
+    from tools.groundtruth import solo_proposal
+    p, _ = make_song(tmp_path)
+    old = build_candidate(SONG, p, AnalysisConfig())
+    real = [i for i, c in enumerate(old["chords"]) if c["c"] != "X"]
+    old["chords"][real[0]]["c"] = "C#m" if old["chords"][real[0]]["c"] != "C#m" else "Dm"
+    with pytest.raises(ValueError, match="usklađ"):
+        solo_proposal(old, SONG, p, 1, True)
+
+
+def test_vocal_suggestions_find_section_without_singing(tmp_path):
+    from tools.groundtruth import vocal_suggestions
+    p, _ = make_song(tmp_path)
+    old = build_candidate(SONG, p, AnalysisConfig())
+    start2 = next(c["s"] for c in old["chords"] if c.get("sec") == 1)
+    path = p.work / SONG / "stems" / "vocals.wav"
+    y, sr = sf.read(str(path))
+    y = np.random.default_rng(0).normal(0, 0.3, len(y))
+    y[int(start2 * sr):] = 0
+    sf.write(str(path), y.astype(np.float32), sr)
+    assert vocal_suggestions(old, SONG, p, AnalysisConfig()) == [1]

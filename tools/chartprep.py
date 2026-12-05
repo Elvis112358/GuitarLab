@@ -8,14 +8,11 @@ Niz akorada se nikad ne mijenja. Prije upisa u fajl neiskorištena mjesta se bri
 """
 import re
 
-from engine.chart import _chord_tokens, _HEADER, line_kind
+from engine.chart import _chord_tokens, _HEADER, is_instrumental, line_kind
 from engine.evaluate import to_mirex
 
 PLACEHOLDER = "…"
 HOLD = "-"
-_INSTRUMENTAL = re.compile(r"^\s*(intro|uvod|instrumental|solo|outro|interlude|me(đ|dj)uigra|za(vr|vrš)etak)",
-                           re.IGNORECASE)
-
 
 def _is_slot(line: str) -> bool:
     return line.strip() in (PLACEHOLDER, HOLD)
@@ -52,7 +49,7 @@ def _sequence(lines: list[str]) -> list[str]:
 
 
 def _instrumental(name: str | None) -> bool:
-    return bool(name and _INSTRUMENTAL.match(name))
+    return is_instrumental(name)
 
 
 def prepare_for_editing(text: str) -> str:

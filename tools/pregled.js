@@ -151,8 +151,34 @@ const GL = (() => {
     return text + " Pregledaj pa Primijeni.";
   }
 
+  // Granica dijela: akord iz teksta (bez X) čiji je početak najbliži vremenu t; vraća njegov redni broj.
+  function boundaryIndex(ch, t) {
+    let best = -1, bestD = Infinity, k = -1;
+    for (const c of ch) {
+      if (c.c === "X") continue;
+      k++;
+      const d = Math.abs(c.s - t);
+      if (d < bestD) { bestD = d; best = k; }
+    }
+    return best;
+  }
+
+  // Isto pravilo kao engine/chart.py is_instrumental: dio bez pjevanja po nazivu.
+  const INSTRUMENTAL = /^\s*(intro|uvod|instrumental|solo|outro|interlude|me(đ|dj)uigra|za(vr|vrš)etak)/i;
+  function isInstrumental(name) { return !!name && INSTRUMENTAL.test(name); }
+
+  // Poruka uz prijedlog iz trake (solo ili pomjerena granica dijela).
+  function sectionMessage(r) {
+    let text = `Prijedlog: „${r.naziv}“, stihovi su pomjereni`;
+    if (r.prazno) text += `, prazno ostalo ${plural(r.prazno, "mjesto", "mjesta", "mjesta")}`;
+    text += ".";
+    const left = (r.visak || []).length;
+    if (left) text += ` Bez mjesta ${form(left, "je ostao", "su ostala", "je ostalo")} ${plural(left, "stih", "stiha", "stihova")} (vidi ispod).`;
+    return text + " Pregledaj pa Primijeni.";
+  }
+
   return {setBoundary, pushBoundary, setTextStart, setTextEnd, tapStartIndex, confirmAll, resizeEdge, confirmTarget,
-          deleteChord, checkMessage, fillMessage};
+          deleteChord, checkMessage, fillMessage, boundaryIndex, isInstrumental, sectionMessage};
 })();
 
 if (typeof module !== "undefined") module.exports = GL;
