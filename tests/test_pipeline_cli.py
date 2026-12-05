@@ -69,3 +69,20 @@ def test_build_viewer_utf8(tmp_path):
     r = _run("build_viewer.py", str(ROOT / "tests" / "fixtures" / "golden_synth.json"), str(tmp_path / "index.html"))
     assert r.returncode == 0, r.stderr
     assert "Bm" in (tmp_path / "index.html").read_text(encoding="utf-8")
+
+
+def test_build_viewer_embeds_relative_audio(tmp_path):
+    audio = tmp_path / "training" / "Pjesma č" / "audio.mp3"
+    audio.parent.mkdir(parents=True)
+    audio.write_bytes(b"x")
+    out = tmp_path / "work" / "Pjesma č" / "player.html"
+    r = _run("build_viewer.py", str(ROOT / "tests" / "fixtures" / "golden_synth.json"), str(out), str(audio))
+    assert r.returncode == 0, r.stderr
+    html = out.read_text(encoding="utf-8")
+    assert 'const AUDIO_SRC="../../training/Pjesma%20%C4%8D/audio.mp3"' in html
+
+
+def test_build_viewer_without_audio_keeps_file_button(tmp_path):
+    r = _run("build_viewer.py", str(ROOT / "tests" / "fixtures" / "golden_synth.json"), str(tmp_path / "index.html"))
+    assert r.returncode == 0, r.stderr
+    assert 'const AUDIO_SRC="";' in (tmp_path / "index.html").read_text(encoding="utf-8")
