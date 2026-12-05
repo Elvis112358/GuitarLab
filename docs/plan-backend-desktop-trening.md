@@ -10,7 +10,7 @@ Odluke (2026-12-05): **FastAPI + Postgres** za server, **pywebview** za desktop,
 - Sekcija 3 (pywebview) više ne važi za korisnike. Desktop/lokalni alat ima samo Elvis: Svelte SPA + lokalni FastAPI na 127.0.0.1.
 - Prijava je web Google OAuth (ne loopback iz desktop aplikacije). Rezultati analize se čuvaju na nalogu.
 - Ispravke korisnika idu na server kao podaci za trening: akordi, vremena i otisak zvuka (chroma + bas po okviru), uz verziju modela. TRUSTED vlasnik → odmah referenca; ostali → potencijalna referenca koju odobrava Elvis.
-- Otvoreno: YouTube link kao izvor zvuka za trening (čuvanje linka da, preuzimanje zvuka: uslovi YouTubea i autorska prava).
+- YouTube link (odlučeno 2026-12-05): čuva se uz verziju pjesme. Aplikacija ne preuzima zvuk i ne preporučuje konvertere; korisnik učita svoj fajl („Učitaj svoj snimak“), a otisak zvuka provjeri verziju. Kasnije moguće: zvanični ugrađeni YouTube player za sviranje uz akorde, bez analize.
 - Prvi korak: proba brzine Demucsa (htdemucs_6s, ONNX) u Chromeu na Elvisovom računaru.
 
 ## 1. Kako novi korisnik dobija model
