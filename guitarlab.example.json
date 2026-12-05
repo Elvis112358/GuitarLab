@@ -1,0 +1,26 @@
+{
+ "sources": [
+  {
+   "key": "training",
+   "name": "Trening",
+   "training": "training",
+   "work": "work",
+   "gt": "ground_truth"
+  },
+  {
+   "key": "batch2",
+   "name": "Batch 2",
+   "training": "training/batch2",
+   "work": "work/batch2",
+   "gt": "ground_truth"
+  },
+  {
+   "key": "moje",
+   "name": "Moje pjesme",
+   "training": "~/Documents/GuitarLab",
+   "work": "~/Documents/GuitarLab",
+   "gt": "ground_truth"
+  }
+ ],
+ "default_source": "moje"
+}
