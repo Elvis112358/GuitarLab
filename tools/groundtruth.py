@@ -14,6 +14,7 @@ from engine.beats import track_beats
 from engine.chart import Chart, read_chart
 from engine.chords import beat_loudness, beat_sync, compute_chroma
 from engine.config import AnalysisConfig
+from engine.evaluate import is_chord_label
 from engine.jsonio import read_json
 from engine.pipeline import analyze_song
 from engine.stems import REQUIRED, load_stems
@@ -124,7 +125,24 @@ def _sections_for_save(data: dict) -> list[dict]:
     return data.get("sections", [])
 
 
+def check_chords(chords: list[dict]) -> None:
+    """Akordi idu redom, bez rupa i preklapanja, s poznatim oznakama; inače greška prije upisa."""
+    if not chords:
+        raise ValueError("Nema nijednog akorda")
+    prev_e = None
+    for i, c in enumerate(chords, start=1):
+        lab, s, e = c.get("c"), c.get("s"), c.get("e")
+        if not isinstance(lab, str) or not is_chord_label(lab):
+            raise ValueError(f"Akord {i}: nepoznata oznaka {lab!r}")
+        if not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (s, e)) or not 0 <= s < e:
+            raise ValueError(f"Akord {i} ({lab}): neispravno vrijeme {s!r}–{e!r}")
+        if prev_e is not None and abs(s - prev_e) > 1e-3:
+            raise ValueError(f"Akord {i} ({lab}): počinje u {s} a prethodni završava u {prev_e}")
+        prev_e = e
+
+
 def save_ground_truth(data: dict, p: Paths, *, confirm: bool) -> Path:
+    check_chords(data.get("chords") or [])
     pending = [i for i, c in enumerate(data["chords"]) if c.get("flag") and not c.get("confirmed")]
     if confirm and pending:
         raise ValueError(f"Ostalo je {len(pending)} nepotvrđenih akorada; potvrdi ih prije potvrde pjesme")

@@ -64,7 +64,19 @@ def make_server(song: str, p: Paths, cfg: AnalysisConfig, port: int = 0) -> Thre
                 body = f.read(end - start + 1)
             self._send(206, body, ctype, {"Accept-Ranges": "bytes", "Content-Range": f"bytes {start}-{end}/{size}"})
 
+        def _foreign(self) -> bool:
+            """Samo stranica s ovog servera: Host i Origin moraju biti 127.0.0.1/localhost na našem portu."""
+            port = self.server.server_address[1]
+            ours = {f"127.0.0.1:{port}", f"localhost:{port}"}
+            origin = self.headers.get("Origin")
+            if self.headers.get("Host") not in ours or (origin is not None and origin.removeprefix("http://") not in ours):
+                self._json(403, {"error": "Zahtjev nije s ove stranice"})
+                return True
+            return False
+
         def do_GET(self):
+            if self._foreign():
+                return
             try:
                 if self.path in ("/", "/index.html"):
                     return self._send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
@@ -77,6 +89,10 @@ def make_server(song: str, p: Paths, cfg: AnalysisConfig, port: int = 0) -> Thre
                 self._json(400, {"error": str(e)})
 
         def do_POST(self):
+            if self._foreign():
+                return
+            if self.headers.get("Content-Type", "").split(";")[0].strip() != "application/json":
+                return self._json(415, {"error": "Očekujem application/json"})
             try:
                 length = int(self.headers.get("Content-Length", 0))
                 body = json.loads(self.rfile.read(length) or b"{}")
@@ -85,12 +101,13 @@ def make_server(song: str, p: Paths, cfg: AnalysisConfig, port: int = 0) -> Thre
                     return self._json(200, state["data"])
                 if self.path == "/api/save":
                     data = body["data"]
+                    data["song"] = song  # naziv fajla određuje server, nikad stranica
                     path = save_ground_truth(data, p, confirm=bool(body.get("confirm")))
                     data["reviewed"] = bool(body.get("confirm"))
                     state["data"] = data
                     return self._json(200, {"path": str(path), "reviewed": data["reviewed"]})
                 self._json(404, {"error": "Nema te adrese"})
-            except (ValueError, FileNotFoundError, KeyError) as e:
+            except (ValueError, FileNotFoundError, KeyError, TypeError) as e:
                 self._json(400, {"error": str(e)})
 
     return ThreadingHTTPServer(("127.0.0.1", port), Handler)

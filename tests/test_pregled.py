@@ -76,3 +76,59 @@ def test_realign_bad_chart(server):
         assert status == 400 and "red 1" in body["error"]
     finally:
         chart.write_text(good, encoding="utf-8")
+
+
+def _raw_post(url, body, headers):
+    req = urllib.request.Request(url, data=json.dumps(body).encode(), method="POST", headers=headers)
+    try:
+        r = urllib.request.urlopen(req)
+        return r.status, json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read())
+
+
+def _song_data(url):
+    data = json.loads(_get(url + "/api/song").read())
+    for c in data["chords"]:
+        c["confirmed"] = True
+    return data
+
+
+def test_save_ignores_client_song_name(server):
+    url, p = server
+    data = _song_data(url)
+    data["song"] = "../escaped"
+    status, body = _post(url + "/api/save", {"data": data, "confirm": False})
+    assert status == 200
+    assert not (p.gt.parent / "escaped.json").exists()
+    assert (p.gt / f"{SONG}.json").exists()
+
+
+@pytest.mark.parametrize("headers,code", [
+    ({"Content-Type": "text/plain"}, 415),
+    ({"Content-Type": "application/json", "Origin": "https://evil.example"}, 403),
+    ({"Content-Type": "application/json", "Host": "evil.example"}, 403),
+])
+def test_save_rejects_foreign_requests(server, headers, code):
+    url, _ = server
+    status, _ = _raw_post(url + "/api/save", {"data": _song_data(url), "confirm": False}, headers)
+    assert status == code
+
+
+@pytest.mark.parametrize("bad", [
+    {"c": "Qx"}, {"s": 99.0}, {"e": None},
+])
+def test_save_validates_chords(server, bad):
+    url, _ = server
+    data = _song_data(url)
+    data["chords"][1].update(bad)
+    status, body = _post(url + "/api/save", {"data": data, "confirm": True})
+    assert status == 400 and "error" in body
+
+
+def test_save_rejects_gap_between_chords(server):
+    url, _ = server
+    data = _song_data(url)
+    data["chords"][1]["s"] += 0.5
+    status, body = _post(url + "/api/save", {"data": data, "confirm": False})
+    assert status == 400 and "akord" in body["error"].lower()
