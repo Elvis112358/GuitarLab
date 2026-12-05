@@ -1,0 +1,33 @@
+{
+  "chords": {
+    "bins_per_octave": 36,
+    "bass_mix": 0.5,
+    "bass_fmin": "E1",
+    "bass_octaves": 3,
+    "qualities": {
+      "": [
+        0,
+        4,
+        7
+      ],
+      "m": [
+        0,
+        3,
+        7
+      ],
+      "7": [
+        0,
+        4,
+        7,
+        10
+      ]
+    },
+    "root_boost": 0.5,
+    "bass_weight": 0.25,
+    "seventh_penalty": 0.04,
+    "softmax_scale": 12.0,
+    "self_transition": 0.85,
+    "key_penalty": 0.0,
+    "silence_ratio": 0.05
+  }
+}

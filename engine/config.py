@@ -21,8 +21,9 @@ class ChordParams:
     root_boost: float = 0.5
     bass_weight: float = 0.25
     seventh_penalty: float = 0.04
-    softmax_scale: float = 12.0
+    softmax_scale: float = 20.0       # v1: 12
     self_transition: float = 0.85
+    key_penalty: float = 0.1          # v1: 0; akordi van tonaliteta pjesme (iz ocjena akorada) gube ovoliko
     silence_ratio: float = 0.05
 
 
@@ -125,6 +126,7 @@ def _validate(cfg: "AnalysisConfig") -> None:
         _check(0 <= getattr(c, name) <= 1, f"chords.{name}", "mora biti između 0 i 1")
     for name in ("bins_per_octave", "bass_octaves", "softmax_scale"):
         _check(getattr(c, name) > 0, f"chords.{name}", "mora biti veći od 0")
+    _check(c.key_penalty >= 0, "chords.key_penalty", "ne smije biti manji od 0")
     _check(bool(c.qualities), "chords.qualities", "ne smije biti prazan")
     try:
         librosa.note_to_hz(c.bass_fmin)

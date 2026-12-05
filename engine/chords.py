@@ -81,6 +81,31 @@ def chord_scores(C: np.ndarray, B: np.ndarray, templates: np.ndarray, roots: np.
     return templates @ Cn + p.bass_weight * Bn[roots, :]
 
 
+# stupnjevi dur ljestvice (polutonovi od tonike) s rodom akorda, plus V relativnog mola (harmonijski mol)
+_DIATONIC = [(0, ""), (2, "m"), (4, "m"), (5, ""), (7, ""), (7, "7"), (9, "m"), (4, ""), (4, "7")]
+
+
+def diatonic_chords(tonic: str) -> set[str]:
+    """Akordi tonaliteta: dur ljestvica od tonike i njen relativni mol (s V durom, kao u harmonijskom molu)."""
+    t = NAMES.index(tonic)
+    return {NAMES[(t + deg) % 12] + q for deg, q in _DIATONIC}
+
+
+def chord_key(score: np.ndarray, labels: list[tuple[str, int]]) -> str:
+    """Tonika (dur) čiji akordi najbolje objašnjavaju svaki udarac: zbir najbolje ocjene akorda iz tonaliteta.
+
+    Krumhansl na chromi griješi kad gitara svira kvintne akorde (Smak: C umjesto F); ovo gleda akorde.
+    """
+    best = None
+    for t in NAMES:
+        ok = diatonic_chords(t)
+        mask = np.array([name in ok for name, _ in labels])
+        v = float(score[mask].max(axis=0).sum())
+        if best is None or v > best[0]:
+            best = (v, t)
+    return best[1]
+
+
 def recognize_chords(chroma: np.ndarray, bass_chroma: np.ndarray, beats: Beats, duration: float,
                      p: ChordParams) -> list[dict]:
     C, B, times = beat_sync(chroma, bass_chroma, beats, duration)
@@ -89,6 +114,10 @@ def recognize_chords(chroma: np.ndarray, bass_chroma: np.ndarray, beats: Beats, 
     score = chord_scores(C, B, T, roots, p)
     sevenths = np.array([name[len(NAMES[r]):] == "7" for name, r in labels])
     score[sevenths] -= p.seventh_penalty
+    if p.key_penalty > 0 and score.shape[1] > 0:
+        # dur ili mol se na kvintnim akordima ne čuje; tad odlučuje tonalitet pjesme
+        ok = diatonic_chords(chord_key(score, labels))
+        score[np.array([name not in ok for name, _ in labels])] -= p.key_penalty
     energy = np.linalg.norm(C, axis=0)
 
     K = len(labels)

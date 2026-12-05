@@ -52,6 +52,13 @@ Provjereni akordi idu u `ground_truth/<pjesma>.json` (format u `engine/evaluate.
 .venv\Scripts\python eval.py compare prije.json poslije.json
 ```
 
+Verzije modela za akorde su u `engine/verzije/vN.json` (zadnja je podrazumijevana). Poređenje verzija na pjesmama s referencom, bez pisanja ičega:
+
+```bash
+.venv\Scripts\python -m tools.uporedi_verzije v1 v2 --greske          # --nepregledane: i nacrti
+.venv\Scripts\python -m engine analyze-stems work/pjesma/stems --config engine/verzije/v1.json   # stara verzija
+```
+
 ### Provjereni akordi (ground truth)
 
 Za svaku pjesmu: `training/<pjesma>/audio.mp3` i `training/<pjesma>/akordi.txt` (`akordi.txt` i `napomene.txt` se commitaju; audio, izvorni PDF/docx i `.arhiva/` ne). Format `akordi.txt`:

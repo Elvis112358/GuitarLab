@@ -1,0 +1,34 @@
+- 2026-12-05: akordi.txt je NACRT iz modela v2 (prepoznavanje bez teksta), ne iz izvora. Elvis ga presluša i ispravi; potvrđena pjesma postaje referenca za mjerenje (nikad ne ulazi u učenje).
+- Mjesta gdje se v1 i v2 razlikuju (u nacrtu je v2); ovdje se vidi koja je verzija u pravu:
+  - 0:00.0–0:06.8: v1 G7, v2 G
+  - 0:06.8–0:08.1: v1 B7, v2 Bm
+  - 0:08.1–0:08.6: v1 B7, v2 A
+  - 0:08.6–0:15.4: v1 B7, v2 Bm
+  - 0:15.4–0:15.9: v1 B7, v2 A
+  - 0:15.9–0:17.3: v1 B7, v2 Bm
+  - 0:17.3–0:17.7: v1 B7, v2 A
+  - 0:17.7–0:22.7: v1 B7, v2 Bm
+  - 0:25.0–0:28.2: v1 E7, v2 Em
+  - 0:28.2–0:28.7: v1 Am, v2 A
+  - 0:28.7–0:30.5: v1 F#, v2 Bm
+  - 0:32.3–0:36.0: v1 E7, v2 Em
+  - 0:46.2–0:47.1: v1 D, v2 Bm
+  - 0:51.7–0:53.5: v1 Dm, v2 D
+  - 0:54.5–0:55.4: v1 Bm, v2 D
+  - 1:05.1–1:06.0: v1 Bm, v2 Em
+  - 1:10.7–1:11.1: v1 Bm, v2 A
+  - 1:18.5–1:21.8: v1 E, v2 Em
+  - 1:21.8–1:22.2: v1 Am, v2 A
+  - 1:24.1–1:25.9: v1 F#, v2 F#7
+  - 1:25.9–1:29.6: v1 E7, v2 Em
+  - 1:39.8–1:40.8: v1 D, v2 Bm
+  - 1:44.9–1:46.3: v1 D, v2 G
+  - 1:48.2–1:49.1: v1 Bm, v2 D
+  - 1:52.8–1:53.7: v1 Bm, v2 A
+  - 2:10.1–2:10.5: v1 Bm, v2 A
+  - 2:27.3–2:30.5: v1 E7, v2 Em
+  - 2:34.7–2:37.9: v1 E7, v2 Em
+  - 2:39.8–2:40.2: v1 Bm, v2 A
+  - 2:44.4–2:44.8: v1 Bm, v2 A
+  - 2:48.5–2:49.5: v1 D, v2 Bm
+  - 2:56.8–2:57.7: v1 Bm, v2 D

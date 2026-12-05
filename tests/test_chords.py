@@ -20,8 +20,11 @@ def _recognize(stem_dir, cfg=None):
     return recognize_chords(chroma, bchroma, beats, st.duration, cfg.chords), chroma
 
 
-def test_matches_golden(synth_stems, golden):
-    chords, chroma = _recognize(synth_stems[0])
+@pytest.mark.parametrize("version", ["v1", None])  # stara verzija mora ostati pokretljiva
+def test_matches_golden(synth_stems, golden, version):
+    from engine.verzije import version_config
+
+    chords, chroma = _recognize(synth_stems[0], version_config(version) if version else None)
     assert [c["c"] for c in chords] == [c["c"] for c in golden["chords"]]
     np.testing.assert_allclose([[c["s"], c["e"]] for c in chords], [[c["s"], c["e"]] for c in golden["chords"]], atol=1e-3)
     assert estimate_key(chroma) == golden["key"]
