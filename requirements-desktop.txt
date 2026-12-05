@@ -1,0 +1,5 @@
+-r requirements-core.txt
+# program za računar (desktop/)
+fastapi
+uvicorn
+httpx2
