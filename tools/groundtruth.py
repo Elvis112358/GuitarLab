@@ -24,6 +24,7 @@ from engine.pipeline import analyze_song
 from engine.vocal import frame_db, instrumental_spans
 from tools.chartmerge import describe_changes, merge_chart
 from tools.chartprep import placeholder_lines, prepare_for_editing, strip_placeholders
+from tools.charttranspose import rewrite_tokens, transpose_text
 from tools.sections import move_boundary, set_solo
 from engine.stems import REQUIRED, load_stems
 
@@ -261,6 +262,19 @@ def check_chart_text(text: str, old: dict) -> dict:
     return {"changes": describe_changes(old, chart), "empty": placeholder_lines(text)}
 
 
+def _archive(path: Path, prefix: str) -> None:
+    """Kopija fajla u .arhiva pored njega (<prefix>-<vrijeme>), prije nego se prepiše."""
+    if not path.exists():
+        return
+    archive = path.parent / ".arhiva"
+    archive.mkdir(exist_ok=True)
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    target, n = archive / f"{prefix}-{stamp}{path.suffix}", 2
+    while target.exists():
+        target, n = archive / f"{prefix}-{stamp}-{n}{path.suffix}", n + 1
+    shutil.copy2(path, target)
+
+
 def apply_chart_text(text: str, old: dict, song: str, p: Paths, cfg: AnalysisConfig) -> tuple[dict, dict | None]:
     """Tekst iz editora na stranici: provjeri, sačuvaj staru verziju u .arhiva, upiši akordi.txt i spoji s trakom."""
     if len(text) > MAX_CHART_TEXT:
@@ -269,20 +283,64 @@ def apply_chart_text(text: str, old: dict, song: str, p: Paths, cfg: AnalysisCon
     text = strip_placeholders(text)  # neiskorištena mjesta „…“ i „-“ ne idu u fajl
     chart = parse_chart(text)
     _, chart_path, _ = song_paths(song, p)
-    if chart_path.exists():
-        archive = chart_path.parent / ".arhiva"
-        archive.mkdir(exist_ok=True)
-        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-        target, n = archive / f"akordi-{stamp}.txt", 2
-        while target.exists():
-            target, n = archive / f"akordi-{stamp}-{n}.txt", n + 1
-        shutil.copy2(chart_path, target)
+    _archive(chart_path, "akordi")
     chart_path.write_text(text, encoding="utf-8")
     data, summary = _merged(old, chart)
     if not summary["zadrzano"]:
         return build_candidate(song, p, cfg), None
     data["deleted"] = 0  # tekst je sad tačno ono što je na traci
     return data, summary
+
+
+def change_chord(old: dict, song: str, p: Paths, cfg: AnalysisConfig, k: int, label: str) -> tuple[dict, dict]:
+    """Akord k na traci (bez X) dobija oznaku `label` kako se čuje na snimku (dupli klik na stranici).
+
+    Upisuje se u akordi.txt u tonalitetu teksta, na svako mjesto gdje taj akord stoji; vrijeme ostaje,
+    a akord je potvrđen jer ga je izabrao čovjek."""
+    if not isinstance(label, str) or label in ("N", "X") or not is_chord_label(label):
+        raise ValueError(f"Nepoznat akord: '{label}'")
+    real = [c for c in old["chords"] if c["c"] != "X"]
+    if isinstance(k, bool) or not isinstance(k, int) or not 0 <= k < len(real):
+        raise ValueError(f"Nema akorda broj {k} na traci")
+    text = _synced_text(old, song, p)
+    t = old.get("transpose", 0)
+    cc = parse_chart(text).chords[k]
+    if transpose_label(cc.label, t) == transpose_label(label, 0):  # ista oznaka (i Bb = A#): ništa se ne upisuje
+        return copy.deepcopy(old), {"zadrzano": len(real), "izbrisano": 0, "dodano": 0, "promijenjeno": 0}
+    new = transpose_label(label, -t)
+    data, summary = apply_chart_text(rewrite_tokens(text, {tok: new for tok in cc.tokens}), old, song, p, cfg)
+    start, heard = real[k]["s"], transpose_label(new, t)  # oznaka kakvu traka piše (Bb -> A#)
+    for c in data["chords"]:
+        if c["c"] == heard and c["s"] <= start < c["e"]:
+            c["flag"], c["confirmed"] = False, True
+    return data, summary
+
+
+MAX_SHIFT = (-5, 6)  # polutona: od −2½ do +3 tona
+
+
+def transpose_chart(old: dict, song: str, p: Paths, shift: int) -> dict:
+    """Akordi u akordi.txt pomjereni tako da je tekst `shift` polutona iznad snimka (za pjesmaricu i izvoz).
+
+    Traka, vremena i akordi u ground truth ostaju u tonalitetu snimka; mijenja se samo tekst i `transpose`."""
+    if isinstance(shift, bool) or not isinstance(shift, int) or not MAX_SHIFT[0] <= shift <= MAX_SHIFT[1]:
+        raise ValueError(f"Transpozicija mora biti cijeli broj polutona od {MAX_SHIFT[0]} do +{MAX_SHIFT[1]}")
+    _, chart_path, gt_path = song_paths(song, p)
+    text = chart_path.read_text(encoding="utf-8-sig")
+    new = transpose_text(text, shift + old.get("transpose", 0))
+    data = copy.deepcopy(old)
+    data["transpose"] = -shift
+    data["lines"] = chart_lines(parse_chart(new), -shift)
+    if new != text:
+        _archive(chart_path, "akordi")
+        chart_path.write_text(new, encoding="utf-8")
+    if gt_path.exists():  # spremljeni nacrt mora ostati usklađen s tekstom i kad se stranica ne spremi
+        saved = json.loads(gt_path.read_text(encoding="utf-8"))
+        if saved.get("transpose", 0) != -shift:
+            _archive(gt_path, song)
+            saved["transpose"] = -shift
+            gt_path.write_text(json.dumps(saved, ensure_ascii=False, indent=1), encoding="utf-8")
+    return data
 
 
 def _subsequence(have: list, want: list) -> bool:
@@ -354,15 +412,6 @@ def save_ground_truth(data: dict, p: Paths, *, confirm: bool) -> Path:
     gt_dir = Path(p.gt)
     gt_dir.mkdir(parents=True, exist_ok=True)
     path = gt_dir / f"{data['song']}.json"
-    if path.exists():
-        archive = gt_dir / ".arhiva"
-        archive.mkdir(exist_ok=True)
-        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-        target = archive / f"{data['song']}-{stamp}.json"
-        n = 2
-        while target.exists():
-            target = archive / f"{data['song']}-{stamp}-{n}.json"
-            n += 1
-        shutil.copy2(path, target)
+    _archive(path, data["song"])
     path.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     return path

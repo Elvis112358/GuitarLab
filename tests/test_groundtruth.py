@@ -324,3 +324,82 @@ def test_vocal_suggestions_find_section_without_singing(tmp_path):
     y[int(start2 * sr):] = 0
     sf.write(str(path), y.astype(np.float32), sr)
     assert vocal_suggestions(old, SONG, p, AnalysisConfig()) == [1]
+
+
+def _real(data):
+    return [c for c in data["chords"] if c["c"] != "X"]
+
+
+def _other_label(old, k):
+    real = _real(old)
+    near = {real[j]["c"] for j in (k - 1, k, k + 1) if 0 <= j < len(real)}
+    return next(lab for lab in ("C#m", "G#", "D#m", "F") if lab not in near)
+
+
+def test_change_chord_writes_text_key_and_keeps_times(tmp_path):
+    from engine.align import transpose_label
+    from engine.chart import read_chart
+    from tools.groundtruth import change_chord
+    p, _ = make_song(tmp_path, chart_text(2))  # tekst je 2 polutona iznad snimka
+    old = _confirm_all(build_candidate(SONG, p, AnalysisConfig()))
+    old["chords"][next(i for i, c in enumerate(old["chords"]) if c["c"] != "X")]["confirmed"] = False
+    k, new = 1, _other_label(old, 1)
+    data, summary = change_chord(old, SONG, p, AnalysisConfig(), k, new)
+    before, after = _real(old), _real(data)
+    assert [c["c"] for c in after] == [c["c"] for c in before[:k]] + [new] + [c["c"] for c in before[k + 1:]]
+    assert [(c["s"], c["e"]) for c in after] == [(c["s"], c["e"]) for c in before]
+    assert after[k]["confirmed"] is True and after[k]["flag"] is False  # izabrao ga je Elvis
+    assert after[0]["confirmed"] is False                              # ostale potvrde se ne diraju
+    chart = read_chart(p.training / SONG / "akordi.txt")
+    assert chart.chords[k].label == transpose_label(new, -old["transpose"])  # u tonalitetu teksta
+    assert len(list((p.training / SONG / ".arhiva").iterdir())) == 1
+    assert summary["promijenjeno"] == 1
+
+
+def test_change_chord_rejects_bad_label_and_index(tmp_path):
+    from tools.groundtruth import change_chord
+    p, _ = make_song(tmp_path)
+    old = build_candidate(SONG, p, AnalysisConfig())
+    chart = p.training / SONG / "akordi.txt"
+    before = chart.read_text(encoding="utf-8")
+    with pytest.raises(ValueError, match="Hxx"):
+        change_chord(old, SONG, p, AnalysisConfig(), 0, "Hxx")
+    with pytest.raises(ValueError, match="akord"):
+        change_chord(old, SONG, p, AnalysisConfig(), len(_real(old)), "D")
+    assert chart.read_text(encoding="utf-8") == before
+
+
+def test_transpose_chart_rewrites_text_only(tmp_path):
+    from engine.chart import read_chart
+    from tools.groundtruth import reload_chart, transpose_chart
+    p, truth = make_song(tmp_path, chart_text(2))
+    old = build_candidate(SONG, p, AnalysisConfig())
+    assert old["transpose"] % 12 == 10  # tekst je 2 polutona iznad snimka
+    save_ground_truth(old, p, confirm=False)
+    data = transpose_chart(old, SONG, p, 0)  # tekst u tonalitetu snimka
+    assert data["transpose"] == 0
+    assert [(c["c"], c["s"], c["e"]) for c in data["chords"]] == [(c["c"], c["s"], c["e"]) for c in old["chords"]]
+    assert data["lines"] == old["lines"]  # stranica i dalje pokazuje akorde kako se čuju
+    assert [c.label for c in read_chart(p.training / SONG / "akordi.txt").chords] == [c["c"] for c in _real(old)]
+    saved = json.loads((p.gt / f"{SONG}.json").read_text(encoding="utf-8"))
+    assert saved["transpose"] == 0  # spremljeni nacrt ostaje usklađen s tekstom
+    assert len(list((p.training / SONG / ".arhiva").iterdir())) == 1
+    _, summary = reload_chart(data, SONG, p, AnalysisConfig())
+    assert summary["zadrzano"] == len(_real(old)) and summary["promijenjeno"] == 0
+
+
+def test_transpose_chart_rejects_out_of_range(tmp_path):
+    from tools.groundtruth import transpose_chart
+    p, _ = make_song(tmp_path)
+    with pytest.raises(ValueError, match="polutona"):
+        transpose_chart(build_candidate(SONG, p, AnalysisConfig()), SONG, p, 7)
+
+
+def test_change_chord_with_flat_name_is_confirmed(tmp_path):
+    from tools.groundtruth import change_chord
+    p, _ = make_song(tmp_path)
+    old = build_candidate(SONG, p, AnalysisConfig())
+    k = next(j for j, c in enumerate(_real(old)) if "A#" not in {x["c"] for x in _real(old)[max(0, j - 1):j + 2]})
+    data, _ = change_chord(old, SONG, p, AnalysisConfig(), k, "Bb")
+    c = _real(data)[k]
+    assert c["c"] == "A#" and c["confirmed"] is True and c["flag"] is False

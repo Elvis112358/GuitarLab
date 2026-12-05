@@ -209,3 +209,39 @@ def test_section_routes(server):
     status, body = _post(url + "/api/sections/vocal", {"data": _song_data(url)})
     assert status == 200 and isinstance(body["suggest"], list)
     assert chart.read_text(encoding="utf-8") == before
+
+
+def test_chord_route_changes_label(server):
+    url, p = server
+    chart = p.training / SONG / "akordi.txt"
+    before = chart.read_text(encoding="utf-8")
+    try:
+        data = _song_data(url)
+        real = [c for c in data["chords"] if c["c"] != "X"]
+        new = next(lab for lab in ("C#m", "G#", "D#m") if lab not in {c["c"] for c in real[:3]})
+        status, body = _post(url + "/api/chord", {"data": data, "k": 1, "label": new})
+        assert status == 200 and [c for c in body["chords"] if c["c"] != "X"][1]["c"] == new
+        assert new in chart.read_text(encoding="utf-8")
+        status, body = _post(url + "/api/chord", {"data": _song_data(url), "k": 1, "label": "Hxx"})
+        assert status == 400 and "Hxx" in body["error"]
+    finally:
+        chart.write_text(before, encoding="utf-8")
+
+
+def test_transpose_route_changes_text_not_track(server):
+    url, p = server
+    chart = p.training / SONG / "akordi.txt"
+    before = chart.read_text(encoding="utf-8")
+    try:
+        data = _song_data(url)
+        status, body = _post(url + "/api/chart/transpose", {"data": data, "shift": 2})
+        assert status == 200 and body["transpose"] == -2
+        assert [c["c"] for c in body["chords"]] == [c["c"] for c in data["chords"]]
+        assert chart.read_text(encoding="utf-8") != before
+        status, _ = _raw_post(url + "/api/chart/transpose", {"data": {}, "shift": 2},
+                              {"Content-Type": "application/json", "Origin": "https://evil.example"})
+        assert status == 403
+        status, _ = _post(url + "/api/chart/transpose", {"data": _song_data(url), "shift": "dva"})
+        assert status == 400
+    finally:
+        chart.write_text(before, encoding="utf-8")

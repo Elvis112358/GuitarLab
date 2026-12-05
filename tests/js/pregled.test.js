@@ -190,3 +190,34 @@ test("fill message mentions long lines that were split", () => {
   assert.strictEqual(GL.fillMessage({prepoznato: 0, popunjeno: 4, prazno: 0, visak: [], podijeljeno: 2}),
     "Upisana 4 nova. Redovi s više stihova podijeljeni na stihove: 2. Pregledaj pa Primijeni.");
 });
+
+test("transposeLabel matches the engine: sharps, H = B, slash bass", () => {
+  assert.strictEqual(GL.transposeLabel("Dm", 2), "Em");
+  assert.strictEqual(GL.transposeLabel("Bb", 2), "C");
+  assert.strictEqual(GL.transposeLabel("Hm7", 1), "Cm7");
+  assert.strictEqual(GL.transposeLabel("G/B", -2), "F/A");
+  assert.strictEqual(GL.transposeLabel("C", -2), "A#");
+  assert.strictEqual(GL.transposeLabel("X", 3), "X");
+});
+
+test("toneShiftLabel speaks in whole tones", () => {
+  const want = {0: "original", 2: "+1 ton", "-2": "−1 ton", 1: "+½ tona", 3: "+1½ ton", 4: "+2 tona",
+                "-5": "−2½ tona", 6: "+3 tona"};
+  for (const [v, label] of Object.entries(want)) assert.strictEqual(GL.toneShiftLabel(+v), label);
+});
+
+test("textShift turns stored transpose into the text's offset from the recording", () => {
+  assert.strictEqual(GL.textShift(-2), 2);   // Smak: tekst Em, snimak Dm
+  assert.strictEqual(GL.textShift(10), 2);
+  assert.strictEqual(GL.textShift(0), 0);
+  assert.strictEqual(GL.textShift(6), 6);
+  assert.strictEqual(GL.textShift(undefined), 0);
+});
+
+test("shiftOptions show the last chord of the song as an example", () => {
+  const ch = [{c: "X"}, {c: "C"}, {c: "Dm"}, {c: "X"}];
+  const opts = GL.shiftOptions(ch);
+  assert.deepStrictEqual(opts.map(o => o.value), [-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6]);
+  assert.strictEqual(opts.find(o => o.value === 2).text, "+1 ton (Dm → Em)");
+  assert.strictEqual(opts.find(o => o.value === 0).text, "original (Dm)");
+});

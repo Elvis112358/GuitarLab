@@ -178,8 +178,39 @@ const GL = (() => {
     return text + " Pregledaj pa Primijeni.";
   }
 
+  // Transpozicija oznake kao engine/align.py transpose_label (povisilice, H = B).
+  const NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+  const FLAT = {Db: "C#", Eb: "D#", Gb: "F#", Ab: "G#", Bb: "A#", Cb: "B", Fb: "E", "E#": "F", "B#": "C"};
+  const pc = (l, acc) => { const n = (l === "H" ? "B" : l) + acc; return NAMES.indexOf(FLAT[n] || n); };
+  const up = (i, semis) => NAMES[((i + semis) % 12 + 12) % 12];
+  function transposeLabel(label, semis) {
+    if (label === "N" || label === "X") return label;
+    const m = /^([A-H])([#b]?)(.*?)(?:\/([A-H])([#b]?))?$/.exec(label);
+    if (!m) return label;
+    return up(pc(m[1], m[2]), semis) + m[3] + (m[4] ? "/" + up(pc(m[4], m[5]), semis) : "");
+  }
+
+  // Pomak teksta prema snimku u tonovima: +2 polutona = „+1 ton“, +1 = „+½ tona“.
+  function toneShiftLabel(semis) {
+    if (!semis) return "original";
+    const n = Math.abs(semis), whole = Math.floor(n / 2), half = n % 2 ? "½" : "";
+    const num = (whole || !half ? String(whole) : "") + half;
+    const word = n === 2 || n === 3 ? "ton" : "tona";
+    return (semis > 0 ? "+" : "−") + num + " " + word;
+  }
+
+  // `transpose` u podacima: koliko polutona dodati akordu iz teksta da se dobije snimak. Tekst je obrnuto.
+  const SHIFTS = [-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6];
+  function textShift(transpose) { return ((-(transpose || 0) + 5) % 12 + 12) % 12 - 5; }
+  function shiftOptions(chords) {  // primjer: zadnji akord pjesme (najčešće tonika)
+    const ref = [...chords].reverse().find(c => c.c !== "X" && c.c !== "N")?.c;
+    return SHIFTS.map(v => ({value: v, text: !ref ? toneShiftLabel(v)
+      : v ? `${toneShiftLabel(v)} (${ref} → ${transposeLabel(ref, v)})` : `original (${ref})`}));
+  }
+
   return {setBoundary, pushBoundary, setTextStart, setTextEnd, tapStartIndex, confirmAll, resizeEdge, confirmTarget,
-          deleteChord, checkMessage, fillMessage, boundaryIndex, isInstrumental, sectionMessage};
+          deleteChord, checkMessage, fillMessage, boundaryIndex, isInstrumental, sectionMessage,
+          transposeLabel, toneShiftLabel, textShift, shiftOptions};
 })();
 
 if (typeof module !== "undefined") module.exports = GL;
