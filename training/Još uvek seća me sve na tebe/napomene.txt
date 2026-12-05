@@ -33,3 +33,4 @@
   - 2:44.4–2:44.8: v1 Bm, v2 A
   - 2:48.5–2:49.5: v1 D, v2 Bm
   - 2:56.8–2:57.7: v1 Bm, v2 D
+- Elvis 2026-12-05: Sinan se zasad ne potvrđuje u pregledu. Na njemu se mjeri koliko dobro model sam odredi akorde (zasad samo na mjestima s potvrđenim E durom).

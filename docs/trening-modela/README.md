@@ -17,8 +17,8 @@ Sve što pregled potvrđenih pjesama otkrije o greškama modela, i šta iz toga 
 | v3 | 2026-12-05 | akord van tonaliteta kome se terca jasno čuje ne gubi ništa (`key_third_gate` 0,125, `heard_thirds`) | 77,8 | 76,7 | 99,6 |
 | v4 | 2026-12-05 | štim akordne chrome iz cijelog mixa, ne iz same akordne trake (`tuning_from_mix`) | 77,8 | 76,9 | 99,6 |
 
-\* Smak nije potvrđen; mjereno prema prijedlogu iz pregleda.
-\** Sinan nije potvrđen; mjereno samo na šest mjesta gdje je Elvis potvrdio E dur (v2 je tu čuo Em).
+\* Smak je potvrđen 2026-12-05 (Elvis, cijela pjesma u d-molu kao na snimku; PDF je ton više radi lakšeg sviranja). Potvrđena referenca daje iste brojeve kao ranija privremena.
+\** Sinan nije potvrđen; mjereno samo na šest mjesta gdje je Elvis potvrdio E dur (v2 je tu čuo Em). Sinan se zasad i ne potvrđuje (Elvis, 2026-12-05): na njemu se gleda koliko dobro model sam odredi akorde.
 
 **Zašto v3.** Sinan je narodna pjesma s akordima van tonaliteta (h-mol/D dur s E durom i B7, hidžaz boja). v2 je svaki akord van tonaliteta kažnjavao, pa je E dur postao Em. Problem nije bio u skali, nego u tome što pravilo nije gledalo da li se terca čuje. Mjera je (vlastita terca − tuđa terca) / korijen, medijan na udarcima gdje je taj korijen najjači kroz cijelu pjesmu:
 
