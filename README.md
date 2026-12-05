@@ -52,6 +52,27 @@ Provjereni akordi idu u `ground_truth/<pjesma>.json` (format u `engine/evaluate.
 .venv\Scripts\python eval.py compare prije.json poslije.json
 ```
 
+### Provjereni akordi (ground truth)
+
+Za svaku pjesmu: `training/<pjesma>/audio.mp3` i `training/<pjesma>/akordi.txt` (folder `training/` se ne commita: audio i tekstovi su zaštićeni autorskim pravom). Format `akordi.txt`:
+
+```
+[Strofa 1]
+Bm              F#
+Još uvek seća me sve
+[Instrumental]
+Takt: 4/4
+| Bm | F# E |
+```
+
+Red akorda iznad reda teksta, `[Dio]` za dijelove, `| … |` za taktove (više akorada u taktu dijeli ga jednako), `N.C.` za „bez akorda“. H i Hm se čitaju kao B i Bm.
+
+```bash
+.venv\Scripts\python -m tools.pregled "Još uvek seća me sve na tebe"
+```
+
+Otvori se stranica: akordi su već poravnati sa snimkom (i transpozicija pronađena). Slušaš, pomjeraš granice (`←`/`→` doba, `Shift` četvrtina dobe), po potrebi kucaš razmaknicom, potvrđuješ označene akorde i na kraju „Potvrdi pjesmu“. Rezultat je `ground_truth/<pjesma>.json` (bez teksta pjesme); `eval.py` računa samo potvrđene pjesme. Dijelovi snimka koje tekst ne bilježi su `X` i ne ocjenjuju se.
+
 ## Plan
 
 1. Prebaciti razdvajanje na `htdemucs_6s` i analizirati zasebno gitaru i bas.
