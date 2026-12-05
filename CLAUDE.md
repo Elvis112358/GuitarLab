@@ -11,7 +11,7 @@ Softver za gitariste: učita se pjesma (mp3/wav), a aplikacija iz nje izvuče gi
 ## Trenutno stanje (prototip)
 Tehnologija:
 - **Python 3** + `librosa`, `numpy`, `scipy`, `soundfile`; `ffmpeg` za konverziju audija.
-- **Razdvajanje traka:** `engine/separate.py` prvo pokušava `demucs-onnx` (`htdemucs_6s`, ima gitaru i klavir). Ako to ne uspije, prelazi na `engine/separate_dsp.py`: obrada signala (HPSS, sredina/strane stereo slike, frekvencijski opsezi), bez neuronskog modela, pa je kvalitet grub.
+- **Razdvajanje traka:** modelom preko `tools/razdvoji.py` (vidi Arhitektura); stari `engine/separate.py` prvo pokušava `demucs-onnx` (`htdemucs_6s`, ima gitaru i klavir). Ako to ne uspije, prelazi na `engine/separate_dsp.py`: obrada signala (HPSS, sredina/strane stereo slike, frekvencijski opsezi), bez neuronskog modela, pa je kvalitet grub.
 - **Akordi:** chroma (CQT) + šabloni dur/mol/7 + bas korijen + Viterbi izglađivanje, sinhronizovano po udarcima (`engine/chords.py`).
 - **Melodija:** `librosa.pyin` na vokalnoj traci (monofono, djelimično).
 - **Bas i pozicije na vratu:** `engine/fretboard.py`; izbor žice i praga s minimalnim pomjeranjem ruke (melodija oko 7. praga, bas u prvoj poziciji).
@@ -84,12 +84,14 @@ Uloge:
 ## Alat za evaluaciju (poslije dizajna)
 Interni alat samo za razvoj, nije dio aplikacije. Elvis u playeru ispravlja akorde, taktove i note, a ispravke se spremaju kao referenca (`ground_truth/<pjesma>.json`). Skripta `eval.py` računa tačnost akorada, ritma i nota. Svaka iteracija modela mijenja jednu stvar (madmom, htdemucs_6s, basic-pitch, pravila za hvatove) i dobija tabelu prije/poslije i A/B player, a Elvis odlučuje da li je prihvata.
 
-## Arhitektura (odlučeno 2026-12-05, izmijenjeno isti dan: web aplikacija umjesto desktopa)
+## Arhitektura (odlučeno 2026-12-05, Elvis potvrdio isti dan nakon revizije)
 Detaljan plan: `docs/plan-backend-desktop-trening.md` (sekcija 0 ima izmjenu).
-- **Aplikacija za korisnike je hostana web aplikacija (SPA).** Korisnik otvori stranicu, model (ONNX) se jednom skine u preglednik i radi na njegovom računaru (onnxruntime-web: WebGPU, bez nje procesor), da hosting bude jeftin. Audio nikad ne ide na server. Engine za korisnike se zato piše u TypeScriptu (Web Worker); Python engine ostaje za trening i mjerenje, a test čuva da oba daju iste akorde. Prvi korak je proba brzine Demucsa u pregledniku na Elvisovom računaru (Intel UHD).
-- **Alat za trening i pregled ima samo Elvis**, lokalno: isti SPA u pregledniku + lokalni FastAPI na 127.0.0.1 (jedan server, sve pjesme na spisku). Svi ostali dobijaju istreniran model.
-- **Frontend:** Svelte + TypeScript + Vite, isti kod za web aplikaciju i Elvisov alat.
-- **Model se ne hostuje kao servis:** težine (ONNX) se skidaju po `models/manifest.json` (verzija, URL, sha256) sa statičkog hostinga (Cloudflare R2 ili GitHub Releases) i čuvaju u pregledniku. Novi model = nova verzija u manifestu.
+- **Web aplikacija (hostana, za sve):** čitanje akorada s tekstom, Zajednica, prijedlozi, mobitel i tablet, sviranje uz svoj snimak. Google prijava. Analizu iz mp3 radi **samo uz instaliran program**: web stranica razgovara s programom na korisnikovom računaru (127.0.0.1), a bez njega ponudi preuzimanje (opcija „a“, Elvis 2026-12-05). Lakša analiza u pregledniku (TypeScript) je možda kasnije, nije u planu.
+- **GuitarLab za računar (instalacija, opcionalna za korisnike):** korisnik učita mp3, program razdvoji trake, prepozna akorde, takt i tonalitet. Trake se čuvaju na disku (biblioteka), pa su karaoke (bez vokala) i backing track (bez gitare) odmah tu pri ponovnom otvaranju. Engine je **Python**, isti kao za trening; nema prepisivanja u TypeScript. Zvuk i trake nikad ne idu na server.
+- **Elvisova admin verzija je isti program** s dodatnim dijelom: pregled i potvrda pjesama (spisak svih pjesama, bez servera po pjesmi), trening i poređenje verzija modela, odobravanje ispravki korisnika povučenih sa servera.
+- **Model se ažurira odvojeno od programa:** težine i verzija engine parametara se objavljuju u `models/manifest.json` (verzija, URL, sha256) na statičkom hostingu (Cloudflare R2 ili GitHub Releases); program sam skine zadnji usvojeni model. Program se ažurira samo kad se mijenja kod.
+- **Razdvajanje traka** (Elvis 2026-12-05): `htdemucs_6s` za cijelu pjesmu; ako je gitara glavni instrument (udio energije Demucs gitare ≥ 10 %, prag doraditi), gitaru daje **becruily MelBand-RoFormer guitar** (45 MB), a Demucs razdvaja ostatak (`tools/razdvoji.py`, trake u `work/<pjesma>/stems_model/`). becruily nema licencu: koristi se odmah kod Elvisa i za trening, korisnicima tek uz dozvolu autora (inače Demucs gitara).
+- **Frontend:** Svelte + TypeScript + Vite, isti kod za web aplikaciju i program za računar.
 - **Server:** FastAPI + Postgres (Alembic), mali VPS ili Fly.io. Nalozi, rezultati analize korisnika (akordi i vremena, ne audio), akordi s tekstom (revizije), `beat_map`, prijedlozi, kolaboratori, komentari, glasovi, kolekcije, obavještenja i podaci za trening. Ne prima audio i ne pokreće model.
 - **Prijava:** Google (web OAuth). Server provjerava Google ID token i izdaje svoj JWT. Rezultati analize se čuvaju na nalogu (vide se na mobitelu i drugom računaru); bez prijave ostaju samo u pregledniku.
 - **Ispravke korisnika su podaci za trening** (odlučeno 2026-12-05): kad korisnik ispravi akorde ili vremena, na server ide verzija s akordima, vremenima i „otiskom“ zvuka (chroma 12 brojeva + bas po okviru; iz njega se pjesma ne može vratiti), uz verziju modela koja je dala prvi prijedlog. Jedna pjesma može imati više verzija na pregledu. Potvrda **TRUSTED** vlasnika je odmah referenca za trening; ostalo je potencijalna referenca koju odobrava Elvis u svom alatu. TRUSTED status daje Elvis. Korisnik u uslovima pristaje na korištenje ispravki za trening i može to isključiti u postavkama. Otisak služi za učenje modela za akorde (ne za razdvajanje traka) i nosi verziju načina računanja.
@@ -105,7 +107,8 @@ Dizajn je gotov (prva verzija). Redom, svaka faza s vlastitim detaljnim planom p
 1. engine kao Python paket s konfiguracijom parametara + `eval.py`,
 2. format `akordi.txt`, parser i poravnanje u `ground_truth` (Elvis daje 10 pjesama),
 3. agent za trening (prvo Optuna, onda fino učenje),
-4. Elvisov alat (Svelte SPA + lokalni FastAPI) umjesto servera po pjesmi; proba Demucsa u pregledniku; web aplikacija s engineom u pregledniku, preuzimanje modela,
-5. server: Google prijava, verzije i revizije, pa prijedlozi, komentari, glasovi, kolekcije, obavještenja,
-6. Tvoj snimak (beat_map + DTW).
-Kasnije: alati za vježbu, izvoz (Guitar Pro, MusicXML), Demucs 6s + basic-pitch za pravu gitarsku traku. Tablet i mobitel samo čitaju i sviraju već obrađene pjesme (rezultati s naloga); analiza radi u pregledniku na računaru.
+4. program za računar, Elvisova admin verzija: biblioteka svih pjesama, pregled, razdvajanje traka, akordi, mikser (karaoke, backing track); zamjenjuje servere po pjesmi,
+5. korisnička verzija istog programa: instalacija, ažuriranje programa, preuzimanje modela po manifestu,
+6. server i web aplikacija: Google prijava, verzije i revizije, sinhronizacija, web koristi program kad je instaliran; pa prijedlozi, komentari, glasovi, kolekcije, obavještenja,
+7. Tvoj snimak (beat_map + DTW).
+Kasnije: alati za vježbu, izvoz (Guitar Pro, MusicXML), Demucs 6s + basic-pitch za pravu gitarsku traku. Tablet i mobitel samo čitaju i sviraju već obrađene pjesme (rezultati s naloga); analiza radi u programu na računaru.

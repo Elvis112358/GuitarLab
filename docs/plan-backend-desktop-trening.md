@@ -5,13 +5,15 @@ Prva verzija dizajna je gotova. Elvis želi plan za server (s prijavom preko Goo
 
 Odluke (2026-12-05): **FastAPI + Postgres** za server, **pywebview** za desktop, agent **sam podešava i trenira**, a Elvis prihvata ili odbija rezultat. Kod mijenja samo uz Elvisovo odobrenje.
 
-## 0. Izmjena (Elvis, 2026-12-05): web aplikacija umjesto desktopa
-- Aplikacija za korisnike je **hostana web aplikacija (SPA)**. Model se skida u preglednik i radi na korisnikovom računaru (onnxruntime-web, WebGPU ili procesor). Engine za korisnike se piše u TypeScriptu; Python engine ostaje za trening i mjerenje.
-- Sekcija 3 (pywebview) više ne važi za korisnike. Desktop/lokalni alat ima samo Elvis: Svelte SPA + lokalni FastAPI na 127.0.0.1.
-- Prijava je web Google OAuth (ne loopback iz desktop aplikacije). Rezultati analize se čuvaju na nalogu.
+## 0. Izmjena (Elvis, 2026-12-05, revidirano isti dan)
+- **Web aplikacija (hostana)** za sve: čitanje, Zajednica, mobitel/tablet, sviranje uz svoj snimak. Google web OAuth. Analiza iz mp3 samo uz instaliran program: web stranica ga zove na 127.0.0.1, a bez njega nudi preuzimanje.
+- **GuitarLab za računar** (opcionalna instalacija za korisnike): Python engine, razdvajanje traka (Demucs; becruily za gitaru kad je glavni instrument), akordi, biblioteka s trakama na disku (karaoke, backing track). Nema TypeScript enginea ni Demucsa u pregledniku.
+- **Elvisova admin verzija** je isti program + pregled, trening, poređenje verzija modela i odobravanje ispravki korisnika.
+- **Model se ažurira po manifestu** (`models/manifest.json`), odvojeno od ažuriranja programa.
 - Ispravke korisnika idu na server kao podaci za trening: akordi, vremena i otisak zvuka (chroma + bas po okviru), uz verziju modela. TRUSTED vlasnik → odmah referenca; ostali → potencijalna referenca koju odobrava Elvis.
-- YouTube link (odlučeno 2026-12-05): čuva se uz verziju pjesme. Aplikacija ne preuzima zvuk i ne preporučuje konvertere; korisnik učita svoj fajl („Učitaj svoj snimak“), a otisak zvuka provjeri verziju. Kasnije moguće: zvanični ugrađeni YouTube player za sviranje uz akorde, bez analize.
-- Prvi korak: proba brzine Demucsa (htdemucs_6s, ONNX) u Chromeu na Elvisovom računaru.
+- YouTube link: čuva se uz verziju pjesme. Aplikacija ne preuzima zvuk i ne preporučuje konvertere; korisnik učita svoj fajl, a otisak zvuka provjeri verziju. Kasnije moguće: zvanični ugrađeni YouTube player, bez analize.
+- Redoslijed: (1) program, Elvisova admin verzija; (2) korisnička verzija s instalacijom i manifestom; (3) server i web aplikacija.
+- Sekcije 1–3 ispod su starija verzija (desktop za sve, pywebview, loopback OAuth); važe samo gdje se ne kose s ovom.
 
 ## 1. Kako novi korisnik dobija model
 - Model nije kod na serveru, nego **fajlovi s težinama** (ONNX): `htdemucs_6s` za razdvajanje traka (oko 100–200 MB) i naš model za akorde (nekoliko MB).
