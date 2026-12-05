@@ -4,3 +4,4 @@ Akordi su izvedeni iz nota pratećih traka po taktu (pola takta u 4/4), osim gdj
 Tekst pjesme nije upisan (GP ga nema).
 Čeka mp3 (ista verzija kao GP): tek tada se provjeri tonalitet/štim snimka i raspored.
 Sumnjivi rijetki akordi (provjeriti, mogu biti prolazni tonovi ili fill): F
+Dužina: GP 3,4 min, mp3 5,1 min. GP vjerovatno pokriva samo dio pjesme ili nema raspisana ponavljanja; raspored provjeriti u pregledu.

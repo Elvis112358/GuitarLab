@@ -4,3 +4,4 @@ Akordi su izvedeni iz nota pratećih traka po taktu (pola takta u 4/4), osim gdj
 Tekst pjesme nije upisan (GP ga nema).
 Čeka mp3 (ista verzija kao GP): tek tada se provjeri tonalitet/štim snimka i raspored.
 Sumnjivi rijetki akordi (provjeriti, mogu biti prolazni tonovi ili fill): A, B, G, G#m
+Mp3 je „Audio 1994“, a GP „original“; dužine se slažu (3,8 i 3,95 min).

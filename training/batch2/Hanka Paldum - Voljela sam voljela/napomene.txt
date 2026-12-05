@@ -3,3 +3,4 @@ GP: pjesma.gp4; tempo 136; taktova 69, s ponavljanjima 85; akordi iz traka: ['St
 Akordi su izvedeni iz nota pratećih traka po taktu (pola takta u 4/4), osim gdje GP ima upisano ime akorda. Dijelovi su iz oznaka u GP-u; gdje ih nema, „Dio N“ na svakih 8 taktova. Ponavljanja su raspisana.
 Tekst pjesme nije upisan (GP ga nema).
 Čeka mp3 (ista verzija kao GP): tek tada se provjeri tonalitet/štim snimka i raspored.
+Dužina: GP 2,2 min, mp3 3,75 min. GP vjerovatno pokriva samo dio pjesme ili nema raspisana ponavljanja; raspored provjeriti u pregledu.

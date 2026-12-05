@@ -5,3 +5,4 @@ Tekst pjesme nije upisan (GP ga nema).
 Čeka mp3 (ista verzija kao GP): tek tada se provjeri tonalitet/štim snimka i raspored.
 Sumnjivi rijetki akordi (provjeriti, mogu biti prolazni tonovi ili fill): Dm
 Pazi: Gm i G se javljaju podjednako (37 i 37). Pjesma je u G duru, pa je Gm vjerovatno G s izvučenim B (blues ton) u rifu; provjeriti.
+Dužina: GP 5,5 min, mp3 4,9 min. Albumska verzija traje oko 5,5 min (s radio uvodom); mp3 je možda skraćena verzija.
