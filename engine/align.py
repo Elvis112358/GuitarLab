@@ -16,7 +16,7 @@ from engine.config import ChordParams
 OUTSIDE_QUANTILE = 0.2   # skor stanja X i N: ovaj percentil skorova akorada pjesme
 FLAG_QUANTILE = 0.1      # donjih 10 % akorada po sigurnosti se označi za pregled
 MISMATCH_WINDOW = 8      # doba
-X_MARGIN = 0.25         # uvod/kraj van teksta: X kad je akord iz teksta ovoliko gori od najboljeg slobodnog dur/mol
+X_MARGIN = 0.4          # uvod/kraj van teksta: X kad je akord iz teksta ovoliko gori od najboljeg slobodnog dur/mol
 MISMATCH_DROP = 0.15     # klizni prosjek sigurnosti ovoliko ispod medijana pjesme = moguće neslaganje
 
 _LABEL = re.compile(r"^([A-H])([#b]?)(.*?)(?:/([A-H])([#b]?))?$")

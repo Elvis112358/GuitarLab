@@ -12,7 +12,7 @@ from pathlib import Path
 from engine.align import align_chart, transpose_label
 from engine.beats import track_beats
 from engine.chart import Chart, read_chart
-from engine.chords import beat_loudness, beat_sync, compute_chroma
+from engine.chords import beat_loudness, beat_sync, compute_chroma, recognize_chords
 from engine.config import AnalysisConfig
 from engine.evaluate import is_chord_label
 from engine.jsonio import read_json
@@ -20,6 +20,8 @@ from engine.pipeline import analyze_song
 from engine.stems import REQUIRED, load_stems
 
 AUDIO_NAMES = ("audio.mp3", "audio.wav")
+COVERAGE_RATIO = 0.75   # tekst s manje akorada od ovog udjela promjena u snimku vjerovatno nema sva ponavljanja
+MIN_CHANGE_SEC = 0.5    # kraći prepoznati akordi su bljeskovi, ne promjene
 
 
 @dataclass
@@ -77,6 +79,20 @@ def _attach_sections(chords: list[dict], chart: Chart) -> None:
         c["sec"] = cc.section
 
 
+def coverage_warning(n_chart: int, recognized: list[dict]) -> str | None:
+    """Upozorenje kad tekst ima znatno manje akorada nego što se promjena čuje u snimku."""
+    changes: list[str] = []
+    for c in recognized:
+        if c["e"] - c["s"] < MIN_CHANGE_SEC or c["c"] in ("N", "X"):
+            continue
+        if not changes or changes[-1] != c["c"]:
+            changes.append(c["c"])
+    if n_chart >= COVERAGE_RATIO * len(changes):
+        return None
+    return (f"Tekst ima {n_chart} akorada, a u snimku se čuje oko {len(changes)} promjena akorada. "
+            "Vjerovatno fale ponavljanja (refren, strofa, instrumental); dopiši ih u akordi.txt pa „Učitaj tekst ponovo“.")
+
+
 def build_candidate(song: str, p: Paths, cfg: AnalysisConfig) -> dict:
     audio, chart_path, _ = song_paths(song, p)
     chart = read_chart(chart_path)
@@ -89,6 +105,9 @@ def build_candidate(song: str, p: Paths, cfg: AnalysisConfig) -> dict:
     chroma, bchroma = compute_chroma(st, cfg.hop, cfg.chords)
     C, B, times = beat_sync(chroma, bchroma, beats, st.duration)
     res = align_chart(chart, C, B, times, cfg.chords, beat_loudness(st, cfg.hop, beats))
+    cover = coverage_warning(len(chart.chords), recognize_chords(chroma, bchroma, beats, st.duration, cfg.chords))
+    if cover:
+        res.warnings.insert(0, cover)
     chords = [{"c": c["c"], "s": c["s"], "e": c["e"], "flag": c["flag"], "confirmed": False,
                "sec": chart.chords[c["src"]].section if c["src"] >= 0 else -1} for c in res.chords]
     return {

@@ -103,3 +103,33 @@ def test_sections_follow_moved_chords(candidate):
     assert saved["sections"][0]["e"] == 7.5 and saved["sections"][1]["s"] == 7.5
     draft = load_draft(SONG, p)
     assert [c["sec"] for c in draft["chords"] if c["c"] != "X"] == [0, 0, 0, 0, 1, 1, 1, 1]
+
+
+def test_coverage_warning_rule():
+    from tools.groundtruth import coverage_warning
+    rec = [{"c": c, "s": i * 2.0, "e": i * 2.0 + 2.0} for i, c in enumerate(["D", "A", "Bm", "G"] * 28)]
+    w = coverage_warning(74, rec)
+    assert w and "74" in w and "112" in w
+    assert coverage_warning(100, rec) is None
+
+
+def test_coverage_counts_only_real_changes():
+    from tools.groundtruth import coverage_warning
+    rec = [{"c": "D", "s": 0.0, "e": 2.0}, {"c": "A", "s": 2.0, "e": 2.2}, {"c": "D", "s": 2.2, "e": 4.0},
+           {"c": "D", "s": 4.0, "e": 6.0}, {"c": "N", "s": 6.0, "e": 9.0}, {"c": "G", "s": 9.0, "e": 11.0}]
+    assert coverage_warning(2, rec) is None  # D (bljesak A, pa opet D), N se ne broji, G = 2 promjene
+
+
+def test_candidate_warns_when_chart_covers_part_of_song(tmp_path):
+    p, _ = make_song(tmp_path)
+    stems = p.work / SONG / "stems"
+    import shutil
+    shutil.rmtree(stems)
+    make_stems(stems, seconds=48.0)
+    cand = build_candidate(SONG, p, AnalysisConfig())
+    assert any("fale ponavljanja" in w for w in cand["warnings"])
+
+
+def test_candidate_full_chart_has_no_coverage_warning(candidate):
+    _, _, cand = candidate
+    assert not any("fale ponavljanja" in w for w in cand["warnings"])
