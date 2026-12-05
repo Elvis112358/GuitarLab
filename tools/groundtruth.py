@@ -3,6 +3,7 @@
 training/<pjesma>/audio.mp3 + akordi.txt  ->  ground_truth/<pjesma>.json
 U ground truth nikad ne ide tekst pjesme (autorska prava); tekst služi samo stranici za pregled.
 """
+import copy
 import json
 import shutil
 from dataclasses import dataclass
@@ -123,6 +124,22 @@ def build_candidate(song: str, p: Paths, cfg: AnalysisConfig) -> dict:
         "warnings": res.warnings,
         "lines": chart_lines(chart, res.transpose),
     }
+
+
+def reload_chart(old: dict | None, song: str, p: Paths, cfg: AnalysisConfig) -> tuple[dict, bool]:
+    """Ponovo pročita akordi.txt. Ako su akordi isti kao u trenutnoj verziji (promijenjen samo tekst
+    pjesme ili nazivi dijelova), vremena i potvrde ostaju; inače se poravna iznova. Vraća (podaci, zadržano)."""
+    _, chart_path, _ = song_paths(song, p)
+    chart = read_chart(chart_path)
+    if old and old.get("chords"):
+        t = old.get("transpose", 0)
+        want = [transpose_label(c.label, t % 12) for c in chart.chords]
+        if want == [c["c"] for c in old["chords"] if c["c"] != "X"]:
+            data = copy.deepcopy(old)
+            _attach_sections(data["chords"], chart)
+            data["lines"] = chart_lines(chart, t)
+            return data, True
+    return build_candidate(song, p, cfg), False
 
 
 def load_draft(song: str, p: Paths) -> dict | None:

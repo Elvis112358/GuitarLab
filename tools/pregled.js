@@ -69,7 +69,21 @@ const GL = (() => {
     return i < 0 ? ch.length : Math.max(1, i + 1);
   }
 
-  return {setBoundary, pushBoundary, setTextStart, setTextEnd, tapStartIndex};
+  // Potvrdi sve akorde iz teksta (dijelovi van teksta se ne ocjenjuju); vraća koliko ih je.
+  function confirmAll(ch) {
+    let n = 0;
+    for (const c of ch) if (c.c !== "X") { c.confirmed = true; n++; }
+    return n;
+  }
+
+  // Povlačenje ivice akorda i: „start“ je granica s prethodnim, „end“ sa sljedećim.
+  // Bez push susjed se samo skraćuje (stane prije njega); s push ga gura (kao kucanje).
+  function resizeEdge(ch, i, edge, t, push) {
+    const b = edge === "start" ? i : i + 1;
+    return push ? pushBoundary(ch, b, t) : setBoundary(ch, b, t);
+  }
+
+  return {setBoundary, pushBoundary, setTextStart, setTextEnd, tapStartIndex, confirmAll, resizeEdge};
 })();
 
 if (typeof module !== "undefined") module.exports = GL;

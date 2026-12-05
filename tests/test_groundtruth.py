@@ -133,3 +133,36 @@ def test_candidate_warns_when_chart_covers_part_of_song(tmp_path):
 def test_candidate_full_chart_has_no_coverage_warning(candidate):
     _, _, cand = candidate
     assert not any("fale ponavljanja" in w for w in cand["warnings"])
+
+
+def test_reload_keeps_work_when_only_lyrics_change(candidate):
+    from tools.groundtruth import reload_chart
+    p, _, cand = candidate
+    old = _confirm_all(cand)
+    old["chords"][1]["s"] = old["chords"][0]["e"] = round(old["chords"][1]["s"] + 0.25, 3)
+    chart = p.training / SONG / "akordi.txt"
+    before = chart.read_text(encoding="utf-8")
+    try:
+        chart.write_text(before.replace("prvi red teksta", "novi stih"), encoding="utf-8")
+        data, kept = reload_chart(old, SONG, p, AnalysisConfig())
+    finally:
+        chart.write_text(before, encoding="utf-8")
+    assert kept is True
+    assert [(c["c"], c["s"], c["e"], c["confirmed"]) for c in data["chords"]] == \
+           [(c["c"], c["s"], c["e"], c["confirmed"]) for c in old["chords"]]
+    assert any(l["lyric"] == "novi stih" for sec in data["lines"] for l in sec["lines"])
+    assert old["chords"][0]["e"] == data["chords"][0]["e"]  # stari podaci nisu dirani
+
+
+def test_reload_realigns_when_chords_change(candidate):
+    from tools.groundtruth import reload_chart
+    p, _, cand = candidate
+    chart = p.training / SONG / "akordi.txt"
+    before = chart.read_text(encoding="utf-8")
+    try:
+        chart.write_text(before + "\n[Kraj]\nBm\n", encoding="utf-8")
+        data, kept = reload_chart(_confirm_all(cand), SONG, p, AnalysisConfig())
+    finally:
+        chart.write_text(before, encoding="utf-8")
+    assert kept is False
+    assert all(c["confirmed"] is False for c in data["chords"])

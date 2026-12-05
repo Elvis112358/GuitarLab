@@ -65,3 +65,31 @@ test("tap start index follows playback, not an old selection", () => {
   assert.strictEqual(GL.tapStartIndex(ch, 3.0), 2);
   assert.strictEqual(GL.tapStartIndex(ch, 0.5), 1);
 });
+
+test("confirmAll confirms every chord from the text, not the parts outside it", () => {
+  const ch = mk(["X", 0, 1], ["Bm", 1, 2], ["F#", 2, 4]);
+  ch[0].confirmed = false; ch[1].flag = true;
+  assert.strictEqual(GL.confirmAll(ch), 2);
+  assert.deepStrictEqual(ch.map(c => c.confirmed), [false, true, true]);
+});
+
+test("dragging an edge widens one chord and narrows its neighbour", () => {
+  const ch = mk(["Bm", 0, 2], ["F#", 2, 4], ["E", 4, 6]);
+  assert.ok(GL.resizeEdge(ch, 1, "end", 4.5, false));
+  assert.deepStrictEqual(shape(ch), [["Bm", 0, 2], ["F#", 2, 4.5], ["E", 4.5, 6]]);
+  assert.ok(GL.resizeEdge(ch, 1, "start", 1.5, false));
+  assert.deepStrictEqual(shape(ch), [["Bm", 0, 1.5], ["F#", 1.5, 4.5], ["E", 4.5, 6]]);
+});
+
+test("plain drag stops at the neighbour; shift-drag pushes it", () => {
+  const ch = mk(["Bm", 0, 2], ["F#", 2, 4], ["E", 4, 6], ["D", 6, 8]);
+  assert.strictEqual(GL.resizeEdge(ch, 1, "end", 6.5, false), false);
+  assert.ok(GL.resizeEdge(ch, 1, "end", 6.5, true));
+  assert.deepStrictEqual(shape(ch), [["Bm", 0, 2], ["F#", 2, 6.5], ["E", 6.5, 6.6], ["D", 6.6, 8]]);
+});
+
+test("song start and end edges do not move", () => {
+  const ch = mk(["Bm", 0, 2], ["F#", 2, 4]);
+  assert.strictEqual(GL.resizeEdge(ch, 0, "start", 0.5, false), false);
+  assert.strictEqual(GL.resizeEdge(ch, 1, "end", 3.5, true), false);
+});

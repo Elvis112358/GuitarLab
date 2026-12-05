@@ -13,7 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from engine.config import AnalysisConfig, load_config
-from tools.groundtruth import Paths, build_candidate, load_draft, save_ground_truth, song_paths
+from tools.groundtruth import Paths, build_candidate, load_draft, reload_chart, save_ground_truth, song_paths
 
 PAGE = Path(__file__).with_name("pregled.html")
 LOGIC = Path(__file__).with_name("pregled.js")
@@ -100,8 +100,10 @@ def make_server(song: str, p: Paths, cfg: AnalysisConfig, port: int = 0) -> Thre
                 length = int(self.headers.get("Content-Length", 0))
                 body = json.loads(self.rfile.read(length) or b"{}")
                 if self.path == "/api/realign":
-                    state["data"] = build_candidate(song, p, cfg)
-                    return self._json(200, state["data"])
+                    if body.get("data"):
+                        body["data"]["song"] = song
+                    state["data"], kept = reload_chart(body.get("data") or state["data"], song, p, cfg)
+                    return self._json(200, {**state["data"], "kept": kept})
                 if self.path == "/api/save":
                     data = body["data"]
                     data["song"] = song  # naziv fajla određuje server, nikad stranica
