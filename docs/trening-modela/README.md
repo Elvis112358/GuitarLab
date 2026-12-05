@@ -41,6 +41,7 @@ Prag 0,125 je sredina između Smakovog D i Sinanovog E. Margina je mala (±0,025
 - Ovaj fajl: zbirni pregled pjesama i otvorene hipoteze koje treba provjeriti na svim pjesmama.
 
 ## Pjesme
+- Batch2 (12 pjesama, GP nacrti, model v4): `batch2.md`.
 
 Dvije mjere: **poravnanje** (tekst je poznat, model traži samo vremena) i **prepoznavanje** (model sam, bez teksta i GP-a, dur/mol po trajanju). Cilj je dobro prepoznavanje, jer korisnik obično nema akorde.
 
