@@ -58,8 +58,34 @@ Nalazi:
 - **RoFormer je za akorde tek malo bolji od Demucsa** (+1), a šest puta sporiji. Za čistoću gitare i backing tracka presuđuje uho.
 - Bez basa i bez vokala (samo gitara) akordi su loši na obje pjesme (43–62). Bas nosi korijen i treba ga zadržati, ali kao glas za ton akorda, ne kao zakon.
 
+**Đurđevdan (batch2, GP nacrt koji je Elvis potvrdio na uho) i Sinan mijenjaju sliku:**
+- Model na Đurđevdanu čuje A/D gdje je Am/Dm (slaganje 42%). Uzrok je bas u akordnoj chromi: peti alikvot basa je velika terca (kod niskog A to je C#), pa svaki akord s korijenom u basu dobija lažnu dur tercu. Sama pratnja na 0:20–0:46 ima C 0,33 prema C# 0,25 (mol).
+- Kad se u akordnu chromu uzimaju samo osnovni tonovi basa (bas chroma E1–E3), Đurđevdan ide sa 42 na 60, a s „basom za kvintu“ na 64.
+- **Obje ispravke ruše Sinanov E dur na 0%.** I dokaz za Sinanovu veliku tercu (kontrast 0,142) je dobrim dijelom dolazio iz DSP „basa“: bez njega je 0,072. Ali Elvis je na uho potvrdio da je to E dur. DSP „bas“ kod Sinana nije samo bas, nego niski opseg svega, pa vjerovatno nosi i G# iz harmonike ili gitare.
+- Na Đurđevdanu D ima kontrast terce 0,15 i bez basa, a GP kaže Dm. To nije melodija: Elvis čuje a-mol s tonovima A H C D E, a vokal to potvrđuje (na Dm: F 0,39 prema F# 0,27; na Am: C 0,47 prema C# 0,32). Pratnja je tiha (8% energije, RMS 0,006–0,015 prema vokalu 0,085) i njena chroma je skoro ravna (D# ≈ F# ≈ E), pa je „F#“ šum.
+- Zato kad je pratnja tiha, akord treba čitati i iz vokala. Pratnja+vokal s basom iz dvije oktave: Đurđevdan 42 → 57, Bajaga (Demucs) 59 → 71. Sinanov E dur i tu pada, a to čeka Demucs trake za Sinana.
+
+**Štim (2026-12-05, Hanka):** model procjenjuje štim iz akordne trake (`chroma_cqt` bez zadanog `tuning`). Kod Hanke je ta procjena −0,29 bina, a snimak je oko 0,2 polutona viši (vokal +0,20, mix +0,14). E zato padne prema E♭, pa C postane Cm. Elvis je na uho potvrdio da je C dur, kao u GP-u. Procjena štima iz cijelog mixa (model v3, inače nepromijenjen):
+
+| Pjesma | sada | štim iz mixa | štim iz vokala | štim 0 |
+|---|---|---|---|---|
+| Bajaga (DSP) | 77,8 | 77,8 | 78,1 | 78,8 |
+| Smak (DSP) | 76,7 | 76,9 | 76,4 | 76,9 |
+| Sinan E (DSP) | 99,6 | 99,6 | 0,0 | 0,0 |
+| Đurđevdan (Demucs, GP) | 42,0 | 40,7 | 39,4 | 42,5 |
+| Hanka do 1:40 (Demucs, GP) | 53,7 | **92,7** | 92,3 | 93,1 |
+| Libar (Demucs, GP*) | 71,0 | 71,0 | 72,2 | 71,0 |
+| Ipak poželim (Demucs, GP*) | 54,5 | 54,7 | 53,1 | 52,6 |
+| **Prosjek** | 67,9 | **73,4** | 58,8 | 59,3 |
+
+Štim iz mixa je kandidat za v4: popravlja Hanku, a ostale pjesme ostaju u okviru ±1,3.
+
+**Skala Hanke:** Elvis čuje D E F G A B♭ C. Stabilni tonovi vokala (držani ≥ 0,25 s) to potvrđuju: D 27%, B♭ 26%, G 16%, E 12%, A 11%, C 6%, F 2%, a D# 0%. D# iz prvog brojanja dolazi samo iz kratkih prelaza i ukrasa, pa se skala mora brojati samo po stabilnim tonovima.
+
+**Filteri šuma (Demucs trake, bez ispravke štima):** oduzimanje poda šuma ne mijenja ništa (69,3 → 69,2). Glas pratnje i vokala po okviru (glasnoća · jasnoća²) daje 69,3 → 73,9: Bajaga +11, Đurđevdan +16, Libar +2, Smak −2, Hanka −3. Treba ponoviti zajedno sa štimom iz mixa i na Sinanovim Demucs trakama.
+
 Sljedeće (redom, na više pjesama, batch2):
-1. Bas glasa za ton akorda: kandidat za v4. Prvo se mjeri na batch2 i Sinanu.
+1. ~~Bas glasa za ton akorda: kandidat za v4~~: ruši Sinanov E dur, ne usvaja se ovako. Prvo Demucs trake za Sinana, pa ponoviti mjerenje terce bez alikvota basa.
 2. Miješanje traka po udjelu energije: kad je pratnja tiha, dodati vokal.
 3. Model za razdvajanje u pipeline (Demucs, MIT) tek kad 1. i 2. budu bolji od DSP-a na većini pjesama.
 
