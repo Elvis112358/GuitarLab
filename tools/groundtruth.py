@@ -1,0 +1,121 @@
+"""Provjereni akordi (ground truth): prijedlog iz poravnanja i spremanje.
+
+training/<pjesma>/audio.mp3 + akordi.txt  ->  ground_truth/<pjesma>.json
+U ground truth nikad ne ide tekst pjesme (autorska prava); tekst služi samo stranici za pregled.
+"""
+import json
+import shutil
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+
+from engine.align import align_chart, transpose_label
+from engine.beats import track_beats
+from engine.chart import Chart, read_chart
+from engine.chords import beat_loudness, beat_sync, compute_chroma
+from engine.config import AnalysisConfig
+from engine.jsonio import read_json
+from engine.pipeline import analyze_song
+from engine.stems import REQUIRED, load_stems
+
+AUDIO_NAMES = ("audio.mp3", "audio.wav")
+
+
+@dataclass
+class Paths:
+    training: Path
+    work: Path
+    gt: Path
+
+
+def song_paths(song: str, p: Paths) -> tuple[Path, Path, Path]:
+    folder = Path(p.training) / song
+    audio = next((folder / n for n in AUDIO_NAMES if (folder / n).exists()), None)
+    if audio is None:
+        audio = next(iter(sorted(folder.glob("*.mp3")) + sorted(folder.glob("*.wav"))), None)
+    if audio is None:
+        raise FileNotFoundError(f"Nema audio fajla (mp3 ili wav) u {folder}")
+    chart = folder / "akordi.txt"
+    if not chart.exists():
+        raise FileNotFoundError(f"Nema {chart}")
+    return audio, chart, Path(p.gt) / f"{song}.json"
+
+
+def chart_lines(chart: Chart, transpose: int) -> list[dict]:
+    """Tekst po dijelovima za stranicu, s akordima pomjerenim u tonalitet snimka."""
+    return [{"name": sec.name,
+             "lines": [{"chords": [[col, transpose_label(lab, transpose)] for col, lab in ln.chords], "lyric": ln.lyric}
+                       for ln in sec.lines]}
+            for sec in chart.sections]
+
+
+def build_candidate(song: str, p: Paths, cfg: AnalysisConfig) -> dict:
+    audio, chart_path, _ = song_paths(song, p)
+    chart = read_chart(chart_path)
+    work = Path(p.work) / song
+    stems = work / "stems"
+    if not all((stems / f"{n}.wav").exists() for n in REQUIRED):
+        analyze_song(audio, work, cfg)
+    st = load_stems(stems, cfg.sr)
+    beats = track_beats(st.mix, cfg.sr, cfg.hop, cfg.beats)
+    chroma, bchroma = compute_chroma(st, cfg.hop, cfg.chords)
+    C, B, times = beat_sync(chroma, bchroma, beats, st.duration)
+    res = align_chart(chart, C, B, times, cfg.chords, beat_loudness(st, cfg.hop, beats))
+    chords = [{"c": c["c"], "s": c["s"], "e": c["e"], "flag": c["flag"], "confirmed": False} for c in res.chords]
+    return {
+        "song": song,
+        "source": "tekst",
+        "transpose": res.transpose,
+        "reviewed": False,
+        "chords": chords,
+        "sections": res.sections,
+        "beat_grid": [round(float(t), 3) for t in beats.times],
+        "align": {"score_margin": res.score_margin, "flagged": sum(c["flag"] for c in chords)},
+        "warnings": res.warnings,
+        "lines": chart_lines(chart, res.transpose),
+    }
+
+
+def load_draft(song: str, p: Paths) -> dict | None:
+    _, chart_path, gt_path = song_paths(song, p)
+    if not gt_path.exists():
+        return None
+    data = read_json(gt_path)
+    pending = set(data.get("pending", []))
+    data["chords"] = [{**c, "flag": i in pending, "confirmed": i not in pending} for i, c in enumerate(data["chords"])]
+    data.setdefault("warnings", [])
+    data["lines"] = chart_lines(read_chart(chart_path), data.get("transpose", 0))
+    return data
+
+
+def save_ground_truth(data: dict, p: Paths, *, confirm: bool) -> Path:
+    pending = [i for i, c in enumerate(data["chords"]) if c.get("flag") and not c.get("confirmed")]
+    if confirm and pending:
+        raise ValueError(f"Ostalo je {len(pending)} nepotvrđenih akorada; potvrdi ih prije potvrde pjesme")
+    out = {
+        "song": data["song"],
+        "source": data.get("source", "tekst"),
+        "transpose": data.get("transpose", 0),
+        "reviewed": bool(confirm),
+        "chords": [{"c": c["c"], "s": round(float(c["s"]), 3), "e": round(float(c["e"]), 3)} for c in data["chords"]],
+        "sections": data.get("sections", []),
+        "beat_grid": data.get("beat_grid", []),
+        "align": data.get("align", {}),
+    }
+    if not confirm:
+        out["pending"] = pending
+    gt_dir = Path(p.gt)
+    gt_dir.mkdir(parents=True, exist_ok=True)
+    path = gt_dir / f"{data['song']}.json"
+    if path.exists():
+        archive = gt_dir / ".arhiva"
+        archive.mkdir(exist_ok=True)
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        target = archive / f"{data['song']}-{stamp}.json"
+        n = 2
+        while target.exists():
+            target = archive / f"{data['song']}-{stamp}-{n}.json"
+            n += 1
+        shutil.copy2(path, target)
+    path.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+    return path

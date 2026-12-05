@@ -137,17 +137,25 @@ def align_chart(chart: Chart, C: np.ndarray, B: np.ndarray, times: np.ndarray, p
 
     segs = _segments(path, labels, times)
 
-    # sigurnost: dodijeljeni akord prema najboljem od osnovnih šablona (dur/mol/7) na istim dobama
+    # sigurnost: dodijeljeni akord prema najboljem DRUGOM osnovnom šablonu (dur/mol/7) na istim dobama
+    from engine.evaluate import to_mirex
+
     Tm, tl = chord_templates(p)
-    best_any = chord_scores(C, B, Tm, np.array([r for _, r in tl]), p).max(axis=0)
+    basic = chord_scores(C, B, Tm, np.array([r for _, r in tl]), p)
+    basic_keys = [to_mirex(name) for name, _ in tl]
     E = _emissions(labels, C, B, p, loudness)
-    per_beat = E[path, np.arange(T)] - best_any
-    chord_segs = [s for s in segs if s["c"] not in ("X", "N")]
-    conf = {id(s): float(per_beat[s["beats"]].mean()) for s in chord_segs}
+    assigned = E[path, np.arange(T)]
+    per_beat = assigned - basic.max(axis=0)
+    conf = {}
+    for s in segs:
+        if s["c"] in ("X", "N"):
+            continue
+        others = [i for i, k in enumerate(basic_keys) if k != to_mirex(s["c"])]
+        conf[id(s)] = float((assigned[s["beats"]] - basic[np.ix_(others, s["beats"])].max(axis=0)).mean())
     cutoff = np.quantile(list(conf.values()), FLAG_QUANTILE) if conf else 0.0
     for s in segs:
         c = conf.get(id(s))
-        s["flag"] = c is not None and (c < 0 or c <= cutoff)
+        s["flag"] = c is not None and (c < 0 or c < cutoff)
 
     warnings = []
     if T >= MISMATCH_WINDOW:
