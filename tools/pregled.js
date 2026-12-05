@@ -90,7 +90,23 @@ const GL = (() => {
     return i >= 0 && i < ch.length && ch[i].c !== "X" ? i : -1;
   }
 
-  return {setBoundary, pushBoundary, setTextStart, setTextEnd, tapStartIndex, confirmAll, resizeEdge, confirmTarget};
+  // Briše akord i: njegovo vrijeme dobija prethodni (prvi: sljedeći). Ako se tako sretnu dva ista akorda
+  // iz istog dijela, spoje se. Vraća indeks akorda koji je preuzeo vrijeme, ili -1.
+  function deleteChord(ch, i) {
+    if (ch.length < 2 || i < 0 || i >= ch.length) return -1;
+    const k = i > 0 ? i - 1 : 0;
+    if (i > 0) ch[i - 1].e = ch[i].e; else ch[1].s = ch[0].s;
+    ch.splice(i, 1);
+    const a = ch[k], b = ch[k + 1];
+    if (b && a.c === b.c && a.sec === b.sec) {
+      a.e = b.e; a.confirmed = !!(a.confirmed && b.confirmed); a.flag = !!(a.flag || b.flag);
+      ch.splice(k + 1, 1);
+    }
+    return k;
+  }
+
+  return {setBoundary, pushBoundary, setTextStart, setTextEnd, tapStartIndex, confirmAll, resizeEdge, confirmTarget,
+          deleteChord};
 })();
 
 if (typeof module !== "undefined") module.exports = GL;

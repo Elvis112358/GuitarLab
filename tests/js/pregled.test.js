@@ -101,3 +101,34 @@ test("while playing, confirm targets the chord that is sounding, not the selecte
   assert.strictEqual(GL.confirmTarget(ch, true, 0.5, 2), -1);    // svira dio van teksta: ništa
   assert.strictEqual(GL.confirmTarget(ch, false, 0.5, -1), -1);  // ništa izabrano
 });
+
+test("deleting a chord gives its time to the previous one", () => {
+  const ch = mk(["Bm", 0, 2], ["F#", 2, 4], ["E", 4, 6]);
+  assert.strictEqual(GL.deleteChord(ch, 1), 0);
+  assert.deepStrictEqual(shape(ch), [["Bm", 0, 4], ["E", 4, 6]]);
+});
+
+test("deleting the first chord gives its time to the next one", () => {
+  const ch = mk(["Bm", 0, 2], ["F#", 2, 4]);
+  assert.strictEqual(GL.deleteChord(ch, 0), 0);
+  assert.deepStrictEqual(shape(ch), [["F#", 0, 4]]);
+});
+
+test("equal neighbours in the same section merge after a delete", () => {
+  const ch = mk(["D", 0, 2], ["Em", 2, 3], ["D", 3, 5], ["A", 5, 6]);
+  ch[0].confirmed = true; ch[2].flag = true;
+  assert.strictEqual(GL.deleteChord(ch, 1), 0);
+  assert.deepStrictEqual(shape(ch), [["D", 0, 5], ["A", 5, 6]]);
+  assert.strictEqual(ch[0].confirmed, false);   // spojeni je potvrđen samo ako su oba bila
+  assert.strictEqual(ch[0].flag, true);
+});
+
+test("equal neighbours in different sections stay apart; the last chord cannot be deleted", () => {
+  const ch = mk(["D", 0, 2], ["Em", 2, 3], ["D", 3, 5]);
+  ch[2].sec = 1;
+  GL.deleteChord(ch, 1);
+  assert.deepStrictEqual(shape(ch), [["D", 0, 3], ["D", 3, 5]]);
+  const one = mk(["D", 0, 2]);
+  assert.strictEqual(GL.deleteChord(one, 0), -1);
+  assert.strictEqual(one.length, 1);
+});

@@ -166,3 +166,33 @@ def test_reload_realigns_when_chords_change(candidate):
         chart.write_text(before, encoding="utf-8")
     assert kept is False
     assert all(c["confirmed"] is False for c in data["chords"])
+
+
+def _delete(data, i):
+    """Kao GL.deleteChord na stranici: vrijeme izbrisanog dobija prethodni akord."""
+    data["chords"][i - 1]["e"] = data["chords"][i]["e"]
+    del data["chords"][i]
+    data["deleted"] = data.get("deleted", 0) + 1
+    return data
+
+
+def test_draft_with_deleted_chord_keeps_sections(tmp_path):
+    p, _ = make_song(tmp_path)
+    data = _confirm_all(build_candidate(SONG, p, AnalysisConfig()))
+    real = [i for i, c in enumerate(data["chords"]) if c["c"] != "X"]
+    secs_before = [c["sec"] for c in data["chords"]]
+    data = _delete(data, real[1])
+    save_ground_truth(data, p, confirm=False)
+    draft = load_draft(SONG, p)
+    assert [c["sec"] for c in draft["chords"]] == secs_before[:real[1]] + secs_before[real[1] + 1:]
+    assert draft["deleted"] == 1
+
+
+def test_reload_keeps_work_after_a_deleted_chord(candidate):
+    from tools.groundtruth import reload_chart
+    p, _, cand = candidate
+    real = [i for i, c in enumerate(cand["chords"]) if c["c"] != "X"]
+    old = _delete(_confirm_all(cand), real[2])
+    data, kept = reload_chart(old, SONG, p, AnalysisConfig())
+    assert kept is True
+    assert [(c["c"], c["s"], c["e"]) for c in data["chords"]] == [(c["c"], c["s"], c["e"]) for c in old["chords"]]

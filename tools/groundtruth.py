@@ -133,13 +133,23 @@ def reload_chart(old: dict | None, song: str, p: Paths, cfg: AnalysisConfig) -> 
     chart = read_chart(chart_path)
     if old and old.get("chords"):
         t = old.get("transpose", 0)
-        want = [transpose_label(c.label, t % 12) for c in chart.chords]
-        if want == [c["c"] for c in old["chords"] if c["c"] != "X"]:
+        want = [(transpose_label(c.label, t % 12), c.section) for c in chart.chords]
+        have = [(c["c"], c.get("sec", -1)) for c in old["chords"] if c["c"] != "X"]
+        same = [w for w, _ in want] == [h for h, _ in have]
+        deleted = len(want) - len(have) == old.get("deleted", 0) > 0 and _subsequence(have, want)
+        if same or deleted:  # isti akordi, ili su tačno toliko izbrisani na stranici
             data = copy.deepcopy(old)
-            _attach_sections(data["chords"], chart)
+            if same:
+                _attach_sections(data["chords"], chart)
+                data["deleted"] = 0  # izbrisani su sad izbačeni i iz akordi.txt
             data["lines"] = chart_lines(chart, t)
             return data, True
     return build_candidate(song, p, cfg), False
+
+
+def _subsequence(have: list, want: list) -> bool:
+    it = iter(want)
+    return all(any(h == w for w in it) for h in have)
 
 
 def load_draft(song: str, p: Paths) -> dict | None:
@@ -151,7 +161,13 @@ def load_draft(song: str, p: Paths) -> dict | None:
     data["chords"] = [{**c, "flag": i in pending, "confirmed": i not in pending} for i, c in enumerate(data["chords"])]
     data.setdefault("warnings", [])
     chart = read_chart(chart_path)
-    _attach_sections(data["chords"], chart)
+    secs = data.pop("secs", None)
+    real = sum(c["c"] != "X" for c in data["chords"])
+    if real != len(chart.chords) and secs and len(secs) == len(data["chords"]):
+        for c, sec in zip(data["chords"], secs):  # akordi izbrisani na stranici: dijelovi iz nacrta
+            c["sec"] = sec
+    else:
+        _attach_sections(data["chords"], chart)
     data["lines"] = chart_lines(chart, data.get("transpose", 0))
     return data
 
@@ -195,6 +211,8 @@ def save_ground_truth(data: dict, p: Paths, *, confirm: bool) -> Path:
     }
     if not confirm:
         out["pending"] = pending
+        out["secs"] = [c.get("sec", -1) for c in data["chords"]]  # samo nacrt: dio teksta za svaki akord
+        out["deleted"] = int(data.get("deleted", 0))              # koliko je akorada iz teksta izbrisano
     gt_dir = Path(p.gt)
     gt_dir.mkdir(parents=True, exist_ok=True)
     path = gt_dir / f"{data['song']}.json"
