@@ -17,6 +17,10 @@ from engine.evaluate import is_chord_label, to_mirex
 _HEADER = re.compile(r"^\s*\[(.+?)\]\s*$")
 _METER = re.compile(r"^\s*takt\s*:\s*(\d+)\s*/\s*(\d+)\s*$", re.IGNORECASE)
 _TOKEN = re.compile(r"\S+")
+# Token koji izgleda kao akord (i kad ga rječnik ne zna): korijen + uobičajeni nastavci.
+# „Bio“, „Da“, „Ali“ nisu akordi jer slova iza korijena nisu nastavci akorda.
+_SHAPE = re.compile(r"^(N\.C\.|[A-H][#b]?(m|maj|min|dim|aug|sus|add|M|\+|-|°|ø|#|b|\d|\(|\))*(/[A-H][#b]?)?)$")
+_HOLD = re.compile(r"^[-/.%]+$")  # „Bm - - - F#“: crtice drže akord
 
 
 class ChartError(ValueError):
@@ -117,18 +121,21 @@ def parse_chart(text: str) -> Chart:
             chords.extend(bar)
             current().lines.append(ChartLine([(c.col, c.label) for c in bar], None))
             continue
-        tokens = list(_TOKEN.finditer(line))
-        known = [is_chord_label(t.group()) for t in tokens]
-        if all(known):
+        tokens = [t for t in _TOKEN.finditer(line) if not _HOLD.match(t.group())]
+        shaped = [is_chord_label(t.group()) or bool(_SHAPE.match(t.group())) for t in tokens]
+        # Većina tokena liči na akord; kod neriješenog („E da“ / „Bm Fxx“) red s malim slovom je tekst.
+        tie = 2 * sum(shaped) == len(shaped) and not any(t.group()[0].islower() for t in tokens)
+        if tokens and (sum(shaped) > len(shaped) / 2 or tie):
+            # Red akorda: svaki token mora biti poznat akord, inače greška (nikad tiho preskakanje).
+            bad = next((t for t in tokens if not is_chord_label(t.group())), None)
+            if bad is not None:
+                raise ChartError(f"red {lineno}, kolona {bad.start() + 1}: nepoznat akord '{bad.group()}'")
             flush()
             current()
             row = [ChartChord(_label(t.group()), lineno, t.start(), len(sections) - 1) for t in tokens]
             chords.extend(row)
             pending = ChartLine([(c.col, c.label) for c in row], None)
             continue
-        if sum(known) > len(known) / 2:
-            bad = next(t for t, k in zip(tokens, known) if not k)
-            raise ChartError(f"red {lineno}, kolona {bad.start() + 1}: nepoznat akord '{bad.group()}'")
         if pending is not None:
             pending.lyric = line
             flush()
@@ -143,5 +150,7 @@ def parse_chart(text: str) -> Chart:
 def read_chart(path: Path) -> Chart:
     try:
         return parse_chart(Path(path).read_text(encoding="utf-8-sig"))
+    except UnicodeDecodeError:
+        raise ChartError(f"{path}: fajl nije u UTF-8 kodiranju; sačuvaj ga kao UTF-8") from None
     except ChartError as e:
         raise ChartError(f"{path}: {e}") from None

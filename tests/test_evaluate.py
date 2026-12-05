@@ -105,3 +105,11 @@ def test_read_json_bom(tmp_path):
     assert read_json(good) == {"x": 1}
     with pytest.raises(ValueError, match="pokvaren.json"):
         read_json(bad)
+
+
+def test_read_json_non_utf8_names_file(tmp_path):
+    from engine.jsonio import read_json
+    f = tmp_path / "pjesma.json"
+    f.write_text('{"song": "šuma"}', encoding="cp1250")
+    with pytest.raises(ValueError, match="pjesma.json.*UTF-8"):
+        read_json(f)
