@@ -36,6 +36,33 @@ Svi modeli se pokreću preko `audio-separator` (MIT; Demucs i RoFormer `.ckpt`, 
 ## Backing track bez gitare
 Kod modela sa zasebnom gitarom to je samo zbir ostalih traka (ili `mix − gitara`). Kvalitet direktno zavisi od gitara SDR-a: s Demucs 6s ostaju čujni tragovi gitare, a s RoFormerom (8–9 dB) je skoro čisto. U aplikaciji bi to bio dugme „Utišaj gitaru“ u mikseru. Licence se moraju provjeriti prije nego takav model uđe u aplikaciju za druge: Demucs je MIT, za ostale je nejasno.
 
+## Rezultati probe (2026-12-05, Bajaga potvrđena, Smak privremena referenca)
+Model v3, dur/mol. Udarci su isti za sve (iz DSP mixa), pa razlike dolaze samo od traka.
+
+| Trake / izmjena | Bajaga | Smak | Prosjek |
+|---|---|---|---|
+| DSP (sadašnje), v3 | 77,8 | 76,7 | 77,3 |
+| DSP, bas glasa i za kvintu (w5 0,8, w3 0,3, `bass_weight` 0,4) | 79,2 | 79,0 | **79,1** |
+| Demucs 6s, v3 | 58,9 | 82,8 | 70,9 |
+| Demucs 6s, bas i za kvintu, chroma C2–C6 | 70,7 | 84,2 | 77,4 |
+| RoFormer SW, v3 | 61,7 | 81,9 | 71,8 |
+| RoFormer SW, bas i za kvintu (`bass_weight` 0,4) | 73,4 | 83,6 | 78,5 |
+| RoFormer SW, bas i za kvintu, chroma C2–C6 | 72,4 | 84,6 | 78,5 |
+
+Vrijeme na ovom računaru: Demucs 4–6 min po pjesmi, RoFormer SW 26–33 min.
+
+Nalazi:
+- **Bas kao korijen vara kod obrtaja.** Na Bajagi pravi bas svira A ispod kratkih D akorada (D/A, Elvis potvrdio). DSP „bas“ je bio niski opseg svega, pa je D tamo bio jači i greška se nije vidjela. Kad bas glasa i za akord čiji je kvinta, popravlja se na svim trakama (+2 do +12).
+- **Udio energije traka se čita iz signala.** Gitara nosi 1,9% (Demucs) do 5,3% (RoFormer) Bajage, a 37,5% Smaka. Pratnja Bajage je ukupno 9–12%, a vokal 52–56%.
+- **Model za razdvajanje pomaže pjesmi u kojoj gitara nosi akord** (Smak +5 do +8), **a odmaže pjesmi s tihom pratnjom** (Bajaga −6 do −8 u odnosu na DSP). Kod Bajage melodija iz vokala vraća dio (Demucs 58,9 → 68,1, RoFormer 61,7 → 71,4).
+- **RoFormer je za akorde tek malo bolji od Demucsa** (+1), a šest puta sporiji. Za čistoću gitare i backing tracka presuđuje uho.
+- Bez basa i bez vokala (samo gitara) akordi su loši na obje pjesme (43–62). Bas nosi korijen i treba ga zadržati, ali kao glas za ton akorda, ne kao zakon.
+
+Sljedeće (redom, na više pjesama, batch2):
+1. Bas glasa za ton akorda: kandidat za v4. Prvo se mjeri na batch2 i Sinanu.
+2. Miješanje traka po udjelu energije: kad je pratnja tiha, dodati vokal.
+3. Model za razdvajanje u pipeline (Demucs, MIT) tek kad 1. i 2. budu bolji od DSP-a na većini pjesama.
+
 ## Prijedlog za UI (Elvis, 2026-12-05)
 U mikseru playera izbor: **Sve · Samo gitara · Bez gitare · Bez vokala (karaoke)**.
 - Gitara ima smisla samo kad je glavna. Aplikacija to zna iz udjela energije gitarske trake (Bajaga 1,9%, Smak 37,6%). Ispod praga (npr. 10%, odrediti na više pjesama) dugmad za gitaru su siva, uz natpis „gitara je u ovoj pjesmi tiha“.
