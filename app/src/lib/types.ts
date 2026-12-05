@@ -40,7 +40,7 @@ export interface Chord {
 
 export interface ChartLine {
   chords: [number, string][]; // [kolona, oznaka u tonalitetu snimka]
-  lyric: string;
+  lyric: string | null; // null u instrumentalnim redovima
 }
 
 export interface ChartSection {

@@ -1,6 +1,7 @@
 <script lang="ts">
   import Nav from "./components/Nav.svelte";
   import Biblioteka from "./screens/Biblioteka.svelte";
+  import Player from "./screens/Player.svelte";
   import { parseHash, type Route } from "./lib/router";
 
   let route: Route = $state(parseHash(location.hash));
@@ -15,6 +16,8 @@
 <main>
   {#if route.name === "biblioteka"}
     <Biblioteka />
+  {:else if route.name === "player"}
+    {#key route.id}<Player id={route.id} />{/key}
   {:else}
     <p class="muted">{route.name}: {route.id}</p>
   {/if}

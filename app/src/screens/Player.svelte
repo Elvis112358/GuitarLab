@@ -1,0 +1,199 @@
+<script lang="ts">
+  import { onDestroy } from "svelte";
+  import * as api from "../lib/api";
+  import type { PlayerData } from "../lib/types";
+  import { href } from "../lib/router";
+  import { keyName } from "../lib/library/view";
+  import { Transport } from "../lib/audio/transport";
+  import { gains, load as loadMix, TRACKS, type MixState, type Track } from "../lib/audio/mixer";
+  import { nowAndNext, playable } from "../lib/player/chords";
+  import { activeToken, tokenMap } from "../lib/player/lyrics";
+  import { secs } from "../lib/player/format";
+  import TransportBar from "../components/Transport.svelte";
+  import ChordCard from "../components/ChordCard.svelte";
+  import Mixer from "../components/Mixer.svelte";
+  import Lyrics from "../components/Lyrics.svelte";
+  import SongFlow from "../components/SongFlow.svelte";
+
+  let { id }: { id: string } = $props();
+
+  let data = $state<PlayerData | null>(null);
+  let error = $state("");
+  let loading = $state("");
+  let notice = $state("");
+  let ready = $state(false);
+  let playing = $state(false);
+  let time = $state(0);
+  let duration = $state(0);
+  let rate: 0.5 | 0.75 | 1 = $state(1);
+  let loopA = $state<number | null>(null);
+  let loopB = $state<number | null>(null);
+  let tracks: Track[] = $state([]);
+  let mix = $state<MixState | null>(null);
+
+  const tr = new Transport();
+  tr.onend = () => { playing = false; time = tr.time(); };
+  let raf = 0;
+  const tick = () => {
+    time = tr.time();
+    if (tr.playing) raf = requestAnimationFrame(tick);
+  };
+
+  const chords = $derived(data ? playable(data.chords) : []);
+  const nn = $derived(nowAndNext(chords, time, 3));
+  const tokens = $derived(data ? tokenMap(data) : new Map());
+  const active = $derived(data ? activeToken(data, tokens, time) : null);
+  const flagged = $derived(data ? data.chords.filter((c) => c.flag).length : 0);
+
+  async function open(songId: string) {
+    error = ""; ready = false;
+    try {
+      const d = await api.player(songId);
+      data = d;
+      const stems = d.stems.filter((s): s is { name: Track; url: string } => (TRACKS as readonly string[]).includes(s.name));
+      const urls: Record<string, string> = stems.length ? Object.fromEntries(stems.map((s) => [s.name, s.url])) : { audio: d.audio };
+      loading = stems.length ? `Učitavam trake 0/${stems.length}` : "Učitavam pjesmu";
+      await tr.load(urls, (done, total) => { if (stems.length) loading = `Učitavam trake ${done}/${total}`; });
+      tracks = stems.map((s) => s.name);
+      if (tracks.length) {
+        mix = loadMix(songId, tracks);
+        tr.setGains(gains(mix, tracks));
+      }
+      duration = tr.duration;
+      ready = true;
+    } catch (e) {
+      error = e instanceof api.ApiError ? e.message : `Pjesma se ne može učitati: ${(e as Error).message}`;
+    } finally {
+      loading = "";
+    }
+  }
+  $effect(() => { open(id); });
+  onDestroy(() => { cancelAnimationFrame(raf); tr.dispose(); tr.ctx.close(); });
+
+  async function toggle() {
+    if (!ready) return;
+    if (tr.playing) { tr.pause(); playing = false; time = tr.time(); return; }
+    await tr.play();
+    playing = true;
+    raf = requestAnimationFrame(tick);
+  }
+  function seek(t: number) {
+    tr.seek(t);
+    time = tr.time();
+  }
+  function setRate(r: 0.5 | 0.75 | 1) { rate = r; tr.setRate(r); }
+  function loop() {
+    if (loopA === null) loopA = tr.time();
+    else if (loopB === null) {
+      const t = tr.time();
+      if (t <= loopA) { loopA = t; return; }
+      loopB = t;
+    } else { loopA = null; loopB = null; }
+    tr.setLoop(loopB === null ? null : loopA, loopB);
+    time = tr.time();
+  }
+  async function job(vrsta: "razdvajanje" | "analiza") {
+    try {
+      await api.startJob(id, vrsta);
+      notice = vrsta === "razdvajanje" ? "Razdvajanje traka je pokrenuto. Napredak se vidi u biblioteci." : "Analiza je pokrenuta. Napredak se vidi u biblioteci.";
+    } catch (e) {
+      notice = (e as Error).message;
+    }
+  }
+  function onkey(e: KeyboardEvent) {
+    if (e.code !== "Space" || e.repeat) return;
+    const el = e.target as HTMLElement;
+    if (el.closest("input, select, textarea, [contenteditable]")) return;
+    e.preventDefault();
+    toggle();
+  }
+</script>
+
+<svelte:window onkeydown={onkey} />
+
+{#if error}
+  <p class="error" role="alert">{error}</p>
+  <a class="btn" href="#/">Nazad u biblioteku</a>
+{:else if data}
+  <div class="player">
+    <header>
+      <div class="title">
+        <h1>{data.title}</h1>
+        <p class="muted">{data.artist || "Nepoznat izvođač"}</p>
+      </div>
+      <dl>
+        <div><dt>Tonalitet</dt><dd>{keyName(data.key)}</dd></div>
+        <div><dt>Tempo</dt><dd>{data.tempo ? `${data.tempo} BPM` : "–"}</dd></div>
+        <div><dt>Štimanje</dt><dd>EADGBE</dd></div>
+      </dl>
+      {#if data.akordi !== "nema"}<a class="btn" href={href({ name: "editor", id: data.id })}>Uredi akorde</a>{/if}
+    </header>
+
+    <TransportBar {playing} {time} {duration} {rate} {loopA} {loopB} disabled={!ready}
+      ontoggle={toggle} onseek={seek} onrate={setRate} onloop={loop} />
+    {#if loading}<p class="muted" role="status">{loading}…</p>{/if}
+    {#if notice}<p role="status">{notice}</p>{/if}
+
+    <div class="mid">
+      {#if chords.length}
+        <section aria-label="Akordi" class="chords">
+          {#if nn.now}<ChordCard chord={nn.now} big when="još {secs(nn.left)}" />
+          {:else}<div class="card-empty"><p class="muted">Sada</p><p class="dash">–</p></div>{/if}
+          <div class="next">
+            {#each nn.next as n, i}
+              <ChordCard chord={n.chord} when="za {secs(n.in)}" dim={[1, 0.8, 0.65][i]} />
+            {/each}
+          </div>
+        </section>
+      {:else}
+        <section class="empty panel">
+          <p>Pjesma još nema akorde.</p>
+          <button class="btn pri" type="button" onclick={() => job("analiza")}>Analiziraj</button>
+        </section>
+      {/if}
+      {#if tracks.length && mix}
+        <Mixer id={data.id} {tracks} bind:mix onchange={(g) => tr.setGains(g)} />
+      {:else if ready}
+        <section class="empty panel" aria-label="Trake">
+          <h2 class="label">Trake</h2>
+          <p class="muted">Trake nisu razdvojene, pa svira cijela pjesma.</p>
+          <button class="btn" type="button" onclick={() => job("razdvajanje")}>Razdvoji trake</button>
+        </section>
+      {/if}
+    </div>
+
+    {#if flagged}
+      <p class="flagnote"><span class="q" aria-hidden="true">?</span>Nesiguran akord: analiza nije sigurna, poslušaj i provjeri. U pjesmi ih je {flagged}.
+        <a href={href({ name: "editor", id: data.id })}>Provjeri ih u editoru</a></p>
+    {/if}
+
+    {#if data.lines?.length}<Lyrics lines={data.lines} {active} />{/if}
+    <SongFlow sections={data.sections} {time} onseek={seek} />
+  </div>
+{:else}
+  <p class="muted" role="status">Učitavam pjesmu…</p>
+{/if}
+
+<style>
+  .player { display: flex; flex-direction: column; gap: 18px; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; }
+  .title { flex: 1 1 360px; min-width: 0; }
+  h1 { margin: 0; font-family: var(--f-head); font-weight: 700; font-size: 30px; line-height: 1.1; }
+  .title p { margin: 2px 0 0; font-size: 14px; }
+  dl { display: flex; gap: 24px; margin: 0; }
+  dt { font-size: 13px; color: var(--muted); }
+  dd { margin: 0; font-weight: 600; font-size: 17px; }
+  .btn { min-height: 44px; }
+  .mid { display: flex; flex-wrap: wrap; gap: 18px; align-items: stretch; }
+  .chords { flex: 999 1 640px; min-width: 0; display: flex; gap: 14px; align-items: flex-end; }
+  .next { flex: 1 1 0; min-width: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .card-empty { flex: none; width: 200px; padding: 14px 18px; border-radius: 10px; border: 2px solid var(--line); }
+  .card-empty p { margin: 0; }
+  .dash { font-family: var(--f-head); font-size: 64px; line-height: 1; color: var(--muted); }
+  .empty { flex: 1 1 300px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+  .empty p { margin: 0; }
+  .flagnote { margin: -4px 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 14px; color: var(--muted); }
+  .flagnote a { color: var(--text); }
+  .q { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; border: 1.5px dashed var(--text); color: var(--text); font-weight: 700; font-size: 13px; }
+  .error { color: var(--err); }
+</style>
