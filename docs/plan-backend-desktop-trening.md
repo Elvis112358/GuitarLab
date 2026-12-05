@@ -53,10 +53,23 @@ Nalog treba samo za Zajednicu i saradnju. Analiza i vježba rade bez prijave.
 4. Na kraju pokaže tabelu prije/poslije po pjesmi i A/B player. Elvis prihvata: model se izvozi u ONNX i ide u manifest (dio 1).
 Ako agent misli da treba promijeniti kod, piše prijedlog i čeka Elvisovo odobrenje.
 
+## 5. Guitar Pro kao drugi izvor provjerenih podataka (dodano 2026-12-05)
+Elvis ima kod sebe zbirku Guitar Pro fajlova (mješano .gp3–5 i novije), skinutu ranije, vjerovatno besplatne transkripcije korisnika. Koriste se samo interno, za učenje i mjerenje; fajlovi se ne objavljuju niti dijele. Prije komercijalne upotrebe modela provjeriti licencu. Masovno preuzimanje sa sajtova ne pravimo.
+
+**Zašto vrijedi:** GP fajl ima mnogo više od akorada: taktove, svaku notu gitare i basa s **žicom i pragom**, solo dionice i često nazive akorada. Iz toga učimo i mjerimo akorde, note (basic-pitch) i izbor žice/praga (`engine/fretboard.py`). Tekst s akordima ostaje drugi izvor, s tekstom i akordima koje je Elvis provjerio. **Oba izvora pune isti format `ground_truth`**, a agent uči na oba.
+
+**Kako:**
+1. **Čitanje:** `engine/sources/gp.py` čita .gp3/.gp4/.gp5 preko PyGuitarPro: tempo, taktovi (s raspisanim ponavljanjima), note po traci (žica, prag, MIDI, početak i trajanje u dobama), nazivi akorada. Novije .gpx/.gp se prvo pretvore u .gp5 (Guitar Pro ili TuxGuitar, skriptom ili ručno). Skripta `tools/gp_inventar.py` prođe Elvisovu zbirku i napravi spisak: naziv, izvođač, verzija, trake, ima li nazive akorada.
+2. **Uparivanje s mp3:** GP fajl nema vremena konkretnog snimka. Iz GP nota napravimo chromu po dobama, iz mp3 chromu po udarcima, pa ih poravnamo DTW-om (kao „Tvoj snimak“). Rezultat je vrijeme svakog takta, akorda i note u snimku. Loše poravnanje (visok trošak puta, druga verzija pjesme) se odbaci ili pošalje Elvisu na pregled u playeru.
+3. **Akordi:** nazivi iz GP-a, a gdje ih nema, izvedu se iz nota svih traka po taktu i označe kao „izvedeno“ (mjere se odvojeno, jer su manje pouzdani).
+4. **Prošireni `ground_truth`:** uz `chords` i `beats` dolaze `downbeats` i `notes` (traka gitara/bas, s, e, midi, žica, prag) te `source: "gp" | "tekst"`.
+5. **Mjerenje:** `eval.py` dobija note (`mir_eval.transcription`) i tačnost pozicija (ista žica i prag), uz izvještaj po izvoru.
+
 ## Redoslijed
 1. Engine kao paket + konfiguracija parametara + `eval.py` (osnova za sve ostalo).
 2. Format `akordi.txt`, parser i poravnanje u `ground_truth` (Elvis daje 10 pjesama).
-3. Agent za trening, prvo Optuna, onda fino učenje.
+2b. Guitar Pro izvor: inventar zbirke, čitač, poravnanje s mp3, prošireni `ground_truth` i `eval.py` (note, pozicije). Za pjesme iz zbirke Elvis daje mp3.
+3. Agent za trening na oba izvora, prvo Optuna, onda fino učenje (akordi, pa note i pozicije).
 4. Desktop ljuska (pywebview), lokalna biblioteka, preuzimanje modela po manifestu.
 5. Server: Google prijava, verzije i revizije, pa prijedlozi, komentari, glasovi, kolekcije, obavještenja.
 6. Tvoj snimak (beat_map + DTW).

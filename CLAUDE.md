@@ -90,6 +90,7 @@ Detaljan plan: `docs/plan-backend-desktop-trening.md`.
 - **Server:** FastAPI + Postgres (Alembic), mali VPS ili Fly.io. Samo nalozi, akorde s tekstom (revizije), `beat_map` za poravnanje tuđeg snimka, prijedlozi, kolaboratori, komentari, glasovi, kolekcije, obavještenja. Ne prima audio i ne pokreće model.
 - **Prijava:** Google, OAuth 2.0 za instalirane aplikacije (sistemski preglednik, PKCE, loopback na 127.0.0.1). Server provjerava Google ID token i izdaje svoj JWT (15 min) i refresh token (30 dana, u Windows Credential Manageru preko `keyring`). Nalog treba samo za Zajednicu i saradnju.
 - **Agent za trening** (samo kod Elvisa): 10 pjesama + provjereni akordi s tekstom (format editora) → poravnanje u `ground_truth/` → agent sam podešava parametre (Optuna) i fino uči mali model za akorde (transpozicija u 12 tonaliteta), mjereno uvijek na neviđenoj pjesmi (uči na 9, mjeri na 10.). Na kraju tabela prije/poslije i A/B player; Elvis prihvata ili odbija. Kod agent mijenja samo uz Elvisovo odobrenje.
+- **Guitar Pro kao drugi izvor** (odlučeno 2026-12-05): Elvisova lokalna zbirka GP fajlova (mješano .gp3–5 i novije) koristi se samo interno za učenje i mjerenje, ne objavljuje se i ne dijeli; bez masovnog preuzimanja sa sajtova; prije komercijalne upotrebe modela provjeriti licencu. GP se poravna s mp3 DTW-om i puni isti `ground_truth` (akordi, taktovi, note sa žicom i pragom, `source`). Agent uči na oba izvora.
 
 ## Sljedeći korak
 Dizajn je gotov (prva verzija). Redom, svaka faza s vlastitim detaljnim planom prije kodiranja:
