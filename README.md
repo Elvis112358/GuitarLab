@@ -54,7 +54,7 @@ Provjereni akordi idu u `ground_truth/<pjesma>.json` (format u `engine/evaluate.
 
 ### Provjereni akordi (ground truth)
 
-Za svaku pjesmu: `training/<pjesma>/audio.mp3` i `training/<pjesma>/akordi.txt` (folder `training/` se ne commita: audio i tekstovi su zaštićeni autorskim pravom). Format `akordi.txt`:
+Za svaku pjesmu: `training/<pjesma>/audio.mp3` i `training/<pjesma>/akordi.txt` (`akordi.txt` i `napomene.txt` se commitaju; audio, izvorni PDF/docx i `.arhiva/` ne). Format `akordi.txt`:
 
 ```
 [Strofa 1]

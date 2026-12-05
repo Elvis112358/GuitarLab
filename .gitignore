@@ -4,5 +4,7 @@ out/
 *.mp3
 __pycache__/
 .venv/
-training/
+training/**/*.pdf
+training/**/*.docx
+training/**/.arhiva/
 ground_truth/.arhiva/

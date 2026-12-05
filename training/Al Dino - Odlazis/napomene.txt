@@ -1,0 +1,3 @@
+- Akordi s crticama prebačeni iznad riječi; Gis -> G#.
+- Strofa 2 ima 4 reda, a Strofa 1 ima 5: dobila je akorde redova 1, 2, 4 i 5. Provjeri.
+- Redoslijed kao u pjesmarici: Uvod, S1, S2, Refren x2.
