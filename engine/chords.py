@@ -11,8 +11,10 @@ NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 
 
 def compute_chroma(st: Stems, hop: int, p: ChordParams) -> tuple[np.ndarray, np.ndarray]:
+    tuning = (librosa.estimate_tuning(y=st.mix, sr=st.sr, bins_per_octave=p.bins_per_octave)
+              if p.tuning_from_mix else None)
     chroma = librosa.feature.chroma_cqt(y=st.other + st.bass * p.bass_mix, sr=st.sr, hop_length=hop,
-                                        bins_per_octave=p.bins_per_octave)
+                                        bins_per_octave=p.bins_per_octave, tuning=tuning)
     bchroma = librosa.feature.chroma_cqt(y=st.bass, sr=st.sr, hop_length=hop, fmin=librosa.note_to_hz(p.bass_fmin),
                                          n_octaves=p.bass_octaves, bins_per_octave=p.bins_per_octave)
     return chroma, bchroma

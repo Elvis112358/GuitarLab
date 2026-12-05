@@ -78,11 +78,11 @@ Nalazi:
 | Ipak poželim (Demucs, GP*) | 54,5 | 54,7 | 53,1 | 52,6 |
 | **Prosjek** | 67,9 | **73,4** | 58,8 | 59,3 |
 
-Štim iz mixa je kandidat za v4: popravlja Hanku, a ostale pjesme ostaju u okviru ±1,3.
+Štim iz mixa popravlja Hanku, a ostale pjesme ostaju u okviru ±1,3. **Usvojeno kao model v4** (Elvis, 2026-12-05; `tuning_from_mix`), engine daje istu tabelu.
 
 **Skala Hanke:** Elvis čuje D E F G A B♭ C. Stabilni tonovi vokala (držani ≥ 0,25 s) to potvrđuju: D 27%, B♭ 26%, G 16%, E 12%, A 11%, C 6%, F 2%, a D# 0%. D# iz prvog brojanja dolazi samo iz kratkih prelaza i ukrasa, pa se skala mora brojati samo po stabilnim tonovima.
 
-**Filteri šuma (Demucs trake, bez ispravke štima):** oduzimanje poda šuma ne mijenja ništa (69,3 → 69,2). Glas pratnje i vokala po okviru (glasnoća · jasnoća²) daje 69,3 → 73,9: Bajaga +11, Đurđevdan +16, Libar +2, Smak −2, Hanka −3. Treba ponoviti zajedno sa štimom iz mixa i na Sinanovim Demucs trakama.
+**Filteri šuma (Demucs trake, v3, bez ispravke štima):** oduzimanje poda šuma ne mijenja ništa (69,3 → 69,2). Glas pratnje i vokala po okviru (glasnoća · jasnoća²) daje 69,3 → 73,9: Bajaga +11, Đurđevdan +16, Libar +2, Smak −2, Hanka −3. Treba ponoviti zajedno sa štimom iz mixa i na Sinanovim Demucs trakama.
 
 Sljedeće (redom, na više pjesama, batch2):
 1. ~~Bas glasa za ton akorda: kandidat za v4~~: ruši Sinanov E dur, ne usvaja se ovako. Prvo Demucs trake za Sinana, pa ponoviti mjerenje terce bez alikvota basa.

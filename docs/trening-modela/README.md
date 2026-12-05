@@ -15,6 +15,7 @@ Sve što pregled potvrđenih pjesama otkrije o greškama modela, i šta iz toga 
 | v1 | 2026-12-05 | prototip (`softmax_scale` 12, bez tonaliteta) | 69,4 | 46,5 | 99,6 |
 | v2 | 2026-12-05 | `softmax_scale` 20; tonalitet iz ocjena akorada (`chord_key`), akordi van njega −0,1 (`key_penalty`) | 77,8 | 76,7 | 0,0 |
 | v3 | 2026-12-05 | akord van tonaliteta kome se terca jasno čuje ne gubi ništa (`key_third_gate` 0,125, `heard_thirds`) | 77,8 | 76,7 | 99,6 |
+| v4 | 2026-12-05 | štim akordne chrome iz cijelog mixa, ne iz same akordne trake (`tuning_from_mix`) | 77,8 | 76,9 | 99,6 |
 
 \* Smak nije potvrđen; mjereno prema prijedlogu iz pregleda.
 \** Sinan nije potvrđen; mjereno samo na šest mjesta gdje je Elvis potvrdio E dur (v2 je tu čuo Em).
@@ -29,6 +30,8 @@ Sve što pregled potvrđenih pjesama otkrije o greškama modela, i šta iz toga 
 | Bajaga | E | 0,05 | nema ga u referenci |
 
 Prag 0,125 je sredina između Smakovog D i Sinanovog E. Margina je mala (±0,025), pa se prag mora provjeravati sa svakom novom pjesmom. Po udarcu ista mjera ne radi (previše šuma): Sinan bi se vratio, a Smak bi pao na 57.
+
+**Zašto v4.** Model je štim procjenjivao iz akordne trake, a pratnja zna zavarati tu procjenu. Kod Hanke je procjena bila −0,29 bina, a snimak je oko 0,2 polutona viši, pa je E pao prema E♭ i C dur je postao Cm (Elvis je na uho potvrdio C dur, kao u GP-u). Štim iz cijelog mixa (v3 → v4, mjereno kroz engine): Hanka do 1:40 53,7 → 92,7, Smak 76,7 → 76,9, Ipak poželim 54,5 → 54,7, Đurđevdan 42,0 → 40,7, Bajaga, Sinan E i Libar isto; prosjek sedam pjesama 67,9 → 73,4. Bas chroma je ostala kako je bila. Detalji u `razdvajanje-traka.md`.
 
 - Stara verzija se pokreće s `--config engine/verzije/v1.json` (`python -m engine analyze-stems …`), a poređenje s `python -m tools.uporedi_verzije v1 v2 [--nepregledane] [--greske]`.
 - Otvoreno: u Sinanovom uvodu (0:07–0:23) v1 čuje B7, a v2 i v3 Bm s kratkim A. Mjera terce za B je −0,10, pa ga v3 ne pušta. Elvisov pregled će reći šta je tačno.

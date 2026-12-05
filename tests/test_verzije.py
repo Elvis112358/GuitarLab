@@ -9,7 +9,7 @@ from engine.verzije import VERZIJE_DIR, latest_version, version_config, version_
 
 def test_versions_listed_in_order():
     names = version_names()
-    assert names[:3] == ["v1", "v2", "v3"]
+    assert names[:4] == ["v1", "v2", "v3", "v4"]
     assert latest_version() == names[-1]
 
 
@@ -37,6 +37,12 @@ def test_v3_lets_clearly_heard_third_through():
     c = version_config("v3").chords
     assert c.key_penalty == 0.1
     assert c.key_third_gate == 0.125
+
+
+def test_v4_takes_tuning_from_mix():
+    assert version_config("v4").chords.tuning_from_mix is True
+    for old in ("v1", "v2", "v3"):
+        assert version_config(old).chords.tuning_from_mix is False
 
 
 def test_version_files_hold_full_chord_params():

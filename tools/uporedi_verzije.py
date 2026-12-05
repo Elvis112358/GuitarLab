@@ -48,7 +48,7 @@ def compare_versions(songs: list[tuple[str, dict]], work: Path, versions: list[s
             if bk not in beats:
                 beats[bk] = track_beats(st.mix, cfg.sr, cfg.hop, cfg.beats)
             c = cfg.chords
-            ck = (cfg.sr, cfg.hop, c.bass_mix, c.bins_per_octave, c.bass_fmin, c.bass_octaves)
+            ck = (cfg.sr, cfg.hop, c.bass_mix, c.bins_per_octave, c.bass_fmin, c.bass_octaves, c.tuning_from_mix)
             if ck not in chroma:
                 chroma[ck] = compute_chroma(st, cfg.hop, c)
             est = recognize_chords(*chroma[ck], beats[bk], st.duration, c)

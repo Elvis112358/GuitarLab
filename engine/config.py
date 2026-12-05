@@ -27,6 +27,8 @@ class ChordParams:
     key_third_gate: float = 0.125     # v2: 0; akord van tonaliteta kome se terca jasno čuje (vlastita − tuđa terca,
                                       # u odnosu na korijen, kroz pjesmu) ne gubi ništa (Sinanov E dur)
     silence_ratio: float = 0.05
+    tuning_from_mix: bool = True      # v1–v3: False (štim akordne chrome iz same akordne trake); v4: iz cijelog mixa,
+                                      # jer pratnja zna zavarati procjenu (Hanka: −0,29 umjesto +0,2 polutona, C → Cm)
 
 
 @dataclass
