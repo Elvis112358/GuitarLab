@@ -129,8 +129,30 @@ const GL = (() => {
     return {kind: "warn", text: `Na traci bi se promijenilo ${plural(ch.length, "akord", "akorda", "akorada")}: ${shown}${more}${slots}`};
   }
 
+  // Oblik po broju: 1 (i 21…), 2–4 (bez 12–14), ostalo.
+  function form(n, one, few, many) {
+    const d = n % 10, h = n % 100;
+    return d === 1 && h !== 11 ? one : d >= 2 && d <= 4 && (h < 12 || h > 14) ? few : many;
+  }
+
+  // Poruka nakon rasporeda zalijepljenog teksta (odgovor /api/chart/fill).
+  function fillMessage(r) {
+    const empty = r.prazno ? `prazno ostalo ${plural(r.prazno, "mjesto", "mjesta", "mjesta")}` : "";
+    if (!r.popunjeno) return `Nijedan novi stih nije upisan${empty ? ", " + empty : ""}.`;
+    const parts = [];
+    if (r.prepoznato) parts.push(`${form(r.prepoznato, "prepoznat", "prepoznata", "prepoznato")} ${r.prepoznato} ${
+      form(r.prepoznato, "postojeći stih", "postojeća stiha", "postojećih stihova")}`);
+    parts.push(`${form(r.popunjeno, "upisan", "upisana", "upisano")} ${r.popunjeno} ${form(r.popunjeno, "novi", "nova", "novih")}`);
+    if (empty) parts.push(empty);
+    let text = parts.join(", ") + ".";
+    text = text[0].toUpperCase() + text.slice(1);
+    const left = (r.visak || []).length;
+    if (left) text += ` Bez mjesta ${form(left, "je ostao", "su ostala", "je ostalo")} ${plural(left, "stih", "stiha", "stihova")} (vidi ispod).`;
+    return text + " Pregledaj pa Primijeni.";
+  }
+
   return {setBoundary, pushBoundary, setTextStart, setTextEnd, tapStartIndex, confirmAll, resizeEdge, confirmTarget,
-          deleteChord, checkMessage};
+          deleteChord, checkMessage, fillMessage};
 })();
 
 if (typeof module !== "undefined") module.exports = GL;

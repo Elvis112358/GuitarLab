@@ -13,6 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from engine.config import AnalysisConfig, load_config
+from tools.lyricfill import fill_lyrics
 from tools.groundtruth import (MAX_CHART_TEXT, Paths, apply_chart_text, build_candidate, check_chart_text,
                                editor_text, load_draft, reload_chart, save_ground_truth, song_paths)
 
@@ -112,12 +113,20 @@ def make_server(song: str, p: Paths, cfg: AnalysisConfig, port: int = 0) -> Thre
                     return self._json(200, {**state["data"], "summary": summary})
                 if self.path == "/api/chart/text":
                     return self._json(200, {"text": editor_text(body.get("data") or state["data"], song, p)})
-                if self.path in ("/api/chart", "/api/chart/check"):
+                if self.path in ("/api/chart", "/api/chart/check", "/api/chart/fill"):
                     text = body["text"]
                     if not isinstance(text, str):
                         raise TypeError("tekst mora biti string")
                     if len(text) > MAX_CHART_TEXT:
                         return self._json(413, {"error": "Tekst je prevelik"})
+                if self.path == "/api/chart/fill":  # samo raspored u editoru; ništa se ne upisuje
+                    lyrics = body["lyrics"]
+                    if not isinstance(lyrics, str):
+                        raise TypeError("tekst pjesme mora biti string")
+                    if len(lyrics) > MAX_CHART_TEXT:
+                        return self._json(413, {"error": "Tekst pjesme je prevelik"})
+                    filled, report = fill_lyrics(text, lyrics)
+                    return self._json(200, {"text": filled, "report": report})
                 if self.path == "/api/chart/check":
                     return self._json(200, check_chart_text(text, body.get("data") or state["data"]))
                 if self.path == "/api/chart":

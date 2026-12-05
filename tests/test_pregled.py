@@ -182,3 +182,17 @@ def test_chart_check_route(server):
     status, _ = _raw_post(url + "/api/chart/check", {"data": {}, "text": "Bm"},
                           {"Content-Type": "application/json", "Origin": "https://evil.example"})
     assert status == 403
+
+
+def test_chart_fill_route_places_pasted_lyrics_without_writing(server):
+    url, p = server
+    chart = p.training / SONG / "akordi.txt"
+    before = chart.read_text(encoding="utf-8")
+    text = before.replace("drugi red teksta", "…")
+    status, body = _post(url + "/api/chart/fill", {"text": text, "lyrics": "prvi red teksta\nizmisljen novi stih\n"})
+    assert status == 200
+    assert body["report"] == {"prepoznato": 1, "popunjeno": 1, "prazno": 0, "visak": []}
+    assert "izmisljen novi stih" in body["text"] and "…" not in body["text"]
+    assert chart.read_text(encoding="utf-8") == before
+    status, _ = _post(url + "/api/chart/fill", {"text": text, "lyrics": "x\n" * 200_000})
+    assert status == 413

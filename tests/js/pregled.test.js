@@ -157,3 +157,12 @@ test("check message: parse error names the line", () => {
   const m = GL.checkMessage({error: "red 2, kolona 4: nepoznat akord 'Fxx'", line: 2});
   assert.deepStrictEqual(m, {kind: "err", text: "red 2, kolona 4: nepoznat akord 'Fxx'", line: 2});
 });
+
+test("fill message: counts and leftover lines", () => {
+  assert.strictEqual(GL.fillMessage({prepoznato: 25, popunjeno: 50, prazno: 6, visak: []}),
+    "Prepoznato 25 postojećih stihova, upisano 50 novih, prazno ostalo 6 mjesta. Pregledaj pa Primijeni.");
+  assert.strictEqual(GL.fillMessage({prepoznato: 1, popunjeno: 2, prazno: 0, visak: ["a", "b"]}),
+    "Prepoznat 1 postojeći stih, upisana 2 nova. Bez mjesta su ostala 2 stiha (vidi ispod). Pregledaj pa Primijeni.");
+  assert.strictEqual(GL.fillMessage({prepoznato: 0, popunjeno: 0, prazno: 3, visak: []}),
+    "Nijedan novi stih nije upisan, prazno ostalo 3 mjesta.");
+});
