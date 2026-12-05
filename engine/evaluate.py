@@ -12,12 +12,16 @@ from pathlib import Path
 import mir_eval
 import numpy as np
 
+from engine.jsonio import read_json  # noqa: F401  (dio javnog interfejsa)
+
 CHORD_METRICS = ("root", "majmin", "sevenths")
 COLUMNS = [("root", "Korijen"), ("majmin", "Dur/mol"), ("sevenths", "Septakordi"), ("beats", "Taktovi")]
 AVERAGE = "PROSJEK"
 
 _QUALITY = {"": "maj", "m": "min", "7": "7", "maj7": "maj7", "m7": "min7", "dim": "dim", "dim7": "dim7",
-            "aug": "aug", "sus2": "sus2", "sus4": "sus4", "6": "maj6", "m6": "min6", "9": "9", "add9": "maj(9)"}
+            "aug": "aug", "sus2": "sus2", "sus4": "sus4", "sus": "sus4", "7sus4": "sus4(b7)", "6": "maj6", "m6": "min6",
+            "6/9": "maj6(9)", "9": "9", "add9": "maj(9)", "maj9": "maj9", "m9": "min9", "m7b5": "hdim7",
+            "11": "11", "13": "13"}
 _DEGREE = ["1", "b2", "2", "b3", "3", "4", "b5", "5", "b6", "6", "b7", "7"]
 _LABEL = re.compile(r"^([A-H])([#b]?)(.*?)(?:/([A-H][#b]?))?$")
 
@@ -28,8 +32,10 @@ def _note(name: str) -> str:
 
 def to_mirex(label: str) -> str:
     label = label.strip()
-    if label == "N":
+    if label in ("N", "N.C."):
         return "N"
+    if label == "X":
+        return "X"
     m = _LABEL.match(label)
     if not m or m.group(3) not in _QUALITY:
         raise ValueError(f"Nepoznat akord: '{label}'")
@@ -40,6 +46,22 @@ def to_mirex(label: str) -> str:
                  - mir_eval.chord.pitch_class_to_semitone(root)) % 12
         out += "/" + _DEGREE[semis]
     return out
+
+
+def is_chord_label(token: str) -> bool:
+    try:
+        to_mirex(token)
+    except ValueError:
+        return False
+    return True
+
+
+def is_reviewed(gt: dict) -> bool:
+    return gt.get("reviewed") is True
+
+
+def unreviewed_songs(gt_dir: Path) -> list[str]:
+    return [p.stem for p in sorted(Path(gt_dir).glob("*.json")) if not is_reviewed(read_json(p))]
 
 
 def _intervals(segs: list[dict]) -> tuple[np.ndarray, list[str]]:
@@ -81,11 +103,13 @@ def evaluate_dir(gt_dir: Path, pred_dir: Path) -> dict[str, dict[str, float]]:
     results: dict[str, dict[str, float]] = {}
     for gt_path in sorted(Path(gt_dir).glob("*.json")):
         song = gt_path.stem
+        gt = read_json(gt_path)
+        if not is_reviewed(gt):
+            continue
         pred_path = Path(pred_dir) / song / "analysis.json"
         if not pred_path.exists():
             raise FileNotFoundError(f"Nema analize za pjesmu '{song}': {pred_path}")
-        gt = json.loads(gt_path.read_text(encoding="utf-8"))
-        analysis = json.loads(pred_path.read_text(encoding="utf-8"))
+        analysis = read_json(pred_path)
         try:
             results[song] = evaluate_song(gt, analysis)
         except ValueError as e:

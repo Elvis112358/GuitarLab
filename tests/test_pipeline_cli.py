@@ -37,7 +37,7 @@ def test_cli_unicode(tmp_path):
     assert (tmp_path / "work" / song / "analysis.json").exists()
     gt = tmp_path / "ground_truth"
     gt.mkdir()
-    (gt / f"{song}.json").write_text(json.dumps({"song": song, "chords": truth}, ensure_ascii=False), encoding="utf-8")
+    (gt / f"{song}.json").write_text(json.dumps({"song": song, "reviewed": True, "chords": truth}, ensure_ascii=False), encoding="utf-8")
     r = _run("eval.py", "--gt", str(gt), "--pred", str(tmp_path / "work"))
     assert r.returncode == 0, r.stderr
     assert song in r.stdout

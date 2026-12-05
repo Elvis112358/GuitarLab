@@ -81,7 +81,9 @@ class AnalysisConfig:
 def load_config(path: Path | None) -> AnalysisConfig:
     if path is None:
         return AnalysisConfig()
-    return AnalysisConfig.from_dict(json.loads(Path(path).read_text(encoding="utf-8")))
+    from engine.jsonio import read_json
+
+    return AnalysisConfig.from_dict(read_json(path))
 
 
 def _type_ok(value, tp) -> bool:

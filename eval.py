@@ -10,7 +10,7 @@ import json
 import sys
 from pathlib import Path
 
-from engine.evaluate import compare, evaluate_dir, format_table
+from engine.evaluate import compare, evaluate_dir, format_table, unreviewed_songs
 
 
 def main(argv=None) -> int:
@@ -36,9 +36,13 @@ def main(argv=None) -> int:
         print(f"Greška: {e}", file=sys.stderr)
         return 1
     if not results:
-        print(f"Greška: nema fajlova u {a.gt}", file=sys.stderr)
+        print(f"Greška: nema pregledanih pjesama u {a.gt}", file=sys.stderr)
         return 1
     print(format_table(results))
+    skipped = unreviewed_songs(a.gt)
+    if skipped:
+        print()
+        print(f"Nepregledano (ne računa se): {', '.join(skipped)}")
     if a.save:
         a.save.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
     return 0
