@@ -79,7 +79,7 @@ kbd{border:1px solid var(--line);border-radius:4px;padding:0 5px;font-family:inh
   <button id="textEnd" title="Zadnji akord iz teksta završava ovdje; poslije je dio van teksta">Tekst završava ovdje</button>
   <button id="nextFlag" title="Skoči na sljedeći akord s „?“ (nesiguran) i pusti od sekunde prije njega">Sljedeći označeni</button>
   <button id="confirmChord" title="Akord je dobar: skida „?“ (Enter). Dok pjesma svira, potvrđuje akord koji se upravo čuje; u pauzi izabrani.">Potvrdi akord</button>
-  <button id="deleteChord" title="Akord ne postoji u snimku: izbriši ga (Delete). Njegovo vrijeme preuzme prethodni akord. Dok pjesma svira, briše akord koji se upravo čuje; u pauzi izabrani.">Izbriši akord</button>
+  <button id="deleteChord" title="Akord ne postoji u snimku: izbriši ga (Backspace). Njegovo vrijeme preuzme prethodni akord. Dok pjesma svira, briše akord koji se upravo čuje; u pauzi izabrani.">Izbriši akord</button>
   <button id="confirmAll" title="Svi akordi iz teksta su dobri: skida „?“ sa svih odjednom">Potvrdi sve</button>
   <span class="lbl" title="Crtice ispod akorada su udarci (dobe). Na njih se lijepe kucanje, povlačenje ivica i strelice. Mreža se ne ocjenjuje.">Mreža</span><button id="grid2" title="Udvostruči mrežu: doda crticu između svake dvije. Kad su crtice duplo rjeđe od doba koje čuješ.">×2</button><button id="gridHalf" title="Prepolovi mrežu: ostavi svaku drugu crticu. Kad su crtice duplo gušće od doba koje čuješ.">÷2</button>
   <span class="sep"></span>
@@ -94,7 +94,7 @@ kbd{border:1px solid var(--line);border-radius:4px;padding:0 5px;font-family:inh
   Klik na akord: skok i izbor. Povuci lijevu ili desnu ivicu akorda da ga proširiš ili suziš: susjed se skrati, a sa <kbd>Shift</kbd> se gura i sljedeće akorde. Ivica se lijepi za udarac; <kbd>Alt</kbd> bez lijepljenja.
   <kbd>←</kbd>/<kbd>→</kbd> pomjera početak izabranog akorda za dobu, <kbd>Shift</kbd> za četvrtinu dobe.
   Svira li se uvod ili kraj kojeg nema u tekstu: pusti do mjesta gdje tekst počinje (završava) i klikni „Tekst počinje ovdje“ („Tekst završava ovdje“).
-  <kbd>Delete</kbd> briše akord koji ne postoji (vrijeme preuzme prethodni); potvrđen akord se briše tek uz potvrdu.
+  <kbd>Backspace</kbd> briše akord koji ne postoji (vrijeme preuzme prethodni); potvrđen akord se briše tek uz potvrdu.
   <kbd>Enter</kbd> potvrđuje akord: dok pjesma svira onaj koji se čuje, u pauzi izabrani. <kbd>Razmaknica</kbd> pušta/pauzira; u kucanju postavlja početak sljedećeg akorda. <kbd>Esc</kbd> izlazi iz kucanja.
 </p>
 <dialog id="delDialog" aria-labelledby="delText">
@@ -378,7 +378,7 @@ document.addEventListener("keydown", e => {
   if (e.code === "Space") { e.preventDefault(); if (tapping) tapAt(); else audio.paused ? audio.play() : audio.pause(); }
   else if (e.key === "Escape" && tapping) stopTap();
   else if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); move(e.key === "ArrowRight" ? 1 : -1, e.shiftKey); }
-  else if (e.key === "Delete") { e.preventDefault(); $("deleteChord").click(); }
+  else if (e.key === "Backspace" || e.key === "Delete") { e.preventDefault(); $("deleteChord").click(); }
   else if (e.key === "Enter") { e.preventDefault(); $("confirmChord").click(); }
 });
 window.addEventListener("beforeunload", e => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
