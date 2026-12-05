@@ -8,3 +8,4 @@ training/**/*.pdf
 training/**/*.docx
 training/**/.arhiva/
 ground_truth/.arhiva/
+.venv-sep/
