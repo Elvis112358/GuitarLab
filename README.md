@@ -62,6 +62,15 @@ Isti program, za korisnike: instalira se bez Pythona i Node.js, sam skine modele
 - **Pakovanje** (`tools/paket.py`): `python -m tools.paket --manifest-url <url manifesta> --program-url <url program.json> [--izdanja-url <url foldera s instalacijom>]` pravi `build/GuitarLab/` (samostalni Python 3.11 iz `uv`-a s paketima iz `requirements-korisnik.txt`, kod, `app/dist`, ffmpeg, `korisnik.json`) i, uz Inno Setup 6, `build/GuitarLab-<verzija>-setup.exe` (+ `build/program.json`). Verzija programa je `desktop/__init__.py`. Mac: isti alat pravi `GuitarLab.app` i `.dmg` (neprovjereno, bez potpisa).
 - Za javnu distribuciju treba LGPL build ffmpeg-a (`--ffmpeg`); Gyanov „full“ build je GPL.
 
+### Server (faza 6a)
+
+Hostani dio za naloge, verzije akorada s tekstom, saradnju i Zajednicu (`server/`, FastAPI + SQLAlchemy + Alembic). Ne prima audio i ne pokreće model. Paketi: `pip install -r requirements-server.txt`.
+
+- Pokretanje: `python -m server` (primijeni migracije pa sluša na 127.0.0.1:8000, iza reverse proxyja s HTTPS-om); `python -m server migriraj` samo migrira bazu. Podešavanja iz okruženja: `GUITARLAB_DB` (npr. `postgresql+psycopg://…`; zadano SQLite), `GUITARLAB_SECRET` (≥ 32 znaka), `GOOGLE_CLIENT_ID`, `WEB_ORIGIN` (CORS), `GUITARLAB_ADMINS` (emailovi admina).
+- Rute (`server/routes/`): prijava Google ID tokenom → access JWT (15 min) i refresh token (30 dana, rotira se; ponovna upotreba poništi sve tokene), `/api/me`; verzije s revizijama (`/api/versions`, `/doc`, `/revisions`, `/revert`) i Zajednica (`/api/songs`: jedna kartica po pjesmi, verzije po glasovima); kolaboratori i prijedlozi po taktu (usvaja samo vlasnik, zastario prijedlog je 409); glasovi, komentari, kolekcije, obavještenja; ispravke za trening (`/api/ispravke`: akordi i vremena + otisak zvuka chroma/bas, TRUSTED odmah referenca) i admin pregled (`/api/admin/ispravke`, `/api/admin/korisnici/<id>`). Tuđe privatno je 404.
+- Nova migracija poslije izmjene `server/db.py`: `alembic -c server/alembic.ini revision --autogenerate -m "opis"` (baza iz `GUITARLAB_DB`).
+- Testovi: `python -m pytest tests/server` (SQLite u memoriji, lažna Google provjera).
+
 ### Mjerenje tačnosti
 
 Provjereni akordi idu u `ground_truth/<pjesma>.json` (format u `engine/evaluate.py`), a analiza u `work/<pjesma>/analysis.json`.
