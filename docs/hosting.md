@@ -60,6 +60,8 @@ svojih GitHub aplikacija, kojima daš pristup samo ovom repozitoriju.
    - **Deploy → Pre-deploy Command:** `python -m server migriraj` (migracije jednom po deployu, i kad bude više kopija).
    - **Wait for CI:** uključi (deploy tek kad prođu GitHub Actions testovi).
 6. Provjera: `https://<adresa-servera>/api/ping` vraća `{"app":"guitarlab-server"}`.
+7. Server pri objavi verzije provjerava YouTube link preko `https://www.youtube.com/oembed` (odlazni HTTPS, bez
+   ključa, 5 s). Railway to dozvoljava bez podešavanja; ako YouTube ne odgovori, objava dobije 503 i može se ponoviti.
 
 ### 3. Cloudflare Pages: web
 1. Nalog na <https://dash.cloudflare.com> → **Workers & Pages → Create → Pages → Connect to Git →** `GuitarLab`.
