@@ -13,6 +13,7 @@ from desktop.guard import GuardMiddleware
 from desktop.jobs import JobQueue
 from desktop.library import (STEMS, SongRef, audio_file, list_songs, resolve, safe_folder_name, song_state,
                              unique_folder)
+from desktop.izvor import read_izvor, video_id, write_izvor
 from desktop.objava import ObjavaError, publish, published
 from desktop.oblak import Oblak, OblakError
 from desktop.player import SERVED_STEMS, player_data
@@ -242,6 +243,18 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
         url = f"{rt.web_url.rstrip('/')}/#/verzija/{st['version_id']}" if rt.web_url else None
         return {"version_id": st["version_id"], "revizija": st["revizija"], "url": url,
                 "javno": st.get("javno", False), "tekst_javno": st.get("tekst_javno", True)}
+
+    @app.get("/api/songs/{song_id}/youtube")
+    def get_youtube(song_id: str):
+        return {"youtube": read_izvor(song(song_id)).get("youtube")}
+
+    @app.post("/api/songs/{song_id}/youtube")
+    def set_youtube(song_id: str, body: dict):
+        link = body.get("youtube")
+        if set(body) != {"youtube"} or not isinstance(link, str) or len(link) > 300 or not video_id(link.strip()):
+            raise HTTPException(400, "youtube mora biti link na YouTube video (youtube.com ili youtu.be)")
+        write_izvor(song(song_id), youtube=link.strip())
+        return {"youtube": link.strip()}
 
     @app.post("/api/songs/{song_id}/objavi")
     def publish_song(song_id: str, body: dict):

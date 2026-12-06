@@ -150,7 +150,10 @@ def song_payload(ref: SongRef) -> dict:
         raise ObjavaError("Pjesma još nema akorda: pokreni analizu")
     artist, title = split_title(ref.folder)
     tempo = an.get("tempo")
+    from desktop.izvor import read_izvor
+
     return {"naziv": title[:200], "izvodjac": (artist or "Nepoznat izvođač")[:200], "doc": doc,
+            "youtube": read_izvor(ref).get("youtube"),
             "tonalitet": doc["tonalitet"], "bpm": round(float(tempo), 2) if isinstance(tempo, (int, float))
             and 20 <= tempo <= 400 else None, "beat_map": beat_map, "upozorenja": warn}
 
@@ -185,8 +188,10 @@ def publish(oblak, ref: SongRef, javno: bool, tekst_javno: bool, web_url: str | 
     from desktop.oblak import OblakError
 
     p = song_payload(ref)
+    if not p["youtube"]:
+        raise ObjavaError("Dodaj YouTube link snimka: po njemu se zna koja je tačno verzija pjesme")
     meta = {"javno": javno, "tekst_javno": tekst_javno, "tonalitet": p["tonalitet"], "bpm": p["bpm"],
-            "beat_map": p["beat_map"]}
+            "beat_map": p["beat_map"], "youtube": p["youtube"]}
     st = published(ref, oblak)
     if st:
         vid = st["version_id"]

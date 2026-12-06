@@ -53,3 +53,5 @@ export const nalog = () => call<Nalog>("/api/nalog");
 export const odjava = () => post<Nalog>("/api/nalog/odjava", {});
 export const objava = (id: string) => call<Objava>(songUrl(id, "objava"));
 export const objavi = (id: string, body: { javno: boolean; tekst_javno: boolean }) => post<Objava>(songUrl(id, "objavi"), body);
+export const youtube = (id: string) => call<{ youtube: string | null }>(songUrl(id, "youtube"));
+export const setYoutube = (id: string, link: string) => post<{ youtube: string }>(songUrl(id, "youtube"), { youtube: link });
