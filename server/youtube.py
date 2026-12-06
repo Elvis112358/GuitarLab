@@ -1,6 +1,8 @@
 """YouTube link snimka: ID videa iz bilo kog uobičajenog oblika linka i provjera postojanja preko oEmbed (bez ključa).
 
 „Provjeren“ znači da video postoji i javan je, ne da je to isti snimak (to se bez zvuka ne može znati).
+oEmbed vraća 401 i kad je izdavač isključio ugrađivanje (česte službene pjesme), i za privatne videe; ta dva se bez
+ključa ne razlikuju, pa se 401 prihvata, a naslov je tada ID videa.
 """
 import json
 import re
@@ -43,7 +45,7 @@ def video_id(url: str) -> str | None:
 
 
 def youtube_verifier(url: str) -> str:
-    """Naslov videa; YoutubeMissing (401/404) ili YoutubeUnavailable (ostalo)."""
+    """Naslov videa (ili ID kad je ugrađivanje isključeno); YoutubeMissing (400/403/404) ili YoutubeUnavailable."""
     vid = video_id(url)
     if vid is None:
         raise YoutubeMissing(url)
@@ -53,7 +55,9 @@ def youtube_verifier(url: str) -> str:
         with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
             data = json.loads(r.read(200_000).decode("utf-8"))
     except urllib.error.HTTPError as e:
-        if e.code in (400, 401, 403, 404):
+        if e.code == 401:  # ugrađivanje isključeno (ili privatan video): link se prihvata bez naslova
+            return vid
+        if e.code in (400, 403, 404):
             raise YoutubeMissing(url) from None
         raise YoutubeUnavailable(str(e.code)) from None
     except (OSError, ValueError) as e:

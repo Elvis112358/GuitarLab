@@ -68,3 +68,27 @@ def test_ispravka_requires_youtube(client):
     assert client.post("/api/ispravke", json=bez, headers=h).status_code == 400
     r = client.post("/api/ispravke", json=ispravka(youtube=f"https://youtu.be/{ID}"), headers=h)
     assert r.status_code == 201, r.text
+
+
+def _oembed_error(monkeypatch, code):
+    import urllib.error
+    import urllib.request
+
+    def fake(req, timeout):
+        raise urllib.error.HTTPError(req.full_url, code, "x", {}, None)
+    monkeypatch.setattr(urllib.request, "urlopen", fake)
+
+
+def test_verifier_accepts_video_with_embedding_disabled(monkeypatch):
+    """oEmbed vraća 401 kad izdavač isključi ugrađivanje (npr. Bajaga, Godine prolaze): video postoji."""
+    from server.youtube import youtube_verifier
+    _oembed_error(monkeypatch, 401)
+    assert youtube_verifier(f"https://www.youtube.com/watch?v={ID}") == ID
+
+
+def test_verifier_missing_on_404(monkeypatch):
+    import pytest
+    from server.youtube import YoutubeMissing, youtube_verifier
+    _oembed_error(monkeypatch, 404)
+    with pytest.raises(YoutubeMissing):
+        youtube_verifier(f"https://www.youtube.com/watch?v={ID}")

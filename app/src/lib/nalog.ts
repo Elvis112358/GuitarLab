@@ -35,7 +35,8 @@ export function youtubeId(link: string): string | null {
 
 export function potvrdjeneLabel(s: PotvrdjeneStanje): string {
   const n = s.nove + s.za_azuriranje;
-  return n ? `Objavi potvrđene (${n})` : "Potvrđene su objavljene";
+  if (n) return `Objavi potvrđene (${n})`;
+  return s.bez_linka ? `Čeka YouTube link (${s.bez_linka})` : "Potvrđene su objavljene";
 }
 
 // Izvještaj objave potvrđenih: najvažnije prvo, prazne grupe se ne prikazuju.

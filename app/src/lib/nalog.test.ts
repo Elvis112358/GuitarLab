@@ -45,6 +45,7 @@ describe("izvjestajGrupe", () => {
   });
   it("potvrdjeneLabel broji ono što čeka", () => {
     expect(potvrdjeneLabel({ nove: 2, za_azuriranje: 1, bez_linka: 3, prijavljen: true })).toBe("Objavi potvrđene (3)");
-    expect(potvrdjeneLabel({ nove: 0, za_azuriranje: 0, bez_linka: 3, prijavljen: true })).toBe("Potvrđene su objavljene");
+    expect(potvrdjeneLabel({ nove: 0, za_azuriranje: 0, bez_linka: 3, prijavljen: true })).toBe("Čeka YouTube link (3)");
+    expect(potvrdjeneLabel({ nove: 0, za_azuriranje: 0, bez_linka: 0, prijavljen: true })).toBe("Potvrđene su objavljene");
   });
 });
