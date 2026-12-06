@@ -51,3 +51,16 @@ def test_migriraj_only_migrates(tmp_path):
     engine = create_engine(env_for(tmp_path)["GUITARLAB_DB"])
     assert "alembic_version" in inspect(engine).get_table_names()
     engine.dispose()
+
+
+def test_hosting_gives_host_and_port_through_environment(tmp_path):
+    calls = []
+    env = env_for(tmp_path, PORT="9123", GUITARLAB_HOST="0.0.0.0")
+    assert main([], env=env, run=lambda app, **kw: calls.append(kw)) == 0
+    assert calls == [{"host": "0.0.0.0", "port": 9123}]
+
+
+def test_without_hosting_environment_stays_on_localhost(tmp_path):
+    calls = []
+    assert main([], env=env_for(tmp_path), run=lambda app, **kw: calls.append(kw)) == 0
+    assert calls == [{"host": "127.0.0.1", "port": 8000}]

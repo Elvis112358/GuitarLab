@@ -4,7 +4,8 @@
   python -m server migriraj                           samo migracije (alembic upgrade head)
 
 Podešavanja iz okruženja (server/config.py): GUITARLAB_DB, GUITARLAB_SECRET, GOOGLE_CLIENT_ID, WEB_ORIGIN,
-GUITARLAB_ADMINS. Na hostingu server sluša na 127.0.0.1 iza reverse proxyja (HTTPS).
+GUITARLAB_ADMINS. Lokalno sluša na 127.0.0.1; na hostingu (Railway, server/Dockerfile) adresu daje GUITARLAB_HOST,
+a port PORT. HTTPS daje hosting ispred servera.
 """
 import argparse
 import os
@@ -20,8 +21,8 @@ def main(argv=None, env=os.environ, run="uvicorn") -> int:
             stream.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(prog="python -m server", description="GuitarLab server")
     ap.add_argument("radnja", nargs="?", choices=["migriraj"], help="samo primijeni migracije")
-    ap.add_argument("--host", default="127.0.0.1")
-    ap.add_argument("--port", type=int, default=8000)
+    ap.add_argument("--host", default=env.get("GUITARLAB_HOST") or "127.0.0.1")
+    ap.add_argument("--port", type=int, default=int(env.get("PORT") or 8000))
     a = ap.parse_args(argv)
     try:
         settings = from_env(env)
