@@ -86,6 +86,19 @@ export interface Stem {
   url: string;
 }
 
+// Nota melodije ili basa iz analize: p je stvarni ton (MIDI), gp ton kako se svira na gitari (za njega važe str i fret;
+// žica 0 = niska E). Bolji model mijenja samo ove podatke, ne prikaz.
+export interface Note {
+  s: number;
+  e: number;
+  p: number;
+  gp: number;
+  str: number;
+  fret: number;
+}
+
+export type Layer = "akordi" | "melodija" | "bas";
+
 export interface PlayerData {
   id: string;
   title: string;
@@ -101,6 +114,10 @@ export interface PlayerData {
   guitar_model: string | null;
   chords_source: "ground_truth" | "analiza" | null;
   akordi: SongState["akordi"];
+  notes: Note[];
+  bass: Note[];
+  beats: number[];
+  analiza: boolean; // postoji analysis.json (melodija, bas, udarci)
 }
 
 export interface ReviewData {
