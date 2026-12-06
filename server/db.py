@@ -54,6 +54,8 @@ class Version(Base):
     tonalitet: Mapped[str | None] = mapped_column(String(12), nullable=True)
     bpm: Mapped[float | None] = mapped_column(nullable=True)
     youtube: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    youtube_id: Mapped[str | None] = mapped_column(String(11), nullable=True)  # isti video i uz drugačiji link
+    youtube_naslov: Mapped[str | None] = mapped_column(String(300), nullable=True)  # iz oEmbed provjere
     revizija: Mapped[int] = mapped_column(Integer, default=1)  # zadnja revizija dokumenta
     beat_map: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     created: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
@@ -154,6 +156,7 @@ class Correction(Base):
     akordi: Mapped[list] = mapped_column(JSON)
     otisak: Mapped[dict] = mapped_column(JSON)
     youtube: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    youtube_id: Mapped[str | None] = mapped_column(String(11), nullable=True)
     status: Mapped[str] = mapped_column(String(12))  # referenca | na_pregledu | odbijena
     created: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 

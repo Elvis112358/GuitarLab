@@ -8,6 +8,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from server.auth import google_verifier
 from server.config import ServerSettings
 from server.db import Base, make_sessionmaker
+from server.youtube import youtube_verifier
 
 
 class BodyLimit:
@@ -36,7 +37,8 @@ class BodyLimit:
         return await self.app(scope, limited, send)
 
 
-def create_app(settings: ServerSettings, verify_google=google_verifier, create_tables: bool = True) -> FastAPI:
+def create_app(settings: ServerSettings, verify_google=google_verifier, create_tables: bool = True,
+               verify_youtube=youtube_verifier) -> FastAPI:
     from server.routes import auth, collab, community, ispravke, versions
 
     engine, sessions = make_sessionmaker(settings.db_url)
@@ -44,6 +46,7 @@ def create_app(settings: ServerSettings, verify_google=google_verifier, create_t
         Base.metadata.create_all(engine)
     app = FastAPI(title="GuitarLab server", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.settings, app.state.sessions, app.state.verify_google = settings, sessions, verify_google
+    app.state.verify_youtube = verify_youtube
 
     @app.exception_handler(StarletteHTTPException)
     async def _http_error(request, exc):

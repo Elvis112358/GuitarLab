@@ -3,6 +3,7 @@ from fastapi.testclient import TestClient
 
 from server.config import ServerSettings
 from server.main import create_app
+from server.youtube import YoutubeMissing, YoutubeUnavailable, video_id
 
 WEB = "http://localhost:5173"
 
@@ -15,6 +16,16 @@ def fake_google(token: str, client_id: str) -> dict:
     return {"sub": parts[1], "email": parts[2], "name": parts[3], "email_verified": True}
 
 
+def fake_youtube(url: str) -> str:
+    """Lažna oEmbed provjera: „nepostoji01“ ne postoji, „padaservis1“ obori servis, ostalo je „Naslov <id>“."""
+    vid = video_id(url)
+    if vid == "nepostoji01":
+        raise YoutubeMissing(url)
+    if vid == "padaservis1":
+        raise YoutubeUnavailable("503")
+    return f"Naslov {vid}"
+
+
 def settings(**kw) -> ServerSettings:
     base = dict(db_url="sqlite://", secret="test-tajna-dovoljno-duga-za-hs256-0123456789", google_client_id="cid",
                 web_origin=WEB, admins=frozenset({"elvis@example.com"}))
@@ -24,7 +35,7 @@ def settings(**kw) -> ServerSettings:
 
 @pytest.fixture
 def client():
-    with TestClient(create_app(settings(), verify_google=fake_google)) as c:
+    with TestClient(create_app(settings(), verify_google=fake_google, verify_youtube=fake_youtube)) as c:
         yield c
 
 

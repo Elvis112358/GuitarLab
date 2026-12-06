@@ -3,13 +3,13 @@
 Otisak: {"korak": sekunde po okviru, "chroma": [[12 brojeva] po okviru], "bas": [tonska klasa 0–11 ili null po okviru]};
 iz njega se pjesma ne može vratiti. TRUSTED korisnik → odmah referenca; ostalo čeka admina (na_pregledu).
 """
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from server.db import Correction, User
 from server.deps import current_user, get_db, require_admin, visible_version
-from server.routes.common import finite, flag, integer, only, text, youtube
+from server.routes.common import checked_youtube, finite, flag, integer, only, text
 
 router = APIRouter(prefix="/api")
 STATUSI = ("referenca", "na_pregledu", "odbijena")
@@ -62,7 +62,8 @@ def _summary(c: Correction, u: User) -> dict:
 
 
 @router.post("/ispravke", status_code=201)
-def send_correction(body: dict, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def send_correction(body: dict, request: Request, user: User = Depends(current_user),
+                    db: Session = Depends(get_db)):
     only(body, {"model_verzija", "otisak_verzija", "akordi", "otisak", "youtube", "version_id"})
     if not user.salje_ispravke:
         raise HTTPException(403, "Slanje ispravki za trening je isključeno u postavkama")
@@ -72,9 +73,11 @@ def send_correction(body: dict, user: User = Depends(current_user), db: Session 
     ov = integer(body, "otisak_verzija")
     if ov < 1:
         raise HTTPException(400, "otisak_verzija mora biti najmanje 1")
-    c = Correction(user_id=user.id, version_id=vid, model_verzija=text(body, "model_verzija", 40),
-                   otisak_verzija=ov, akordi=_akordi(body.get("akordi")), otisak=_otisak(body.get("otisak")),
-                   youtube=youtube(body), status="referenca" if user.trusted else "na_pregledu")
+    model, akordi, otisak = text(body, "model_verzija", 40), _akordi(body.get("akordi")), _otisak(body.get("otisak"))
+    yt, yt_id, _ = checked_youtube(request, body)
+    c = Correction(user_id=user.id, version_id=vid, model_verzija=model, otisak_verzija=ov, akordi=akordi,
+                   otisak=otisak, youtube=yt, youtube_id=yt_id,
+                   status="referenca" if user.trusted else "na_pregledu")
     db.add(c)
     db.commit()
     return {"id": c.id, "status": c.status}

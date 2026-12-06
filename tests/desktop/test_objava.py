@@ -12,7 +12,7 @@ from desktop.settings import Settings, Source
 from server.main import create_app as server_app
 from tests.desktop.conftest import make_client
 from tests.desktop.test_oblak import SRV, bridge, program_token
-from tests.server.conftest import fake_google, login
+from tests.server.conftest import fake_google, fake_youtube, login
 from tests.server.conftest import settings as server_settings
 
 BEATS = [i * 0.5 for i in range(32)]  # 8 taktova po 2 s
@@ -102,7 +102,7 @@ def test_payload_from_analysis_has_no_audio_or_seconds_besides_beat_map(tmp_path
 
 @pytest.fixture
 def srv():
-    with TestClient(server_app(server_settings(), verify_google=fake_google)) as c:
+    with TestClient(server_app(server_settings(), verify_google=fake_google, verify_youtube=fake_youtube)) as c:
         yield c
 
 

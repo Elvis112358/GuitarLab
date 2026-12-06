@@ -8,14 +8,15 @@ ADMIN = ("adm", "elvis@example.com", "Elvis")
 def ispravka(**kw):
     body = {"model_verzija": "v4", "otisak_verzija": 1,
             "akordi": [{"od": 0.0, "do": 2.5, "akord": "Am"}, {"od": 2.5, "do": 5.0, "akord": "E7"}],
-            "otisak": {"korak": 0.1, "chroma": [[0.1] * 12] * 50, "bas": [4] * 25 + [None] * 25}}
+            "otisak": {"korak": 0.1, "chroma": [[0.1] * 12] * 50, "bas": [4] * 25 + [None] * 25},
+            "youtube": "https://youtu.be/dQw4w9WgXcQ"}
     body.update(kw)
     return body
 
 
 def test_ordinary_user_correction_waits_for_review(client):
     h = auth(client)
-    r = client.post("/api/ispravke", json=ispravka(youtube="https://www.youtube.com/watch?v=abc"), headers=h)
+    r = client.post("/api/ispravke", json=ispravka(youtube="https://www.youtube.com/watch?v=dQw4w9WgXcQ"), headers=h)
     assert r.status_code == 201, r.text
     assert r.json()["status"] == "na_pregledu"
 

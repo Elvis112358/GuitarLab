@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from server.db import Notification, User, Vote
 
-_YOUTUBE = re.compile(r"^https://(www\.|m\.)?(youtube\.com/|youtu\.be/)[\w\-?=&/.%]{1,200}$")
+_YOUTUBE = re.compile(r"^https://(www\.|m\.|music\.)?(youtube\.com/|youtu\.be/)[\w\-?=&/.%]{1,200}$")
 
 
 def only(body: dict, allowed: set[str]) -> None:
@@ -51,13 +51,25 @@ def finite(v, name: str) -> float:
     return float(v)
 
 
-def youtube(body: dict) -> str | None:
+def checked_youtube(request, body: dict, required: bool = True) -> tuple[str, str, str] | None:
+    """YouTube link snimka (link, ID videa, naslov): format, pa postojanje preko app.state.verify_youtube."""
+    from server.youtube import YoutubeMissing, YoutubeUnavailable, video_id
+
     v = body.get("youtube")
     if v is None:
+        if required:
+            raise HTTPException(400, "YouTube link snimka je obavezan")
         return None
-    if not isinstance(v, str) or not _YOUTUBE.match(v):
-        raise HTTPException(400, "youtube mora biti link na youtube.com ili youtu.be")
-    return v
+    vid = video_id(v) if isinstance(v, str) and _YOUTUBE.match(v) else None
+    if vid is None:
+        raise HTTPException(400, "youtube mora biti link na YouTube video (youtube.com ili youtu.be)")
+    try:
+        title = request.app.state.verify_youtube(v)
+    except YoutubeMissing:
+        raise HTTPException(400, "Video ne postoji ili nije javan") from None
+    except YoutubeUnavailable:
+        raise HTTPException(503, "Provjera YouTube linka nije uspjela, pokušaj ponovo") from None
+    return v, vid, title
 
 
 def bpm(body: dict) -> float | None:
