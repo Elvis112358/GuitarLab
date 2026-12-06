@@ -14,6 +14,8 @@
   import Mixer from "../components/Mixer.svelte";
   import Lyrics from "../components/Lyrics.svelte";
   import SongFlow from "../components/SongFlow.svelte";
+  import { isUser } from "../lib/info.svelte";
+  import Objavi from "../components/Objavi.svelte";
 
   let { id }: { id: string } = $props();
 
@@ -126,7 +128,8 @@
         <div><dt>Tempo</dt><dd>{data.tempo ? `${data.tempo} BPM` : "–"}</dd></div>
         <div><dt>Štimanje</dt><dd>EADGBE</dd></div>
       </dl>
-      {#if data.akordi !== "nema"}<a class="btn" href={href({ name: "editor", id: data.id })}>Uredi akorde</a>{/if}
+      {#if data.akordi !== "nema" && !isUser()}<a class="btn" href={href({ name: "editor", id: data.id })}>Uredi akorde</a>{/if}
+      {#if data.chords.length}<Objavi id={data.id} />{/if}
     </header>
 
     <TransportBar {playing} {time} {duration} {rate} {loopA} {loopB} disabled={!ready}

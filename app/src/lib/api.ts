@@ -1,5 +1,5 @@
 // Klijent lokalnog servera (desktop/server.py). Greška servera je uvijek {"error": "..."}.
-import type { Job, PlayerData, ReviewData, SongState } from "./types";
+import type { Info, Job, Nalog, Objava, PlayerData, ReviewData, SongState } from "./types";
 
 export class ApiError extends Error {
   constructor(public status: number, message: string, public body: Record<string, unknown> = {}) {
@@ -42,3 +42,14 @@ export function upload(file: File): Promise<{ id: string; job: Job | null }> {
     method: "POST", headers: { "Content-Type": type }, body: file,
   });
 }
+
+export const info = (refresh = false) => call<Info>(refresh ? "/api/info?osvjezi=1" : "/api/info");
+export const downloadModels = () => post<Job>("/api/modeli/preuzmi", {});
+export const downloadProgram = () => post<Job>("/api/program/preuzmi", {});
+export const installProgram = () => post<{ ok: boolean }>("/api/program/instaliraj", {});
+
+// nalog na serveru i objava verzije (bez audija)
+export const nalog = () => call<Nalog>("/api/nalog");
+export const odjava = () => post<Nalog>("/api/nalog/odjava", {});
+export const objava = (id: string) => call<Objava>(songUrl(id, "objava"));
+export const objavi = (id: string, body: { javno: boolean; tekst_javno: boolean }) => post<Objava>(songUrl(id, "objavi"), body);

@@ -53,6 +53,46 @@ Jedan program za sve pjesme: biblioteka, razdvajanje traka i analiza u pozadini,
 
 Frontend je u `app/` (Svelte; razvoj i licence u `app/README.md`). Izvori pjesama su u `guitarlab.json` (ne commita se; primjer `guitarlab.example.json`): `training/`, `training/batch2/` i „Moje pjesme“ u `Dokumenti/GuitarLab`, gdje idu pjesme dodane prevlačenjem. Server sluša samo 127.0.0.1 i prima zahtjeve samo sa svoje stranice.
 
+### Korisnička verzija (instalacija)
+
+Isti program, za korisnike: instalira se bez Pythona i Node.js, sam skine modele i javi novu verziju. Nema pregleda akorada ni ground trutha; becruily se ne skida (nema licencu za korisnike), pa gitaru daje Demucs. Iz repozitorija se proba s `python -m desktop --korisnik` (podaci u `%LOCALAPPDATA%\GuitarLab`, ili u folderu iz `GUITARLAB_DATA`).
+
+- **Modeli** (`desktop/modeli.py`): program čita `manifest.json` (verzija modela, parametri akorada `engine/verzije/vN.json`, fajlovi s URL-om, sha256 i veličinom), skine šta fali u `<podaci>/models` i provjeri sha256; prekinuto preuzimanje se nastavlja. Folder za objavu: `python -m tools.objavi_modele --base-url https://<hosting>/modeli/<verzija> --model <verzija>` (piše `out/objava-modela/`; sadržaj se postavi na hosting tako da je svaki fajl na `<base-url>/<naziv>`).
+- **Nova verzija programa** (`desktop/azuriranje.py`): program najviše jednom dnevno pročita `program.json`; korisnik klikne Preuzmi, pa „Instaliraj i zatvori program“ (Inno Setup tiho preko stare verzije, pa ponovo pokrene program).
+- **Pakovanje** (`tools/paket.py`): `python -m tools.paket --manifest-url <url manifesta> --program-url <url program.json> [--izdanja-url <url foldera s instalacijom>]` pravi `build/GuitarLab/` (samostalni Python 3.11 iz `uv`-a s paketima iz `requirements-korisnik.txt`, kod, `app/dist`, ffmpeg, `korisnik.json`) i, uz Inno Setup 6, `build/GuitarLab-<verzija>-setup.exe` (+ `build/program.json`). Verzija programa je `desktop/__init__.py`. Mac: isti alat pravi `GuitarLab.app` i `.dmg` (neprovjereno, bez potpisa).
+- **Hosting: GitHub Releases** (javni repozitorij `<vlasnik>/<repo>`):
+  - izdanje `kanal`: `manifest.json` i `program.json`, pa su `--manifest-url https://github.com/<vlasnik>/<repo>/releases/download/kanal/manifest.json` i `--program-url …/kanal/program.json` stalni;
+  - izdanje `modeli-<verzija>`: fajlovi iz `out/objava-modela/` (`--base-url https://github.com/<vlasnik>/<repo>/releases/download/modeli-<verzija>`);
+  - izdanje `v<verzija>`: instalacija (`--izdanja-url https://github.com/<vlasnik>/<repo>/releases/download/v<verzija>`).
+  Pri objavi se u izdanju `kanal` zamijene `manifest.json` ili `program.json` (staro izdanje modela ostaje, pa program koji ga je već skinuo radi i dalje).
+- Za javnu distribuciju treba LGPL build ffmpeg-a (`--ffmpeg`); Gyanov „full“ build je GPL.
+
+### Server (faza 6a)
+
+Hostani dio za naloge, verzije akorada s tekstom, saradnju i Zajednicu (`server/`, FastAPI + SQLAlchemy + Alembic). Ne prima audio i ne pokreće model. Paketi: `pip install -r requirements-server.txt`.
+
+- Pokretanje: `python -m server` (primijeni migracije pa sluša lokalno na 127.0.0.1:8000; na hostingu adresu i port daju `GUITARLAB_HOST` i `PORT`); `python -m server migriraj` samo migrira bazu. Podešavanja iz okruženja: `GUITARLAB_DB` ili `DATABASE_URL` (Postgres; `postgresql://…` ide preko psycopg; zadano SQLite), `GUITARLAB_SECRET` (≥ 32 znaka), `GOOGLE_CLIENT_ID`, `WEB_ORIGIN` (CORS), `GUITARLAB_ADMINS` (emailovi admina).
+- Rute (`server/routes/`): prijava Google ID tokenom → access JWT (15 min) i refresh token (30 dana, rotira se; ponovna upotreba poništi sve tokene), `/api/me`; verzije s revizijama (`/api/versions`, `/doc`, `/revisions`, `/revert`) i Zajednica (`/api/songs`: jedna kartica po pjesmi, verzije po glasovima); kolaboratori i prijedlozi po taktu (usvaja samo vlasnik, zastario prijedlog je 409); glasovi, komentari, kolekcije, obavještenja; ispravke za trening (`/api/ispravke`: akordi i vremena + otisak zvuka chroma/bas, TRUSTED odmah referenca) i admin pregled (`/api/admin/ispravke`, `/api/admin/korisnici/<id>`). Tuđe privatno je 404.
+- Nova migracija poslije izmjene `server/db.py`: `alembic -c server/alembic.ini revision --autogenerate -m "opis"` (baza iz `GUITARLAB_DB`).
+- Testovi: `python -m pytest tests/server` (SQLite u memoriji, lažna Google provjera).
+- **Hosting:** Railway (server + Postgres, `Dockerfile`) i Cloudflare Pages (web); korak po korak u [docs/hosting.md](docs/hosting.md). GitHub Actions (`.github/workflows/testovi.yml`) pokreće testove servera i weba na svakom pushu.
+
+### Program ↔ server (faza 6b)
+
+- **Adrese:** `server_url` i `web_url` u `korisnik.json` (`tools.paket --server-url … --web-url …`) ili `GUITARLAB_SERVER` / `GUITARLAB_WEB` (admin). Bez njih nalog i objava se ne prikazuju.
+- **Nalog:** „Poveži nalog“ otvori web stranicu `<web_url>/#/povezi-program?port=<port>` (web aplikacija, faza 6c). Web od servera dobije zaseban refresh token za program (`POST /api/auth/program`) i preda ga programu (`POST http://127.0.0.1:<port>/api/nalog`). Program ga odmah zamijeni i čuva samo u `<podaci>/nalog.json`. Web smije zvati samo `GET /api/ping`, `GET /api/nalog` i `POST /api/nalog`, i to samo s porijekla `web_url` (CORS + Private Network Access).
+- **Objava** (dugme Objavi u playeru): akordi po taktovima (4 dobe, 4/4) iz nacrta pregleda (dijelovi i tekst) ili iz analize, plus `beat_map` s počecima taktova. Audio i trake se ne šalju. Prva objava pravi verziju, sljedeća novu reviziju. Ako je na serveru novija revizija, objava se zaustavi (409). Stanje je u `objava.json` u folderu pjesme.
+
+### Web aplikacija (faza 6c)
+
+Isti frontend kao program, drugi ulaz: `app/web/index.html` → `app/src/web/` (ekrani), dijeli teme, fontove i dijagrame akorada.
+
+- **Razvoj:** `npm run dev:web` u `app/` (http://localhost:5174; server s `WEB_ORIGIN=http://localhost:5174`). **Build:** `npm run build:web` → `app/dist-web/` (statički fajlovi za bilo koji statički hosting).
+- **Podešavanja u buildu** (`app/.env` ili okruženje): `VITE_SERVER_URL` (zadano http://127.0.0.1:8000), `VITE_GOOGLE_CLIENT_ID` (bez njega prijava kaže da nije podešena), `VITE_PROGRAM_URL` (stranica za preuzimanje programa).
+- **Ekrani:** Zajednica (pretraga, kartica po pjesmi), sve verzije pjesme, verzija (akordi i tekst po taktovima, dijagrami, glas; kolaborator klikne takt i predloži akorde; vlasnik usvaja/odbija, mijenja javno / tekst javno, poziva i uklanja kolaboratore; pozvani prihvata poziv), Moje verzije, Prijedlozi (na čekanju na mojim verzijama + moji sa statusom), Obavještenja, Prijava (Google), Poveži program.
+- **Prijava:** Google Identity Services daje ID token, server naše tokene. Access token je samo u memoriji, refresh u `localStorage`; obnova je jedna za sve istovremene zahtjeve.
+- Na mobitelu i tabletu (uže od 760 px) samo čitanje; prijedlozi i podešavanja su na širem ekranu. Kolekcije, komentari i uređivanje akorada na webu nisu u 6c.
+
 ### Mjerenje tačnosti
 
 Provjereni akordi idu u `ground_truth/<pjesma>.json` (format u `engine/evaluate.py`), a analiza u `work/<pjesma>/analysis.json`.

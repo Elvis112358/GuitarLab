@@ -95,10 +95,16 @@ class _FakeSep:
 
 
 @pytest.fixture
-def fake_sep(monkeypatch):
+def fake_sep(monkeypatch, tmp_path):
     _FakeSep.calls = []
     state = {"loud": False}
     monkeypatch.setattr(razdvoji, "_separator", lambda out, local=None: _FakeSep(out, local, state["loud"]))
+    models = tmp_path / "models"
+    models.mkdir()
+    for n in (razdvoji.GUITAR_CKPT, razdvoji.GUITAR_YAML):
+        (models / n).write_text("x", encoding="utf-8")
+    monkeypatch.setattr(razdvoji, "MODELS", models)
+    state["models"] = models
     return state
 
 
@@ -163,3 +169,25 @@ def test_cli_error_goes_to_stderr_last_line(tmp_path, capsys):
     err = capsys.readouterr().err.strip().splitlines()
     assert rc == 1
     assert err and err[-1].startswith("Nema - Pjesme | GREŠKA:")
+
+
+def test_without_guitar_model_main_guitar_comes_from_demucs(tmp_path, fake_sep):
+    # Korisnička verzija nema becruily (nema licencu): gitara iz Demucsa, uz zabilješku u info.json.
+    fake_sep["loud"] = True
+    (fake_sep["models"] / razdvoji.GUITAR_CKPT).unlink()
+    training, work = _song(tmp_path)
+    out, info = razdvoji.separate_song("P", training, work)
+    assert info["guitar_model"] == "htdemucs_6s" and info["becruily"] == "nema modela"
+    assert _FakeSep.calls == [("demucs6s", None)]
+
+
+def test_cli_models_dir_option(tmp_path, fake_sep, monkeypatch):
+    other = tmp_path / "drugi_modeli"
+    other.mkdir()
+    monkeypatch.setattr(razdvoji, "MODELS", razdvoji.MODELS)
+    training, work = _song(tmp_path)
+    fake_sep["loud"] = True
+    assert razdvoji.main(["P", "--training", str(training), "--work", str(work), "--models", str(other)]) == 0
+    assert razdvoji.MODELS == other
+    info = json.loads((work / "P" / razdvoji.OUT_DIR / "info.json").read_text(encoding="utf-8"))
+    assert info["guitar_model"] == "htdemucs_6s"  # u drugom folderu nema becruilyja

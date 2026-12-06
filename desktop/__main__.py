@@ -1,6 +1,7 @@
-"""python -m desktop [--port 47800] [--settings guitarlab.json] [--config cfg.json] [--no-browser]
+"""python -m desktop [--port 47800] [--settings guitarlab.json] [--config cfg.json] [--no-browser] [--korisnik]
 
 Pokrene GuitarLab za računar na 127.0.0.1 i otvori ga u pregledniku. Ako program već radi, samo otvori preglednik.
+--korisnik (ili korisnik.json pored koda, u instalaciji): korisnička verzija, vidi desktop/runtime.py.
 """
 import argparse
 import json
@@ -34,9 +35,10 @@ def main(argv=None) -> int:
     from desktop.server import ROOT
     ap = argparse.ArgumentParser(prog="python -m desktop", description="GuitarLab za računar")
     ap.add_argument("--port", type=int, default=PORT)
-    ap.add_argument("--settings", type=Path, default=ROOT / "guitarlab.json")
+    ap.add_argument("--settings", type=Path, help="zadano guitarlab.json (admin) ili u folderu podataka (korisnik)")
     ap.add_argument("--config", type=Path)
     ap.add_argument("--no-browser", action="store_true")
+    ap.add_argument("--korisnik", action="store_true", help="korisnička verzija (modeli po manifestu, bez pregleda)")
     a = ap.parse_args(argv)
     url = f"http://127.0.0.1:{a.port}/"
     owner = port_owner(a.port)
@@ -51,16 +53,24 @@ def main(argv=None) -> int:
 
     import uvicorn
 
+    from desktop.runtime import detect
     from desktop.server import create_app
-    from desktop.settings import load_settings
+    from desktop.settings import DEFAULT, USER_DEFAULT, load_settings
     from engine.config import load_config
     try:
-        settings, cfg = load_settings(a.settings, ROOT), load_config(a.config)
+        rt = detect(ROOT, force_user=a.korisnik)
+        if rt.korisnik:
+            settings = load_settings(a.settings or rt.settings_path, rt.data, default=USER_DEFAULT)
+        else:
+            settings = load_settings(a.settings or rt.settings_path, ROOT, default=DEFAULT)
+        cfg = load_config(a.config)
     except (ValueError, FileNotFoundError) as e:
         print(f"Greška: {e}", file=sys.stderr)
         return 1
-    server = uvicorn.Server(uvicorn.Config(create_app(settings, cfg, a.port), host="127.0.0.1", port=a.port,
-                                           log_level="warning"))
+    app = create_app(settings, cfg, a.port, runtime=rt)
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=a.port, log_level="warning"))
+    app.state.shutdown = lambda: setattr(server, "should_exit", True)  # poslije pokretanja nove instalacije
+    app.state.sistem.refresh()  # manifest modela i nova verzija programa, u pozadini
     if not a.no_browser:
         def open_when_ready():
             while not server.started and not server.should_exit:

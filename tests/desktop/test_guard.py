@@ -5,7 +5,7 @@ from tests.desktop.conftest import make_client
 
 
 def test_ping(client):
-    assert client.get("/api/ping").json() == {"app": "guitarlab"}
+    assert client.get("/api/ping").json()["app"] == "guitarlab"
 
 
 @pytest.mark.parametrize("headers", [{"Host": "evil.example"}, {"Origin": "https://evil.example"},

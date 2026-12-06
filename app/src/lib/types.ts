@@ -3,7 +3,7 @@
 export interface Job {
   id: string;
   song_id: string;
-  kind: "razdvajanje" | "analiza" | "priprema";
+  kind: "razdvajanje" | "analiza" | "priprema" | "modeli" | "program";
   lane: "teski" | "laki";
   steps: string[];
   state: "ceka" | "radi" | "gotovo" | "greska" | "otkazano";
@@ -11,6 +11,32 @@ export interface Job {
   step: string | null;
   progress: number;
   error: string | null;
+}
+
+// GET /api/info (desktop/sistem.py): admin ili korisnička verzija, modeli i nova verzija programa.
+export interface ModelsInfo {
+  spremno: boolean;
+  verzija: string | null;
+  dostupna: string | null;
+  za_preuzimanje: number;
+  azurno: boolean;
+  treba_novi_program: boolean;
+  posao: Job | null;
+}
+
+export interface ProgramInfo {
+  verzija: string;
+  napomene: string;
+  velicina: number;
+  preuzeto: boolean;
+  posao: Job | null;
+}
+
+export interface Info {
+  nacin: "admin" | "korisnik";
+  verzija: string;
+  modeli: ModelsInfo | null;
+  program: ProgramInfo | null;
 }
 
 export interface SongState {
@@ -91,4 +117,22 @@ export interface ReviewData {
   deleted?: number;
   summary?: Record<string, number> | null;
   [k: string]: unknown;
+}
+
+// Nalog programa na serveru (GET /api/nalog); refresh token nikad ne dolazi u preglednik.
+export interface Nalog {
+  server: string | null;
+  prijavljen: boolean;
+  ime?: string;
+  email?: string;
+  web: string | null;
+}
+
+export interface Objava {
+  version_id: number | null;
+  revizija?: number;
+  url?: string | null;
+  javno?: boolean;
+  tekst_javno?: boolean;
+  upozorenja?: string[];
 }

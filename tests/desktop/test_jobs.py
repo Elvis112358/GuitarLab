@@ -231,3 +231,9 @@ def test_upload_starts_analysis(lib):
         r = c.post("/api/songs/upload", params={"name": "Nova.mp3"}, content=b"ID3" + bytes(10),
                    headers={"Content-Type": "audio/mpeg"})
         assert r.json()["job"]["kind"] == "analiza"
+
+
+def test_model_download_waits_for_running_analysis():
+    # Novi modeli se ne smiju skidati dok razdvajanje koristi stare (Windows ne da zamijeniti otvoren fajl).
+    from desktop.jobs import LANE
+    assert LANE["modeli"] == LANE["razdvajanje"] == LANE["analiza"]

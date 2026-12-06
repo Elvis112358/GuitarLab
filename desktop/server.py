@@ -8,13 +8,18 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from desktop import __version__
 from desktop.guard import GuardMiddleware
 from desktop.jobs import JobQueue
 from desktop.library import (STEMS, SongRef, audio_file, list_songs, resolve, safe_folder_name, song_state,
                              unique_folder)
+from desktop.objava import ObjavaError, publish, published
+from desktop.oblak import Oblak, OblakError
 from desktop.player import SERVED_STEMS, player_data
 from desktop.review import make_router
+from desktop.runtime import NeedModels, Runtime, detect
 from desktop.settings import Settings
+from desktop.sistem import Sistem, SistemError
 from engine.config import AnalysisConfig
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -36,10 +41,29 @@ class AppFiles(StaticFiles):
         return r
 
 
+def launch_detached(argv: list[str]) -> None:
+    """Pokrene instalaciju nove verzije odvojeno od programa (program se odmah zatim gasi)."""
+    import subprocess
+    import sys
+
+    flags = {}
+    if sys.platform == "win32":
+        flags["creationflags"] = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+    else:
+        flags["start_new_session"] = True
+    subprocess.Popen(argv, close_fds=True, **flags)
+
+
 def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int = 47800,
                dist: Path | None = None, *, max_upload: int = MAX_UPLOAD,
-               jobs: JobQueue | None = None) -> FastAPI:
-    jobs = jobs or JobQueue(ROOT)
+               jobs: JobQueue | None = None, runtime: Runtime | None = None, launcher=launch_detached,
+               oblak: Oblak | None = None) -> FastAPI:
+    rt = runtime or detect(ROOT)
+    if jobs is None:
+        from desktop.jobs import make_commands
+        jobs = JobQueue(ROOT, commands=make_commands(rt), path_dirs=rt.path_dirs)
+    sistem = Sistem(rt, jobs)
+    oblak = oblak or Oblak(rt.server_url, rt.data / "nalog.json")
 
     @asynccontextmanager
     async def lifespan(app):
@@ -50,6 +74,10 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
     app.state.jobs = jobs
     app.state.settings = settings
     app.state.cfg = cfg or AnalysisConfig()
+    app.state.runtime = rt
+    app.state.sistem = sistem
+    app.state.oblak = oblak
+    app.state.shutdown = lambda: None  # __main__ postavi gašenje servera (poslije pokretanja instalacije)
 
     @app.exception_handler(StarletteHTTPException)
     async def _http_error(request, exc):  # greške uvijek kao {"error": ...}
@@ -57,12 +85,63 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
         return JSONResponse({"error": msg}, status_code=exc.status_code)
 
     @app.get("/api/ping")
-    def ping():
-        return {"app": "guitarlab"}
+    def ping():  # web stranica (web_url) ovako vidi da je program instaliran
+        return {"app": "guitarlab", "verzija": __version__}
 
     @app.post("/api/ping")
     def ping_post():
         return {"ok": True}
+
+    @app.get("/api/info")
+    def info(osvjezi: int = 0):
+        if osvjezi:
+            sistem.refresh()
+        return sistem.info()
+
+    def system_action(fn):
+        try:
+            return fn()
+        except SistemError as e:
+            raise HTTPException(e.status, str(e))
+
+    @app.post("/api/modeli/preuzmi")
+    def models_download():
+        return system_action(lambda: sistem.start_models().to_dict())
+
+    @app.post("/api/program/preuzmi")
+    def program_download():
+        return system_action(lambda: sistem.start_program().to_dict())
+
+    @app.post("/api/program/instaliraj")
+    def program_install():
+        system_action(lambda: sistem.install(launcher))
+        app.state.shutdown()
+        return {"ok": True}
+
+    def cloud(fn):
+        try:
+            return fn()
+        except OblakError as e:
+            raise HTTPException(e.status, str(e))
+
+    def account() -> dict:
+        return {**oblak.status(), "web": rt.web_url}
+
+    @app.get("/api/nalog")
+    def account_status():
+        return account()
+
+    @app.post("/api/nalog")
+    def account_connect(body: dict):  # web stranica predaje zaseban refresh token programa
+        if set(body) != {"refresh"}:
+            raise HTTPException(400, "Očekujem samo refresh")
+        cloud(lambda: oblak.connect(body["refresh"]))
+        return account()
+
+    @app.post("/api/nalog/odjava")
+    def account_logout():
+        oblak.logout()
+        return account()
 
     def song(song_id: str) -> SongRef:
         try:
@@ -91,6 +170,8 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
         ref = song(song_id)
         try:
             return jobs.submit(str(body.get("vrsta")), ref).to_dict()
+        except NeedModels as e:
+            raise HTTPException(409, str(e))
         except (ValueError, FileNotFoundError) as e:
             raise HTTPException(400, str(e))
 
@@ -153,11 +234,36 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
             raise HTTPException(404, "Nema te trake")
         return audio_response(path)
 
+    @app.get("/api/songs/{song_id}/objava")
+    def publication(song_id: str):
+        st = published(song(song_id), oblak)
+        if not st:
+            return {"version_id": None}
+        url = f"{rt.web_url.rstrip('/')}/#/verzija/{st['version_id']}" if rt.web_url else None
+        return {"version_id": st["version_id"], "revizija": st["revizija"], "url": url,
+                "javno": st.get("javno", False), "tekst_javno": st.get("tekst_javno", True)}
+
+    @app.post("/api/songs/{song_id}/objavi")
+    def publish_song(song_id: str, body: dict):
+        if set(body) - {"javno", "tekst_javno"}:
+            raise HTTPException(400, "Dozvoljeni su samo javno i tekst_javno")
+        javno, tekst = body.get("javno", False), body.get("tekst_javno", True)
+        if not isinstance(javno, bool) or not isinstance(tekst, bool):
+            raise HTTPException(400, "javno i tekst_javno moraju biti true ili false")
+        ref = song(song_id)
+        try:
+            return publish(oblak, ref, javno, tekst, rt.web_url)
+        except ObjavaError as e:
+            raise HTTPException(409, str(e))
+        except OblakError as e:
+            raise HTTPException(e.status, str(e))
+
     @app.get("/api/songs/{song_id}/player")
     def player(song_id: str):
         return player_data(song(song_id))
 
-    app.include_router(make_router(app.state))
+    if not rt.korisnik:  # pregled akorada i ground truth su samo Elvisovi
+        app.include_router(make_router(app.state))
 
     dist = DIST if dist is None else Path(dist)
     if (dist / "index.html").exists():
@@ -167,5 +273,5 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
         def no_build():
             return NO_BUILD
 
-    app.add_middleware(GuardMiddleware, port=port, upload_paths=(UPLOAD_PATH,))
+    app.add_middleware(GuardMiddleware, port=port, upload_paths=(UPLOAD_PATH,), web_origin=rt.web_url)
     return app

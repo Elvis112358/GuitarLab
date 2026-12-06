@@ -4,6 +4,9 @@
   import Player from "./screens/Player.svelte";
   import Editor from "./screens/Editor.svelte";
   import { guard, parseHash, type Route } from "./lib/router";
+  import { isUser, loadInfo } from "./lib/info.svelte";
+
+  loadInfo();
 
   let route: Route = $state(parseHash(location.hash));
   $effect(() => {
@@ -28,6 +31,8 @@
     <Biblioteka />
   {:else if route.name === "player"}
     {#key route.id}<Player id={route.id} />{/key}
+  {:else if isUser()}
+    <Biblioteka /><!-- korisnička verzija nema editor akorada -->
   {:else}
     {#key route.id}<Editor id={route.id} />{/key}
   {/if}

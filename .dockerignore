@@ -1,0 +1,6 @@
+# U Docker ide samo server (Dockerfile): sve ostalo (audio, trening, modeli, program) ostaje vani.
+*
+!requirements-server.txt
+!server/
+server/**/__pycache__
+server/**/*.pyc

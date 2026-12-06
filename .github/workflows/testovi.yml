@@ -1,0 +1,41 @@
+# Testovi servera i web aplikacije na svakom pushu i pull requestu (prije deploya na Railway i Cloudflare Pages).
+# Engine, program i trening se ovdje ne testiraju (trebaju audio alate i modele): njih pokreni lokalno.
+name: testovi
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Paketi servera (+ tests/conftest.py treba numpy i soundfile)
+        run: pip install -r requirements-server.txt httpx2 pytest numpy soundfile
+      - name: Testovi servera
+        run: python -m pytest -q tests/server
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: app/.node-version
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - run: npx svelte-check --threshold warning
+      - run: npx vitest run
+      - name: Build web aplikacije (kao na Cloudflare Pages)
+        run: npm run build:web

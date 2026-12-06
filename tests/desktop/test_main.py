@@ -55,3 +55,35 @@ def test_port_owner_other():
         assert port_owner(port) == "drugi"
     finally:
         s.close()
+
+
+def test_main_user_flag_starts_user_mode(tmp_path):
+    # Korisnička verzija iz repozitorija (--korisnik): podaci u GUITARLAB_DATA, /api/info kaže „korisnik“.
+    import json
+    import os
+    import subprocess
+    import sys
+    import urllib.request
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    port = _free_port()
+    env = dict(os.environ, GUITARLAB_DATA=str(tmp_path / "data"), HOME=str(tmp_path), USERPROFILE=str(tmp_path),
+               PYTHONIOENCODING="utf-8")
+    p = subprocess.Popen([sys.executable, "-m", "desktop", "--korisnik", "--no-browser", "--port", str(port)],
+                         cwd=root, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8")
+    try:
+        end = time.time() + 30
+        info = None
+        while time.time() < end and info is None:
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/info", timeout=2) as r:
+                    info = json.loads(r.read())
+            except OSError:
+                time.sleep(0.2)
+        assert info and info["nacin"] == "korisnik" and info["modeli"]["spremno"] is False, p.stderr
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/songs", timeout=5) as r:
+            assert json.loads(r.read())["songs"] == []
+    finally:
+        p.kill()
+        p.wait(timeout=10)
