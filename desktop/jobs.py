@@ -14,7 +14,8 @@ from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from desktop.envs import kill_tree, popen_kwargs, venv_python
+from desktop.child import PARENT_ENV
+from desktop.envs import kill_tree, popen_kwargs, venv_python, watched
 from desktop.library import MARKER, STEMS, SongRef, stems_ready
 
 KINDS = ("razdvajanje", "analiza", "priprema")
@@ -163,7 +164,9 @@ class JobQueue:
             with self.cond:
                 if job.cancelled:
                     break
-                job.proc = self.popen(argv, cwd=self.root, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                # desktop.child prati ovaj proces i gasi posao kad program nestane (zatvoren prozor konzole)
+                job.proc = self.popen(watched(argv), cwd=self.root, env={**env, PARENT_ENV: str(os.getpid())},
+                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                       text=True, encoding="utf-8", errors="replace", **popen_kwargs())
             reader = threading.Thread(target=lambda: err.extend(job.proc.stderr), daemon=True)
             reader.start()

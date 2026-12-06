@@ -155,3 +155,11 @@ def test_cli_progress_prints_json_lines(tmp_path, fake_sep, capsys):
     assert razdvoji.main(["P", "--training", str(training), "--work", str(work), "--progress"]) == 0
     lines = [ln for ln in capsys.readouterr().out.splitlines() if ln.startswith("{")]
     assert lines and all(set(json.loads(ln)) == {"korak", "gotovo"} for ln in lines)
+
+
+def test_cli_error_goes_to_stderr_last_line(tmp_path, capsys):
+    # Program za računar na kartici posla pokazuje zadnji red stderr-a: greška mora biti tamo, ne napredak.
+    rc = razdvoji.main(["Nema - Pjesme", "--training", str(tmp_path / "training"), "--work", str(tmp_path / "work"), "--progress"])
+    err = capsys.readouterr().err.strip().splitlines()
+    assert rc == 1
+    assert err and err[-1].startswith("Nema - Pjesme | GREŠKA:")

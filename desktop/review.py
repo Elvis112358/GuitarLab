@@ -7,6 +7,7 @@ import json
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
 
 from desktop.library import SongRef, resolve
 from desktop.priprema import KANDIDAT
@@ -46,11 +47,27 @@ def _routes(ref: SongRef, cfg, body: dict, data: dict) -> dict:
         "sections/boundary": lambda: _proposal(boundary_proposal(data, song, p, body["sec"], body["k"])),
         "sections/vocal": lambda: {"suggest": vocal_suggestions(data, song, p, cfg)},
         "chord": lambda: _merged(change_chord(data, song, p, cfg, body["k"], body["label"])),
-        "chart/transpose": lambda: transpose_chart(data, song, p, body["shift"]),
+        "chart/transpose": lambda: _transpose(ref, data, body["shift"]),
         "chart/check": lambda: check_chart_text(_text(body, "text"), data),
         "chart": lambda: _merged(apply_chart_text(_text(body, "text"), data, song, p, cfg)),
         "save": lambda: _save(ref, data, bool(body.get("confirm"))),
     }
+
+
+def _transpose(ref: SongRef, data: dict, shift) -> dict:
+    """Tekst se pomjera od transpozicije zapisane na disku, ne od one u `data` (druga kartica, stranica bez nacrta).
+
+    Bez spremljenog nacrta nova transpozicija ide u kandidat, da je GET i sljedeći izbor vide."""
+    gt = ref.source.gt / f"{ref.folder}.json"
+    cand = ref.work_dir / KANDIDAT
+    disk = gt if gt.is_file() else cand if cand.is_file() else None
+    current = json.loads(disk.read_text(encoding="utf-8")).get("transpose", 0) if disk else data.get("transpose", 0)
+    out = transpose_chart({**data, "transpose": current}, ref.folder, ref.paths, shift)
+    if disk is cand:
+        saved = json.loads(cand.read_text(encoding="utf-8"))
+        saved["transpose"] = out["transpose"]
+        cand.write_text(json.dumps(saved, ensure_ascii=False), encoding="utf-8")
+    return out
 
 
 def _merged(res) -> dict:
@@ -101,6 +118,10 @@ def make_router(app_state) -> APIRouter:
             raise HTTPException(400, "Neispravan JSON")
         if not isinstance(body, dict):
             raise HTTPException(400, "Očekujem JSON objekat")
+        # Rute čitaju audio i znaju poravnavati iznova (desetine sekundi): van petlje događaja, da zvuk i poslovi rade dalje.
+        return await run_in_threadpool(handle, ref, route, body)
+
+    def handle(ref: SongRef, route: str, body: dict):
         try:
             if route == "chart/fill":  # samo raspored u editoru; ništa se ne upisuje
                 filled, report = fill_lyrics(_text(body, "text"), _text(body, "lyrics"))

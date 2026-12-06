@@ -189,6 +189,7 @@ def separate_song(song: str, training: Path, work: Path, progress=None) -> tuple
 
 def main(argv=None) -> int:
     sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(prog="python -m tools.razdvoji", description="Trake za gitariste")
     ap.add_argument("songs", nargs="+")
     ap.add_argument("--training", type=Path, default=Path("training"))
@@ -205,7 +206,7 @@ def main(argv=None) -> int:
                   f"{time.time() - t0:.0f} s | {out}", flush=True)
         except Exception as e:  # jedna pjesma ne smije zaustaviti ostale
             failed += 1
-            print(f"{song} | GREŠKA: {e}", flush=True)
+            print(f"{song} | GREŠKA: {e}", file=sys.stderr, flush=True)  # program prikazuje zadnji red stderr-a
     return 1 if failed else 0
 
 

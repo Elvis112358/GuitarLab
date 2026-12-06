@@ -248,3 +248,46 @@ def test_transpose_route_changes_text_not_track(server):
         assert status == 400
     finally:
         chart.write_text(before, encoding="utf-8")
+
+
+def test_transpose_without_draft_keeps_candidate_in_sync(tmp_path):
+    # Bez spremljenog nacrta: transpozicija se pamti u kandidatu, a ponovljen izbor (stari data u drugoj kartici) ne pomjera tekst dalje.
+    p, _ = make_song(tmp_path)
+    s = Settings([Source("training", "Trening", p.training, p.work, p.gt)], None)
+    assert priprema.main([SONG, "--training", str(p.training), "--work", str(p.work), "--gt", str(p.gt)]) == 0
+    chart = p.training / SONG / "akordi.txt"
+    with make_client(s, dist=tmp_path / "nema") as c:
+        stale = c.get(BASE).json()
+        status, body = _post(c, "chart/transpose", {"data": stale, "shift": 2})
+        assert status == 200 and body["transpose"] == -2
+        once = chart.read_text(encoding="utf-8")
+        assert c.get(BASE).json()["transpose"] == -2
+        status, body = _post(c, "chart/transpose", {"data": stale, "shift": 2})
+        assert status == 200 and body["transpose"] == -2
+        assert chart.read_text(encoding="utf-8") == once
+        assert not (p.gt / f"{SONG}.json").exists()
+
+
+def test_slow_review_post_does_not_block_server(server, monkeypatch):
+    # Spora ruta (poravnanje iznova, vokal) ne smije zaustaviti ostale zahtjeve: zvuk, poslove, Otkaži.
+    import threading
+    import time
+
+    import desktop.review as review
+
+    c, _ = server
+    data = _song_data(c)
+
+    def slow(text, old):
+        time.sleep(1.5)
+        return {"changes": [], "empty": []}
+
+    monkeypatch.setattr(review, "check_chart_text", slow)
+    t = threading.Thread(target=lambda: _post(c, "chart/check", {"data": data, "text": "x"}))
+    t.start()
+    time.sleep(0.3)
+    start = time.perf_counter()
+    assert c.get("/api/jobs").status_code == 200
+    waited = time.perf_counter() - start
+    t.join()
+    assert waited < 0.8
