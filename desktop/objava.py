@@ -50,6 +50,28 @@ def _chords_per_bar(chords: list[dict], starts: list[float]) -> list[list[str]]:
     return out
 
 
+def bar_chord_refs(chords: list[dict], starts: list[float]) -> list[list[int | None]]:
+    """Za svaku oznaku iz _chords_per_bar: indeks akorda trake (bez X) koji u tom taktu počinje; None za akord koji
+    zvuči od prije ili spojeni duplikat (njegova promjena nije samo ovaj takt)."""
+    real = [c for c in sorted(chords, key=lambda c: float(c["s"])) if c["c"] != "X"]
+    out = []
+    for i, s in enumerate(starts):
+        e = starts[i + 1] if i + 1 < len(starts) else float("inf")
+        inside = [(k, c) for k, c in enumerate(real) if s - TOL <= float(c["s"]) < e - TOL]
+        if not inside or float(inside[0][1]["s"]) > s + TOL:
+            sounding = [c for c in real if float(c["s"]) <= s + TOL < float(c["e"])]
+            inside = [(None, c) for c in sounding[-1:]] + inside
+        refs: list[int | None] = []
+        last = None
+        for k, c in inside:
+            if last is not None and last == c["c"]:
+                continue
+            refs.append(k)
+            last = c["c"]
+        out.append(refs[:MAX_PER_BAR])
+    return out
+
+
 def _parts(starts: list[float], sections: list[dict] | None) -> list[tuple[str, bool, int]]:
     """(naziv, instrumental, ključ dijela) po taktu."""
     if not sections:
@@ -137,19 +159,26 @@ def _read(path: Path) -> dict | None:
         return None
 
 
-def song_payload(ref: SongRef) -> dict:
-    """Podaci verzije za server (bez audija): iz nacrta pregleda ako postoji, inače iz analize."""
+def song_source(ref: SongRef) -> dict:
+    """Akordi s vremenima i dobe od kojih se pravi doc: nacrt pregleda ako postoji (draft=True), inače analiza."""
     an = _read(ref.work_dir / "analysis.json") or {}
     draft = song_draft(ref)
     if draft:
-        doc, beat_map, warn = build_doc(draft["chords"], draft.get("beat_grid") or an.get("beats") or [],
-                                        an.get("key"), draft.get("sections"), draft.get("lines"))
-    elif an.get("chords"):
-        doc, beat_map, warn = build_doc(an["chords"], an.get("beats") or [], an.get("key"))
-    else:
-        raise ObjavaError("Pjesma još nema akorda: pokreni analizu")
+        return {"chords": draft["chords"], "beats": draft.get("beat_grid") or an.get("beats") or [],
+                "key": an.get("key"), "sections": draft.get("sections"), "lines": draft.get("lines"), "draft": True,
+                "tempo": an.get("tempo")}
+    if an.get("chords"):
+        return {"chords": an["chords"], "beats": an.get("beats") or [], "key": an.get("key"), "sections": None,
+                "lines": None, "draft": False, "tempo": an.get("tempo")}
+    raise ObjavaError("Pjesma još nema akorda: pokreni analizu")
+
+
+def song_payload(ref: SongRef) -> dict:
+    """Podaci verzije za server (bez audija): iz nacrta pregleda ako postoji, inače iz analize."""
+    src = song_source(ref)
+    doc, beat_map, warn = build_doc(src["chords"], src["beats"], src["key"], src["sections"], src["lines"])
     artist, title = split_title(ref.folder)
-    tempo = an.get("tempo")
+    tempo = src["tempo"]
     from desktop.izvor import read_izvor
 
     return {"naziv": title[:200], "izvodjac": (artist or "Nepoznat izvođač")[:200], "doc": doc,

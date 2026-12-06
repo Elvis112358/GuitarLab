@@ -175,3 +175,15 @@ def dismiss(d: Path, server: str, version_id: int) -> None:
     if version_id not in ids:
         ids.append(version_id)
     _save_server_state(d, server, odbaceno=ids)
+
+
+def linked_version(ref: SongRef, oblak, d: Path) -> dict:
+    """Povučena verzija sa servera za koju je lokalna pjesma vezana (uvezena ili svoja); KeyError ako je nema u kešu."""
+    iz = read_izvor(ref)
+    vid = iz.get("version_id") if iz.get("server") == oblak.server else None
+    if not isinstance(vid, int):
+        st = published(ref, oblak)
+        vid = st["version_id"] if st else None
+    if not isinstance(vid, int):
+        raise KeyError("Pjesma nije vezana za verziju na serveru")
+    return _version(d, vid)

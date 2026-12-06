@@ -17,7 +17,7 @@ from desktop.izvor import read_izvor, video_id, write_izvor
 from desktop.objava import ObjavaError, publish, published
 from desktop.oblak import Oblak, OblakError
 from desktop.player import SERVED_STEMS, player_data
-from desktop import zajednica
+from desktop import prijedlozi, zajednica
 from desktop.potvrdjene import pending, publish_confirmed
 from desktop.review import make_router
 from desktop.runtime import NeedModels, Runtime, detect
@@ -317,6 +317,32 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
                 raise HTTPException(409, "Program nema server")
             zajednica.dismiss(zdir, oblak.server, vid)
             return {"ok": True}
+
+        def linked(song_id: str) -> tuple[SongRef, dict]:
+            ref = song(song_id)
+            try:
+                return ref, zajednica.linked_version(ref, oblak, zdir)
+            except KeyError:
+                raise HTTPException(404, "Nema povučene verzije sa servera za ovu pjesmu (Iz zajednice → Povuci)")
+
+        @app.get("/api/songs/{song_id}/zajednica/prijedlozi")
+        def community_proposals(song_id: str):
+            ref, v = linked(song_id)
+            try:
+                out = prijedlozi.proposals(ref, v)
+            except ObjavaError as e:
+                raise HTTPException(409, str(e))
+            return {**out, "version_id": v["id"], "revizija": v.get("revizija"),
+                    "autor": (v.get("vlasnik") or {}).get("ime", "")}
+
+        @app.post("/api/songs/{song_id}/zajednica/osnova")
+        def community_base(song_id: str):
+            ref, v = linked(song_id)
+            try:
+                prijedlozi.set_base(ref, v)
+            except ValueError as e:
+                raise HTTPException(409, str(e))
+            return {"ok": True, "revizija": v.get("revizija")}
 
         @app.get("/api/potvrdjene")
         def confirmed_pending():
