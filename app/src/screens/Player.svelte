@@ -16,6 +16,11 @@
   import SongFlow from "../components/SongFlow.svelte";
   import { isUser } from "../lib/info.svelte";
   import Objavi from "../components/Objavi.svelte";
+  import Fretboard from "../components/Fretboard.svelte";
+  import LayerSwitch from "../components/LayerSwitch.svelte";
+  import { noteWindow } from "../lib/player/neck";
+  import { layerEmpty, layerNotes } from "../lib/player/layers";
+  import { loadView, saveView } from "../lib/player/view";
 
   let { id }: { id: string } = $props();
 
@@ -46,6 +51,12 @@
   const tokens = $derived(data ? tokenMap(data) : new Map());
   const active = $derived(data ? activeToken(data, tokens, time) : null);
   const flagged = $derived(data ? data.chords.filter((c) => c.flag).length : 0);
+
+  let view = $state(loadView());
+  $effect(() => saveView(view));
+  const notes = $derived(data ? layerNotes(view.layer, data) : []);
+  const win = $derived(noteWindow(notes, time));
+  const empty = $derived(data ? layerEmpty(view.layer, data) : null);
 
   async function open(songId: string) {
     error = ""; ready = false;
@@ -171,6 +182,26 @@
     {/if}
 
     {#if data.lines?.length}<Lyrics lines={data.lines} {active} />{/if}
+
+    <section class="neck" aria-label="Vrat gitare">
+      <div class="neckbar">
+        <h2 class="label">Vrat gitare</h2>
+        <LayerSwitch layer={view.layer} onchange={(l) => (view = { ...view, layer: l })} />
+        <button class="btn" type="button" aria-expanded={!view.hidden} onclick={() => (view = { ...view, hidden: !view.hidden })}>
+          <span class="icon" aria-hidden="true">{view.hidden ? "visibility" : "visibility_off"}</span>{view.hidden ? "Prikaži vrat" : "Sakrij vrat"}
+        </button>
+      </div>
+      {#if !view.hidden}
+        {#if empty}
+          <div class="empty-layer">
+            <p class="muted">{empty}</p>
+            {#if !data.analiza}<button class="btn" type="button" onclick={() => job("analiza")}>Analiziraj</button>{/if}
+          </div>
+        {:else}
+          <Fretboard layer={view.layer} chord={nn.now?.c ?? null} {win} />
+        {/if}
+      {/if}
+    </section>
     <SongFlow sections={data.sections} {time} onseek={seek} />
   </div>
 {:else}
@@ -199,4 +230,10 @@
   .flagnote a { color: var(--text); }
   .q { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; border: 1.5px dashed var(--text); color: var(--text); font-weight: 700; font-size: 13px; }
   .error { color: var(--err); }
+  .neck { display: flex; flex-direction: column; gap: 12px; padding: 14px 18px; border-radius: 10px; background: var(--panel); }
+  .neckbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+  .neckbar .label { margin-right: auto; }
+  .neckbar .btn { display: inline-flex; align-items: center; gap: 8px; }
+  .empty-layer { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  .empty-layer p { margin: 0; }
 </style>
