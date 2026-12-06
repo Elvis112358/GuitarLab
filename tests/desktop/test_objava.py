@@ -154,3 +154,71 @@ def test_publish_never_overwrites_newer_server_revision(app, srv):
 def test_publish_bad_body(app):
     assert app.post(app.song + "/objavi", json={"audio": "x"}).status_code == 400
     assert app.post(app.song + "/objavi", json={"javno": "da"}).status_code == 400
+
+
+def test_lyrics_are_cut_only_between_words():
+    lines = [{"name": "Uvod", "lines": [{"chords": [[0, "Am"]], "lyric": None}]},
+             {"name": "Strofa 1", "lines": [{"chords": [[0, "C"], [3, "G"]], "lyric": "Jedan dva tri"}]},
+             {"name": "Refren", "lines": [{"chords": [[0, "F"], [4, "D"]], "lyric": "La la la la la"}]}]
+    doc, _, _ = build_doc(CHORDS, BEATS, "Am", sections=SECTIONS, lines=lines)
+    b = bars(doc)
+    assert b[2][2] == "Jedan dva tri"  # isti takt: dijelovi reda se spajaju bez razmaka
+    assert b[5][2] == "La" and b[6][2] == "la la la la"  # rez usred riječi ide na početak riječi
+
+
+def test_publish_remembers_visibility(app, srv):
+    app.post("/api/nalog", json={"refresh": program_token(srv)})
+    app.post(app.song + "/objavi", json={"javno": True, "tekst_javno": False})
+    st = app.get(app.song + "/objava").json()
+    assert st["javno"] is True and st["tekst_javno"] is False
+
+
+class FlakyCloud:
+    """Server koji primi novu reviziju, ali PATCH (javno, beat_map) jednom ne uspije."""
+    server = SRV
+
+    def __init__(self):
+        self.rev, self.fail_patch = 0, True
+
+    def status(self):
+        return {"server": SRV, "prijavljen": True, "ime": "Ana", "email": "ana@example.com"}
+
+    def request(self, method, path, body=None):
+        from desktop.oblak import OblakError
+        if method == "POST":
+            self.rev = 1
+            return {"id": 5, "revizija": 1}
+        if method == "PUT":
+            if body["osnova"] != self.rev:
+                raise OblakError(409, "zastario")
+            self.rev += 1
+            return {"revizija": self.rev}
+        if self.fail_patch:
+            self.fail_patch = False
+            raise OblakError(503, "Server nije dostupan")
+        return {}
+
+
+def test_failure_after_new_revision_does_not_lock_the_song(tmp_path):
+    from desktop.library import SongRef
+    from desktop.objava import publish
+    from desktop.oblak import OblakError
+    src, folder = make_song(tmp_path)
+    ref, cloud = SongRef("moje:" + folder, src, folder), FlakyCloud()
+    cloud.fail_patch = False
+    assert publish(cloud, ref, True, True, None)["revizija"] == 1
+    cloud.fail_patch = True
+    with pytest.raises(OblakError):
+        publish(cloud, ref, True, True, None)  # revizija 2 je primljena, PATCH nije
+    assert json.loads((ref.work_dir / "objava.json").read_text(encoding="utf-8"))["revizija"] == 2
+    assert publish(cloud, ref, True, True, None)["revizija"] == 3  # nije zaključano
+
+
+def test_other_account_is_not_published(tmp_path):
+    from desktop.library import SongRef
+    from desktop.objava import published
+    src, folder = make_song(tmp_path)
+    ref = SongRef("moje:" + folder, src, folder)
+    (ref.work_dir / "objava.json").write_text(json.dumps({"server": SRV, "email": "drugi@example.com",
+                                                          "version_id": 5, "revizija": 1}), encoding="utf-8")
+    assert published(ref, FlakyCloud()) is None

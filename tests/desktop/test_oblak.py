@@ -99,3 +99,52 @@ def test_unreachable_server_is_503(tmp_path):
     with pytest.raises(OblakError) as e:
         o.connect("x")
     assert e.value.status == 503
+
+
+def test_token_kept_in_memory_if_file_write_fails(srv, tmp_path, monkeypatch):
+    import desktop.oblak as ob
+    real, calls = ob.replace_file, {"n": 0}
+
+    def locked_once(src, dst):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise PermissionError("fajl je zaključan")
+        real(src, dst)
+    monkeypatch.setattr(ob, "replace_file", locked_once)
+    o = Oblak(SRV, tmp_path / "nalog.json", bridge(srv))
+    assert o.connect(program_token(srv))["prijavljen"] is True  # rotiran token nije izgubljen
+    o._access = None
+    assert o.request("GET", "/api/me")["ime"] == "Ana"
+    assert json.loads((tmp_path / "nalog.json").read_text(encoding="utf-8"))["refresh"]
+
+
+def test_redirect_is_refused_and_token_not_forwarded(tmp_path):
+    import http.server
+    import threading
+
+    from desktop.oblak import urllib_transport
+    seen = []
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            seen.append((self.path, self.headers.get("Authorization")))
+            if self.path == "/api/me":
+                self.send_response(302)
+                self.send_header("Location", f"http://127.0.0.1:{self.server.server_port}/drugdje")
+                self.end_headers()
+            else:
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b"{}")
+
+        def log_message(self, *a):
+            pass
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        with pytest.raises(OblakError):
+            urllib_transport("GET", f"http://127.0.0.1:{srv.server_port}/api/me", {"Authorization": "Bearer t"}, None)
+    finally:
+        srv.shutdown()
+    assert [p for p, _ in seen] == ["/api/me"]

@@ -33,6 +33,7 @@ class RefreshToken(Base):
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)  # sha256; sam token se ne čuva
     expires: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     used: Mapped[bool] = mapped_column(Boolean, default=False)
+    zamijenjen: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)  # vrijeme rotacije
 
 
 class Song(Base):

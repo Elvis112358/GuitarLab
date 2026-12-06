@@ -19,6 +19,14 @@ class OblakError(Exception):
         self.status = status
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):  # Authorization ne smije otići na drugu adresu
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
 def urllib_transport(method: str, url: str, headers: dict, body: bytes | None, timeout: float = 20):
     try:
         check_url(url)
@@ -26,12 +34,14 @@ def urllib_transport(method: str, url: str, headers: dict, body: bytes | None, t
         raise OblakError(400, str(e)) from None
     req = urllib.request.Request(url, data=body, method=method, headers=headers)
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        with _OPENER.open(req, timeout=timeout) as r:
             status, raw = r.status, r.read()
     except urllib.error.HTTPError as e:
         status, raw = e.code, e.read()
     except (urllib.error.URLError, OSError) as e:
         raise OblakError(503, f"Server nije dostupan ({e})") from None
+    if 300 <= status < 400:
+        raise OblakError(502, f"Server je preusmjerio zahtjev ({status}); provjeri adresu servera")
     try:
         return status, json.loads(raw.decode("utf-8")) if raw else {}
     except ValueError:
@@ -45,9 +55,12 @@ class Oblak:
         self.transport = transport
         self.lock = threading.Lock()  # dva istovremena refresha bi server shvatio kao krađu tokena
         self._access: str | None = None
+        self._mem: dict | None = None  # zadnji nalog; vrijedi i kad upis fajla ne uspije (rotiran token se ne gubi)
 
     # --- stanje naloga ---
     def _load(self) -> dict | None:
+        if self._mem is not None:
+            return self._mem
         try:
             raw = json.loads(self.path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -55,15 +68,19 @@ class Oblak:
         return raw if isinstance(raw, dict) and isinstance(raw.get("refresh"), str) else None
 
     def _save(self, refresh: str, korisnik: dict) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"server": self.server, "refresh": refresh,
-                                   "korisnik": {"ime": korisnik.get("ime", ""), "email": korisnik.get("email", "")}},
-                                  ensure_ascii=False), encoding="utf-8")
-        replace_file(tmp, self.path)
+        self._mem = {"server": self.server, "refresh": refresh,
+                     "korisnik": {"ime": korisnik.get("ime", ""), "email": korisnik.get("email", "")}}
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(self._mem, ensure_ascii=False), encoding="utf-8")
+            replace_file(tmp, self.path)
+        except OSError:
+            pass  # token je u memoriji; upisuje se pri sljedećoj rotaciji
 
     def _forget(self) -> None:
         self._access = None
+        self._mem = None
         self.path.unlink(missing_ok=True)
 
     def status(self) -> dict:

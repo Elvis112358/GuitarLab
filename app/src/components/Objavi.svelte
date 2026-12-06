@@ -18,7 +18,13 @@
   $effect(() => {
     const songId = id;
     api.nalog().then((n) => (nalog = n)).catch(() => (nalog = null));
-    api.objava(songId).then((o) => (stanje = o)).catch(() => {});
+    api.objava(songId).then((o) => {
+      stanje = o;
+      if (o.version_id !== null) {  // ponovna objava zadrži vidljivost koju je verzija već imala
+        javno = o.javno ?? false;
+        tekstJavno = o.tekst_javno ?? true;
+      }
+    }).catch(() => {});
   });
 
   async function publish() {

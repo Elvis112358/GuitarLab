@@ -236,11 +236,12 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
 
     @app.get("/api/songs/{song_id}/objava")
     def publication(song_id: str):
-        st = published(song(song_id), oblak.server)
+        st = published(song(song_id), oblak)
         if not st:
             return {"version_id": None}
         url = f"{rt.web_url.rstrip('/')}/#/verzija/{st['version_id']}" if rt.web_url else None
-        return {"version_id": st["version_id"], "revizija": st["revizija"], "url": url}
+        return {"version_id": st["version_id"], "revizija": st["revizija"], "url": url,
+                "javno": st.get("javno", False), "tekst_javno": st.get("tekst_javno", True)}
 
     @app.post("/api/songs/{song_id}/objavi")
     def publish_song(song_id: str, body: dict):

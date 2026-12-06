@@ -3,6 +3,7 @@
 Čisti ASGI middleware (ne BaseHTTPMiddleware), da upload audija može ići kao stream.
 """
 import json
+from urllib.parse import urlsplit
 
 MAX_BODY = 8_000_000  # bajtova za JSON; podaci pjesme + tekst su daleko manji
 
@@ -15,6 +16,15 @@ async def _reply(send, status: int, message: str) -> None:
     await send({"type": "http.response.body", "body": body})
 
 
+def origin_of(url: str) -> str:
+    """Porijeklo kakvo šalje preglednik: shema://host[:port], mala slova, bez putanje i bez zadanog porta."""
+    u = urlsplit(url.strip())
+    host = (u.hostname or "").lower()
+    default = {"https": 443, "http": 80}.get(u.scheme.lower())
+    port = f":{u.port}" if u.port and u.port != default else ""
+    return f"{u.scheme.lower()}://{host}{port}"
+
+
 # rute koje web aplikacija (samo s web_origin) smije zvati: je li program instaliran i predaja naloga
 WEB_ROUTES = {("GET", "/api/ping"), ("GET", "/api/nalog"), ("POST", "/api/nalog")}
 
@@ -24,7 +34,7 @@ class GuardMiddleware:
         self.app = app
         self.ours = {f"127.0.0.1:{port}", f"localhost:{port}"}
         self.upload_paths = upload_paths
-        self.web = web_origin.rstrip("/") if web_origin else None
+        self.web = origin_of(web_origin) if web_origin else None
 
     async def _preflight(self, send, headers: dict) -> None:
         out = [(b"access-control-allow-origin", self.web.encode()), (b"vary", b"Origin"),

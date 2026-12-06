@@ -80,3 +80,12 @@ def test_without_web_url_no_cors(tmp_path):
     with make_client(dist=tmp_path / "nema") as c:
         assert c.get("/api/ping", headers={"Origin": WEB}).status_code == 403
         assert c.get("/api/nalog").json()["server"] is None
+
+
+def test_web_url_with_path_still_matches_browser_origin(tmp_path):
+    rt = Runtime("admin", tmp_path, tmp_path, tmp_path / "m", tmp_path / "g.json", server_url=SRV,
+                 web_url="https://Elvis.github.io:443/guitarlab/")
+    with make_client(dist=tmp_path / "nema", runtime=rt) as c:
+        r = c.get("/api/ping", headers={"Origin": "https://elvis.github.io"})
+        assert r.status_code == 200 and r.headers["access-control-allow-origin"] == "https://elvis.github.io"
+        assert c.get("/api/ping", headers={"Origin": "https://elvis.github.io.evil.example"}).status_code == 403

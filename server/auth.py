@@ -4,7 +4,7 @@ Iskorišten refresh token koji se ponovo pojavi znači da ga je neko ukrao: poni
 """
 import hashlib
 import secrets
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
 import jwt
 from fastapi import HTTPException
@@ -53,18 +53,29 @@ def user_from_access(db: Session, s: ServerSettings, token: str) -> User:
     return user
 
 
+REUSE_GRACE_S = 30
+
+
+def _aware(t: datetime) -> datetime:
+    return t if t.tzinfo else t.replace(tzinfo=timezone.utc)  # SQLite vraća vrijeme bez zone
+
+
 def rotate(db: Session, s: ServerSettings, refresh: str) -> tuple[User, dict]:
     row = db.scalar(select(RefreshToken).where(RefreshToken.token_hash == _hash(refresh)))
     if row is None:
         raise HTTPException(401, "Prijava je istekla; prijavi se ponovo")
     if row.used:
-        db.execute(update(RefreshToken).where(RefreshToken.user_id == row.user_id).values(used=True))
-        db.commit()
-        raise HTTPException(401, "Prijava je poništena; prijavi se ponovo")
-    expires = row.expires if row.expires.tzinfo else row.expires.replace(tzinfo=now().tzinfo)
-    if expires < now():
+        # Zamijenjen token ponovo, poslije kratkog perioda: neko ga je ukrao → poništi sve tokene korisnika.
+        # Odmah poslije rotacije (izgubljen odgovor, dupli klik) ili poslije odjave samo se odbije.
+        replaced = _aware(row.zamijenjen) if row.zamijenjen else None
+        if replaced is not None and now() - replaced > timedelta(seconds=REUSE_GRACE_S):
+            db.execute(update(RefreshToken).where(RefreshToken.user_id == row.user_id).values(used=True))
+            db.commit()
+            raise HTTPException(401, "Prijava je poništena; prijavi se ponovo")
         raise HTTPException(401, "Prijava je istekla; prijavi se ponovo")
-    row.used = True
+    if _aware(row.expires) < now():
+        raise HTTPException(401, "Prijava je istekla; prijavi se ponovo")
+    row.used, row.zamijenjen = True, now()
     user = db.get(User, row.user_id)
     return user, issue_tokens(db, s, user)
 

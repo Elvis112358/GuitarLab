@@ -132,5 +132,7 @@ export interface Objava {
   version_id: number | null;
   revizija?: number;
   url?: string | null;
+  javno?: boolean;
+  tekst_javno?: boolean;
   upozorenja?: string[];
 }

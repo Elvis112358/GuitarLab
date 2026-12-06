@@ -1,5 +1,6 @@
 """Prijava: Google ID token → naš access JWT + refresh token (rotacija, ponovna upotreba poništava sve)."""
 import time
+from datetime import timedelta
 
 import jwt
 
@@ -35,15 +36,38 @@ def test_expired_or_foreign_access_token(client):
     assert client.get("/api/me", headers={"Authorization": f"Bearer {other}"}).status_code == 401
 
 
-def test_refresh_rotates_and_reuse_revokes_everything(client):
+def later(monkeypatch, seconds):
+    import server.auth
+    real = server.auth.now
+    monkeypatch.setattr(server.auth, "now", lambda: real() + timedelta(seconds=seconds))
+
+
+def test_refresh_rotates_and_reuse_revokes_everything(client, monkeypatch):
     t = login(client)
     r = client.post("/api/auth/refresh", json={"refresh": t["refresh"]})
     assert r.status_code == 200
     new = r.json()
     assert new["refresh"] != t["refresh"]
+    later(monkeypatch, 31)
     # stari refresh token je iskorišten: neko ga je ukrao → poništi sve tokene korisnika
     assert client.post("/api/auth/refresh", json={"refresh": t["refresh"]}).status_code == 401
     assert client.post("/api/auth/refresh", json={"refresh": new["refresh"]}).status_code == 401
+
+
+def test_reuse_right_after_rotation_is_only_refused(client):
+    """Izgubljen odgovor ili dupli klik: isti token odmah ponovo → 401, ali nova prijava ostaje."""
+    t = login(client)
+    new = client.post("/api/auth/refresh", json={"refresh": t["refresh"]}).json()
+    assert client.post("/api/auth/refresh", json={"refresh": t["refresh"]}).status_code == 401
+    assert client.post("/api/auth/refresh", json={"refresh": new["refresh"]}).status_code == 200
+
+
+def test_refresh_after_logout_does_not_log_out_other_devices(client, monkeypatch):
+    web, other = login(client), login(client)
+    client.post("/api/auth/logout", json={"refresh": web["refresh"]})
+    later(monkeypatch, 60)
+    assert client.post("/api/auth/refresh", json={"refresh": web["refresh"]}).status_code == 401
+    assert client.post("/api/auth/refresh", json={"refresh": other["refresh"]}).status_code == 200
 
 
 def test_logout_revokes_refresh(client):

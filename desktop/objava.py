@@ -84,13 +84,21 @@ def _lyrics(chords: list[dict], lines: list[dict], starts: list[float]) -> dict[
                 if lyric.strip():
                     pieces.setdefault(last_bar, []).append(lyric)
                 continue
-            for j, col in enumerate(cols):
+            cuts = [0]
+            for col in cols[1:]:  # rez usred riječi ide na početak te riječi
+                c = min(max(col, cuts[-1]), len(lyric))
+                while c > cuts[-1] and c < len(lyric) and not lyric[c].isspace() and not lyric[c - 1].isspace():
+                    c -= 1
+                cuts.append(c)
+            cuts.append(len(lyric))
+            in_line: dict[int, str] = {}  # dijelovi istog reda su susjedni: spajaju se bez razmaka
+            for j in range(len(cols)):
                 bar = _bar_of(starts, real[k + j]["s"])
-                a = 0 if j == 0 else col
-                b = cols[j + 1] if j + 1 < len(cols) else len(lyric)
-                if lyric[a:b].strip():
-                    pieces.setdefault(bar, []).append(lyric[a:b])
+                in_line[bar] = in_line.get(bar, "") + lyric[cuts[j]:cuts[j + 1]]
                 last_bar = bar
+            for bar, piece in in_line.items():
+                if piece.strip():
+                    pieces.setdefault(bar, []).append(piece)
             k += len(cols)
     return {bar: " ".join(" ".join(p).split()) for bar, p in pieces.items()}
 
@@ -150,25 +158,40 @@ def song_payload(ref: SongRef) -> dict:
 STATE = "objava.json"
 
 
-def published(ref: SongRef, server: str | None) -> dict | None:
+def published(ref: SongRef, oblak) -> dict | None:
+    """Stanje objave za ovaj server i ovaj nalog (drugi nalog ne može mijenjati tu verziju)."""
     st = _read(ref.work_dir / STATE)
-    if not st or st.get("server") != server or not isinstance(st.get("version_id"), int):
+    if not st or st.get("server") != oblak.server or not isinstance(st.get("version_id"), int):
+        return None
+    if st.get("email") != oblak.status().get("email"):
         return None
     return st
 
 
+def _remember(ref: SongRef, oblak, vid: int, rev: int, javno: bool, tekst_javno: bool) -> None:
+    from desktop.preuzimanje import replace_file
+
+    ref.work_dir.mkdir(parents=True, exist_ok=True)
+    tmp = ref.work_dir / (STATE + ".tmp")
+    tmp.write_text(json.dumps({"server": oblak.server, "email": oblak.status().get("email"), "version_id": vid,
+                               "revizija": rev, "javno": javno, "tekst_javno": tekst_javno}), encoding="utf-8")
+    replace_file(tmp, ref.work_dir / STATE)
+
+
 def publish(oblak, ref: SongRef, javno: bool, tekst_javno: bool, web_url: str | None) -> dict:
-    """Prva objava pravi verziju, sljedeća novu reviziju; novija revizija na serveru → OblakError 409."""
+    """Prva objava pravi verziju, sljedeća novu reviziju; novija revizija na serveru → OblakError 409.
+
+    Stanje se pamti odmah poslije primljene revizije, prije ostalih izmjena, da prekid ne zaključa pjesmu."""
     from desktop.oblak import OblakError
 
     p = song_payload(ref)
     meta = {"javno": javno, "tekst_javno": tekst_javno, "tonalitet": p["tonalitet"], "bpm": p["bpm"],
             "beat_map": p["beat_map"]}
-    st = published(ref, oblak.server)
-    vid = rev = None
+    st = published(ref, oblak)
     if st:
+        vid = st["version_id"]
         try:
-            rev = oblak.request("PUT", f"/api/versions/{st['version_id']}/doc",
+            rev = oblak.request("PUT", f"/api/versions/{vid}/doc",
                                 {"doc": p["doc"], "osnova": st["revizija"], "poruka": "Objava iz programa"})["revizija"]
         except OblakError as e:
             if e.status == 409:
@@ -178,14 +201,12 @@ def publish(oblak, ref: SongRef, javno: bool, tekst_javno: bool, web_url: str | 
                 raise
             st = None  # verzija je obrisana na serveru: nova objava
         else:
-            vid = st["version_id"]
+            _remember(ref, oblak, vid, rev, st.get("javno", javno), st.get("tekst_javno", tekst_javno))
             oblak.request("PATCH", f"/api/versions/{vid}", meta)
     if not st:
         r = oblak.request("POST", "/api/versions", {"naziv": p["naziv"], "izvodjac": p["izvodjac"],
                                                      "doc": p["doc"], **meta})
         vid, rev = r["id"], r["revizija"]
-    ref.work_dir.mkdir(parents=True, exist_ok=True)
-    (ref.work_dir / STATE).write_text(json.dumps({"server": oblak.server, "version_id": vid, "revizija": rev}),
-                                      encoding="utf-8")
-    return {"version_id": vid, "revizija": rev, "url": f"{web_url.rstrip('/')}/#/verzija/{vid}" if web_url else None,
-            "upozorenja": p["upozorenja"]}
+    _remember(ref, oblak, vid, rev, javno, tekst_javno)
+    return {"version_id": vid, "revizija": rev, "javno": javno, "tekst_javno": tekst_javno,
+            "url": f"{web_url.rstrip('/')}/#/verzija/{vid}" if web_url else None, "upozorenja": p["upozorenja"]}
