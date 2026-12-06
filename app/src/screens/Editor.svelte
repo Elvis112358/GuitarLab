@@ -12,6 +12,7 @@
   import type { ReviewData } from "../lib/types";
   import Timeline from "../components/editor/Timeline.svelte";
   import ConfirmPanel from "../components/editor/ConfirmPanel.svelte";
+  import ZajednicaPanel from "../components/editor/ZajednicaPanel.svelte";
   import ChordDialog from "../components/editor/ChordDialog.svelte";
   import SectionDialog from "../components/editor/SectionDialog.svelte";
   import DeleteDialog from "../components/editor/DeleteDialog.svelte";
@@ -353,6 +354,7 @@
             title="Sve je provjereno: pjesma ulazi u mjerenje (eval.py). Moguće tek kad nema akorada s „?“.">{pending ? `Potvrdi pjesmu (još ${pending})` : "Potvrdi pjesmu"}</button>
         </div>
       </section>
+      <ZajednicaPanel {id} {store} onlisten={(t) => { seek(Math.max(0, t - 1)); play(); }} />
       <ConfirmPanel {store} onlisten={listen} onreveal={(i) => { seek(Math.max(0, store.data!.chords[i].s - 1)); timeline?.reveal(i); }} />
     </aside>
   </div>

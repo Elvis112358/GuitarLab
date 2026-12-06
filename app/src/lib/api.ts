@@ -1,5 +1,6 @@
 // Klijent lokalnog servera (desktop/server.py). Greška servera je uvijek {"error": "..."}.
 import type { Info, Job, Nalog, Objava, PlayerData, PotvrdjeneIzvjestaj, PotvrdjeneStanje, ReviewData, SongState } from "./types";
+import type { PrijedloziZajednice, StavkaZajednice } from "./zajednica";
 
 export class ApiError extends Error {
   constructor(public status: number, message: string, public body: Record<string, unknown> = {}) {
@@ -57,3 +58,10 @@ export const youtube = (id: string) => call<{ youtube: string | null }>(songUrl(
 export const setYoutube = (id: string, link: string) => post<{ youtube: string }>(songUrl(id, "youtube"), { youtube: link });
 export const potvrdjene = () => call<PotvrdjeneStanje>("/api/potvrdjene");
 export const objaviPotvrdjene = () => post<PotvrdjeneIzvjestaj>("/api/potvrdjene/objavi", {});
+// Iz zajednice (samo admin): keš izvoza sa servera, uvoz u training/, prijedlozi po taktu za lokalnu pjesmu
+export const zajednica = () => call<{ stavke: StavkaZajednice[]; prijavljen: boolean }>("/api/zajednica");
+export const povuci = () => post<{ nove: number; ukupno: number }>("/api/zajednica/povuci", {});
+export const uvezi = (vid: number) => post<{ song_id: string; folder: string }>(`/api/zajednica/${vid}/uvezi`, {});
+export const odbaci = (vid: number) => post<{ ok: boolean }>(`/api/zajednica/${vid}/odbaci`, {});
+export const prijedloziZajednice = (id: string) => call<PrijedloziZajednice>(songUrl(id, "zajednica/prijedlozi"));
+export const osnovaZajednice = (id: string) => post<{ ok: boolean; revizija: number }>(songUrl(id, "zajednica/osnova"), {});

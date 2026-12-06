@@ -93,6 +93,7 @@ def test_items_states_and_order(tmp_path):
     assert by[3]["stanje"] == "izmijenjeno"
     assert by[4]["stanje"] == "izmijenjeno" and by[4]["song_id_lokalno"] == "training:Smak - Ljudi nije fer"
     assert by[1]["youtube_naslov"] == "Video 1" and by[1]["ispravki"] == 0
+    assert by[1]["audio"] is False and by[4]["audio"] is True and by[2]["audio"] is False  # uvezena čeka mp3
 
 
 def test_items_hide_sinan(tmp_path):
@@ -184,6 +185,7 @@ def test_routes_pull_list_import_dismiss(tmp_path, srv):
         assert lista["prijavljen"] is True and [s["stanje"] for s in lista["stavke"]] == ["novo"]
         r = c.post(f"/api/zajednica/{vid}/uvezi", json={})
         assert r.status_code == 200 and r.json()["song_id"] == "training:Bajaga i Instruktori - Godine prolaze"
+        assert r.json()["folder"] == str(tr.training / "Bajaga i Instruktori - Godine prolaze")
         assert (tr.training / "Bajaga i Instruktori - Godine prolaze" / "akordi.txt").is_file()
         assert c.get("/api/zajednica").json()["stavke"][0]["stanje"] == "uvezeno"
         assert c.post(f"/api/zajednica/{vid}/odbaci", json={}).status_code == 200

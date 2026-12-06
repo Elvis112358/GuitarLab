@@ -9,7 +9,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 from desktop.izvor import IZVOR, read_izvor, write_izvor
-from desktop.library import SongRef, list_songs, safe_folder_name, unique_folder
+from desktop.library import SongRef, audio_file, list_songs, safe_folder_name, unique_folder
 from desktop.objava import published
 from desktop.potvrdjene import MJERNE, normalize_title
 from desktop.settings import Settings
@@ -95,20 +95,21 @@ def _is_measure(v: dict) -> bool:
     return normalize_title(v["song"]["naziv"]) in MJERNE
 
 
-def _local_links(settings: Settings, oblak) -> dict[int, tuple[str, int]]:
-    """version_id → (song_id, lokalna revizija): uvezene (izvor.json, i bez mp3) i svoje objavljene (objava.json)."""
-    links: dict[int, tuple[str, int]] = {}
+def _local_links(settings: Settings, oblak) -> dict[int, tuple[str, int, bool]]:
+    """version_id → (song_id, lokalna revizija, ima audio): uvezene (izvor.json, i bez mp3) i svoje (objava.json)."""
+    links: dict[int, tuple[str, int, bool]] = {}
     for src in settings.sources:
         if not src.training.is_dir():
             continue
         for folder in sorted(p.name for p in src.training.iterdir() if (p / IZVOR).is_file()):
             iz = read_izvor(SongRef(f"{src.key}:{folder}", src, folder))
             if iz.get("server") == oblak.server and isinstance(iz.get("version_id"), int):
-                links.setdefault(iz["version_id"], (f"{src.key}:{folder}", int(iz.get("revizija") or 0)))
+                links.setdefault(iz["version_id"], (f"{src.key}:{folder}", int(iz.get("revizija") or 0),
+                                                    audio_file(src.training / folder) is not None))
     for ref in list_songs(settings):
         st = published(ref, oblak)
         if st:
-            links.setdefault(st["version_id"], (ref.id, int(st.get("revizija") or 0)))
+            links.setdefault(st["version_id"], (ref.id, int(st.get("revizija") or 0), True))
     return links
 
 
@@ -138,7 +139,7 @@ def items(settings: Settings, oblak, d: Path) -> list[dict]:
                     "glasova": int(v.get("glasova") or 0), "youtube": v.get("youtube"),
                     "youtube_naslov": v.get("youtube_naslov"), "revizija": v.get("revizija"),
                     "ispravki": corrections.get(v["id"], 0), "stanje": stanje,
-                    "song_id_lokalno": link[0] if link else None})
+                    "song_id_lokalno": link[0] if link else None, "audio": bool(link and link[2])})
     return out
 
 

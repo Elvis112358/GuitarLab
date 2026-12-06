@@ -309,7 +309,7 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
                 raise HTTPException(404, "Te verzije nema u povučenim izmjenama") from None
             except ValueError as e:
                 raise HTTPException(422, str(e)) from None
-            return {"song_id": ref.id}
+            return {"song_id": ref.id, "folder": str(ref.dir)}
 
         @app.post("/api/zajednica/{vid}/odbaci")
         def community_dismiss(vid: int):
