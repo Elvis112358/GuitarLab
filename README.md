@@ -53,6 +53,15 @@ Jedan program za sve pjesme: biblioteka, razdvajanje traka i analiza u pozadini,
 
 Frontend je u `app/` (Svelte; razvoj i licence u `app/README.md`). Izvori pjesama su u `guitarlab.json` (ne commita se; primjer `guitarlab.example.json`): `training/`, `training/batch2/` i „Moje pjesme“ u `Dokumenti/GuitarLab`, gdje idu pjesme dodane prevlačenjem. Server sluša samo 127.0.0.1 i prima zahtjeve samo sa svoje stranice.
 
+### Korisnička verzija (instalacija)
+
+Isti program, za korisnike: instalira se bez Pythona i Node.js, sam skine modele i javi novu verziju. Nema pregleda akorada ni ground trutha; becruily se ne skida (nema licencu za korisnike), pa gitaru daje Demucs. Iz repozitorija se proba s `python -m desktop --korisnik` (podaci u `%LOCALAPPDATA%\GuitarLab`, ili u folderu iz `GUITARLAB_DATA`).
+
+- **Modeli** (`desktop/modeli.py`): program čita `manifest.json` (verzija modela, parametri akorada `engine/verzije/vN.json`, fajlovi s URL-om, sha256 i veličinom), skine šta fali u `<podaci>/models` i provjeri sha256; prekinuto preuzimanje se nastavlja. Folder za objavu: `python -m tools.objavi_modele --base-url https://<hosting>/modeli/<verzija> --model <verzija>` (piše `out/objava-modela/`; sadržaj se postavi na hosting tako da je svaki fajl na `<base-url>/<naziv>`).
+- **Nova verzija programa** (`desktop/azuriranje.py`): program najviše jednom dnevno pročita `program.json`; korisnik klikne Preuzmi, pa „Instaliraj i zatvori program“ (Inno Setup tiho preko stare verzije, pa ponovo pokrene program).
+- **Pakovanje** (`tools/paket.py`): `python -m tools.paket --manifest-url <url manifesta> --program-url <url program.json> [--izdanja-url <url foldera s instalacijom>]` pravi `build/GuitarLab/` (samostalni Python 3.11 iz `uv`-a s paketima iz `requirements-korisnik.txt`, kod, `app/dist`, ffmpeg, `korisnik.json`) i, uz Inno Setup 6, `build/GuitarLab-<verzija>-setup.exe` (+ `build/program.json`). Verzija programa je `desktop/__init__.py`. Mac: isti alat pravi `GuitarLab.app` i `.dmg` (neprovjereno, bez potpisa).
+- Za javnu distribuciju treba LGPL build ffmpeg-a (`--ffmpeg`); Gyanov „full“ build je GPL.
+
 ### Mjerenje tačnosti
 
 Provjereni akordi idu u `ground_truth/<pjesma>.json` (format u `engine/evaluate.py`), a analiza u `work/<pjesma>/analysis.json`.

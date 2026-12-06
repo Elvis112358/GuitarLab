@@ -21,3 +21,6 @@ guitarlab.json
 app/node_modules/
 app/dist/
 .superpowers/
+
+# instalacija korisničke verzije (tools.paket)
+build/

@@ -8,7 +8,9 @@
 
   let songs: SongState[] = $state([]);
   let loaded = $state(false);
-  let error = $state("");
+  let loadError = $state(""); // spisak pjesama nije stigao
+  let actionError = $state(""); // zadnja radnja (dodavanje, posao) nije uspjela; osvježavanje spiska je ne briše
+  const error = $derived(actionError || loadError);
   let query = $state("");
   let order: "naziv" | "izvodjac" = $state("naziv");
   const groups = $derived(groupBySource(songs, query, order));
@@ -16,9 +18,9 @@
   async function refresh() {
     try {
       songs = await api.songs();
-      error = "";
+      loadError = "";
     } catch (e) {
-      error = (e as Error).message;
+      loadError = (e as Error).message;
     }
     loaded = true;
   }
@@ -37,9 +39,10 @@
   async function act(fn: () => Promise<unknown>) {
     try {
       await fn();
-      error = "";
+      actionError = "";
     } catch (e) {
-      error = (e as Error).message;
+      const msg = (actionError = (e as Error).message);
+      setTimeout(() => { if (actionError === msg) actionError = ""; }, 10000);
     }
     await refresh();
   }
