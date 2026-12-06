@@ -22,7 +22,7 @@
 - Commit poruke na bosanskom, završavaju sa `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 
 ## Review Focus
-1. Pjesma s provjerenim nacrtom, ali bez `analysis.json`: slojevi Melodija i Bas kažu da nema analize, vrat Akordi radi, ništa ne pukne (test u Task 1 i Task 2 `layerEmpty`).
+1. Pjesma s provjerenim nacrtom, ali bez `analysis.json`: slojevi Melodija i Bas kažu da nema analize, vrat Akordi radi, ništa ne pukne (test u Task 1 i Task 5 `layerEmpty`).
 2. Premotavanje unazad i skok petlje A–B: vrat, tab i „sada / sljedeće“ su čiste funkcije vremena; tab stranica se preračuna i kad vrijeme ode unazad (test u Task 4).
 3. Neobične oznake akorada: `D/F#`, `H`, `Bb`, `Asus4`, `Bdim`, `N`, `X`, smeće: bez izuzetka, razumni tonovi ili prazno (test u Task 2).
 4. Fokus dok se trake još učitavaju: dugme Fokus je onemogućeno dok `ready` nije true (provjera u Task 8).
@@ -39,7 +39,7 @@
 
 **Interfaces:**
 - Produces (JSON `/api/songs/{id}/player`): `notes: Note[]`, `bass: Note[]`, `beats: number[]`, `analiza: bool`.
-- Produces (TS): `export interface Note { s: number; e: number; p: number; str: number; fret: number }`, `export type Layer = "akordi" | "melodija" | "bas"`, `PlayerData` + `notes`, `bass`, `beats`, `analiza`.
+- Produces (TS): `export interface Note { s: number; e: number; p: number; gp: number; str: number; fret: number }` (`p` stvarni ton, `gp` ton na gitari, za koji važe `str`/`fret`; spec „Prostor za bolje note“), `export type Layer = "akordi" | "melodija" | "bas"`, `PlayerData` + `notes`, `bass`, `beats`, `analiza`.
 
 - [ ] **Step 1: Write the failing tests** (u `tests/desktop/test_songs.py`, stil kao `test_player_without_chart_uses_analysis`)
 
@@ -53,8 +53,8 @@ def test_player_sends_notes_bass_beats(lib):
         "notes": [{"s": 0.1, "e": 0.4, "p": 62, "str": 3, "fret": 7, "gp": 62}, {"s": 0.5, "e": 0.6, "p": 30}],
         "bass": [{"s": 0.0, "e": 0.5, "p": 38, "str": 1, "fret": 5, "gp": 50}]}), encoding="utf-8")
     d = c.get(url(f"batch2:{QUEEN}", "player")).json()
-    assert d["notes"] == [{"s": 0.1, "e": 0.4, "p": 62, "str": 3, "fret": 7}]  # nota bez žice/praga ispada
-    assert d["bass"] == [{"s": 0.0, "e": 0.5, "p": 38, "str": 1, "fret": 5}]
+    assert d["notes"] == [{"s": 0.1, "e": 0.4, "p": 62, "gp": 62, "str": 3, "fret": 7}]  # nota bez žice/praga ispada
+    assert d["bass"] == [{"s": 0.0, "e": 0.5, "p": 38, "gp": 50, "str": 1, "fret": 5}]  # bas: stvarni ton i ton na gitari
     assert d["beats"] == [0.5, 1.0, 1.5] and d["analiza"] is True
 
 def test_player_draft_without_analysis_has_empty_layers(lib):
@@ -69,7 +69,7 @@ def test_player_beats_prefer_draft_grid(lib):
 ```
 
 - [ ] **Step 2: Run, expect FAIL** — `.venv/Scripts/python.exe -m pytest tests/desktop/test_songs.py -q` → KeyError `notes`.
-- [ ] **Step 3: Implement** u `player_data`: pročitaj `analysis.json` jednom (postojeći `_from_analysis` neka koristi isti pročitani rječnik), `notes`/`bass` = stavke koje imaju `str` i `fret`, samo ključevi `s, e, p, str, fret` (float/int); `beats` = `draft["beat_grid"]` ako ga nacrt ima i nije prazan, inače `an["beats"]`, inače `[]`; `analiza` = da li je `analysis.json` pročitan. Dopuni `PlayerData` u `types.ts`.
+- [ ] **Step 3: Implement** u `player_data`: pročitaj `analysis.json` jednom (postojeći `_from_analysis` neka koristi isti pročitani rječnik), `notes`/`bass` = stavke koje imaju `str` i `fret`, ključevi iz jedne konstante `NOTE_KEYS = ("s", "e", "p", "gp", "str", "fret")` (budući podatak o noti, npr. sigurnost, dodaje se tu); nota bez `gp` dobija `gp = p`; `beats` = `draft["beat_grid"]` ako ga nacrt ima i nije prazan, inače `an["beats"]`, inače `[]`; `analiza` = da li je `analysis.json` pročitan. Dopuni `PlayerData` u `types.ts`.
 - [ ] **Step 4: Run, expect PASS** — isti pytest; pa `npm --prefix app run check`.
 - [ ] **Step 5: Commit** — `git add desktop/player.py app/src/lib/types.ts tests/desktop/test_songs.py && git commit -m "player: note melodije i basa i udarci iz analize"`
 
@@ -89,12 +89,12 @@ def test_player_beats_prefer_draft_grid(lib):
   - `export function chordTones(label: string): { root: number; tones: number[] } | null`
   - `export interface Mark { str: number; fret: number; kind: "hvat" | "obris" | "x"; root: boolean }`
   - `export function neckMarks(label: string, maxFret = 15): Mark[]`
-  - `export function noteWindow(notes: Note[], t: number, n = 2): { now: Note | null; next: Note[] }`
+  - `export interface NoteWin { now: Note[]; next: Note[] }`
+  - `export function noteWindow(notes: Note[], t: number, n = 2): NoteWin` — `now` su **sve** note koje zvuče u t (polifonija, spec „Prostor za bolje note“), poredane po `gp`; `next` prvih n nota sa `s > t`
   - `export function noteName(p: number): string`
   - `export function chordHint(label: string): string`
   - `export function noteHint(n: Note): string`
-  - `export function neckAria(layer: Layer, chord: string | null, win: { now: Note | null; next: Note[] }): string`
-  - `export function layerEmpty(layer: Layer, data: PlayerData): string | null`
+  - `export function neckAria(layer: Layer, chord: string | null, win: NoteWin): string`
 
 Vrste u `chordTones`: `""` [0,4,7], `m` [0,3,7], `7` [0,4,7,10], `m7` [0,3,7,10], `maj7` [0,4,7,11]; ostale: ako vrsta počinje s `m` a ne s `maj` → [0,3,7], inače [0,4,7]. Dio iza `/` se ignoriše. `N`, `X` i neparsirano → null.
 
@@ -129,30 +129,33 @@ test("neckMarks: bez hvata samo obrisi, N prazno", () => {
   expect(neckMarks("Bdim").length).toBeGreaterThan(0);
   expect(neckMarks("N")).toEqual([]);
 });
+const note = (s: number, e: number, gp: number, str: number, fret: number) => ({ s, e, p: gp, gp, str, fret });
 test("noteWindow: sada i sljedeće dvije, pauza", () => {
-  const n = [{ s: 0, e: 1, p: 60, str: 2, fret: 10 }, { s: 1.5, e: 2, p: 62, str: 3, fret: 7 }, { s: 3, e: 4, p: 64, str: 3, fret: 9 }, { s: 5, e: 6, p: 65, str: 4, fret: 6 }];
-  expect(noteWindow(n, 0.5)).toEqual({ now: n[0], next: [n[1], n[2]] });
-  expect(noteWindow(n, 1.2)).toEqual({ now: null, next: [n[1], n[2]] });
-  expect(noteWindow(n, 9)).toEqual({ now: null, next: [] });
+  const n = [note(0, 1, 60, 2, 10), note(1.5, 2, 62, 3, 7), note(3, 4, 64, 3, 9), note(5, 6, 65, 4, 6)];
+  expect(noteWindow(n, 0.5)).toEqual({ now: [n[0]], next: [n[1], n[2]] });
+  expect(noteWindow(n, 1.2)).toEqual({ now: [], next: [n[1], n[2]] });
+  expect(noteWindow(n, 9)).toEqual({ now: [], next: [] });
+});
+test("noteWindow: dvije note istovremeno (polifonija), poredane po visini", () => {
+  const n = [note(0, 2, 64, 4, 5), note(0.5, 1.5, 59, 3, 4)];
+  expect(noteWindow(n, 1).now).toEqual([n[1], n[0]]);
 });
 test("opisi", () => {
   expect(noteName(66)).toBe("F#");
   expect(chordHint("Bm")).toBe("barre na 2. pragu");
   expect(chordHint("Am")).toBe("otvoreni hvat");
   expect(chordHint("Bdim")).toBe("");
-  expect(noteHint({ s: 0, e: 1, p: 66, str: 4, fret: 7 })).toBe("B žica, 7. prag");
-  expect(noteHint({ s: 0, e: 1, p: 40, str: 0, fret: 0 })).toBe("prazna E žica");
-  expect(neckAria("akordi", "Bm", { now: null, next: [] })).toBe("Vrat gitare, akordi: hvat Bm, barre na 2. pragu, ostali tonovi B, D i F# označeni obrisom");
-  expect(neckAria("melodija", null, { now: { s: 0, e: 1, p: 66, str: 4, fret: 7 }, next: [{ s: 1, e: 2, p: 69, str: 4, fret: 10 }] }))
+  expect(noteHint(note(0, 1, 66, 4, 7))).toBe("B žica, 7. prag");
+  expect(noteHint(note(0, 1, 40, 0, 0))).toBe("prazna E žica");
+  expect(neckAria("akordi", "Bm", { now: [], next: [] })).toBe("Vrat gitare, akordi: hvat Bm, barre na 2. pragu, ostali tonovi B, D i F# označeni obrisom");
+  expect(neckAria("melodija", null, { now: [note(0, 1, 66, 4, 7)], next: [note(1, 2, 69, 4, 10)] }))
     .toBe("Vrat gitare, melodija: sada F# na 7. pragu B žice, slijedi A");
-  expect(neckAria("bas", null, { now: null, next: [] })).toBe("Vrat gitare, bas: nema tona");
-});
-test("layerEmpty", () => {
-  // data s notes: [] i analiza true → "Analiza nema melodiju za ovu pjesmu."; analiza false → "Pjesma još nije analizirana."
-  // bas analogno ("Analiza nema bas za ovu pjesmu."); akordi → null; melodija s notama → null
+  expect(neckAria("melodija", null, { now: [note(0, 1, 59, 3, 4), note(0, 1, 64, 4, 5)], next: [] }))
+    .toBe("Vrat gitare, melodija: sada B na 4. pragu G žice i E na 5. pragu B žice");
+  expect(neckAria("bas", null, { now: [], next: [] })).toBe("Vrat gitare, bas: nema tona");
 });
 ```
-(`neckAria` za više sljedećih: „slijede A i C#“; za jedan „slijedi A“.)
+(`neckAria` za više sljedećih: „slijede A i C#“; za jedan „slijedi A“. Nazivi tonova iz `gp`.)
 
 - [ ] **Step 2: Run, expect FAIL** — `npm --prefix app test -- neck` → modul ne postoji.
 - [ ] **Step 3: Implement** `neck.ts` i izvoz `parseChord` u `shapes.ts` (postojeći testovi `shapes.test.ts` moraju ostati zeleni).
@@ -218,11 +221,11 @@ test("beatsUntil i dobe", () => {
 - Produces:
   - `export interface TabItem { t: number; str: number; text: string }`
   - `export interface TabLabel { t: number; text: string; flag: boolean }`
-  - `export function tabItems(layer: Layer, src: { chords: Chord[]; notes: Note[]; bass: Note[]; beats: number[] }, t0: number, t1: number): { items: TabItem[]; labels: TabLabel[] }` — `chords` su već `playable`
+  - `export function tabItems(layer: Layer, src: { chords: Chord[]; notes: Note[]; beats: number[] }, t0: number, t1: number): { items: TabItem[]; labels: TabLabel[] }` — `chords` su već `playable`; `notes` su note izabranog sloja (pozivalac ih bira preko `layerNotes`, Task 5), pa tab ne zna koji slojevi postoje osim „akordi“
   - `export const ZOOMS = [4, 8, 16] as const`
   - `export function tabPage(t: number, win: number): { t0: number; t1: number }` — stranica `[k·win − win, k·win + 2·win)` za `k = floor(t / win)`; komponenta preračunava stavke samo kad se `k` ili sloj promijeni
 
-Akordi: stupci na udarcima u `[c.s, c.e)`, svaki drugi počevši od prvog udarca u akordu; akord bez udarca u sebi (ili bez udaraca uopšte) → jedan stupac na `c.s`; stupac daje po jednu stavku za svaku žicu s pragom ≠ null iz `shapeFor(c.c)`; akord bez hvata nema stupaca. Melodija/Bas: stavka na `n.s` za note sa `s` u `[t0, t1)`. Oznake: akordi sa `s` u `[t0, t1)`, `text` = oznaka, `flag` = `c.flag`; iste oznake idu u svim slojevima.
+Akordi: stupci na udarcima u `[c.s, c.e)`, svaki drugi počevši od prvog udarca u akordu; akord bez udarca u sebi (ili bez udaraca uopšte) → jedan stupac na `c.s`; stupac daje po jednu stavku za svaku žicu s pragom ≠ null iz `shapeFor(c.c)`; akord bez hvata nema stupaca. Ostali slojevi: stavka na `n.s` za svaku notu sa `s` u `[t0, t1)` (više nota u istom trenutku = više stavki, polifonija). Oznake: akordi sa `s` u `[t0, t1)`, `text` = oznaka, `flag` = `c.flag`; iste oznake idu u svim slojevima.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -230,17 +233,17 @@ Akordi: stupci na udarcima u `[c.s, c.e)`, svaki drugi počevši od prvog udarca
 const chords = [{ c: "Am", s: 0, e: 2, sec: 0, flag: false, confirmed: true }, { c: "E", s: 2, e: 3, sec: 0, flag: true, confirmed: true }];
 const beats = [0, 0.5, 1, 1.5, 2, 2.5];
 test("akordi: stupac na svaku drugu dobu, hvat Am", () => {
-  const { items, labels } = tabItems("akordi", { chords, notes: [], bass: [], beats }, 0, 3);
+  const { items, labels } = tabItems("akordi", { chords, notes: [], beats }, 0, 3);
   expect([...new Set(items.map((i) => i.t))]).toEqual([0, 1, 2]);
   expect(items.filter((i) => i.t === 0).map((i) => [i.str, i.text])).toEqual([[1, "0"], [2, "2"], [3, "2"], [4, "1"], [5, "0"]]);
   expect(labels).toEqual([{ t: 0, text: "Am", flag: false }, { t: 2, text: "E", flag: true }]);
 });
 test("akordi bez udaraca: jedan stupac po akordu", () => {
-  expect([...new Set(tabItems("akordi", { chords, notes: [], bass: [], beats: [] }, 0, 3).items.map((i) => i.t))]).toEqual([0, 2]);
+  expect([...new Set(tabItems("akordi", { chords, notes: [], beats: [] }, 0, 3).items.map((i) => i.t))]).toEqual([0, 2]);
 });
 test("bas: prag na početku note, samo u prozoru", () => {
-  const bass = [{ s: 0.1, e: 0.4, p: 45, str: 1, fret: 0 }, { s: 5, e: 6, p: 47, str: 1, fret: 2 }];
-  expect(tabItems("bas", { chords, notes: [], bass, beats }, 0, 3).items).toEqual([{ t: 0.1, str: 1, text: "0" }]);
+  const bass = [{ s: 0.1, e: 0.4, p: 33, gp: 45, str: 1, fret: 0 }, { s: 5, e: 6, p: 35, gp: 47, str: 1, fret: 2 }];
+  expect(tabItems("bas", { chords, notes: bass, beats }, 0, 3).items).toEqual([{ t: 0.1, str: 1, text: "0" }]);
 });
 test("tabPage i unazad", () => {
   expect(tabPage(9, 8)).toEqual({ t0: 0, t1: 24 });
@@ -255,20 +258,26 @@ test("tabPage i unazad", () => {
 
 ---
 
-### Task 5: Pamćenje sloja i vrata
+### Task 5: Slojevi na jednom mjestu i pamćenje izbora
 
 **Files:**
-- Create: `app/src/lib/player/view.ts`
-- Test: `app/src/lib/player/view.test.ts`
+- Create: `app/src/lib/player/layers.ts`, `app/src/lib/player/view.ts`
+- Test: `app/src/lib/player/layers.test.ts`, `app/src/lib/player/view.test.ts`
 
 **Interfaces:**
-- Produces: `export interface NeckView { layer: Layer; hidden: boolean }`, `export function loadView(storage: Storage = localStorage): NeckView`, `export function saveView(v: NeckView, storage: Storage = localStorage): void`; ključ `guitarlab.vrat`; zadano `{ layer: "akordi", hidden: false }`.
+- Consumes: `Layer`, `Note`, `PlayerData` (Task 1).
+- Produces:
+  - `export interface LayerDef { id: Layer; naziv: string; boja: string | null; nema: string }` i `export const LAYERS: readonly LayerDef[]` — Akordi (boja null = krem hvat), Melodija `#FF8A3D`, Bas `#4FC3D9`; `nema` je tekst kad sloj nema nota („Analiza nema melodiju za ovu pjesmu.“, „Analiza nema bas za ovu pjesmu.“). Jedino mjesto gdje se slojevi nabrajaju (spec „Prostor za bolje note“): `LayerSwitch`, `Fretboard`, `Tab` i `Fokus` čitaju odavde.
+  - `export function layerDef(id: Layer): LayerDef`
+  - `export function layerNotes(layer: Layer, data: Pick<PlayerData, "notes" | "bass">): Note[]` — akordi → `[]`
+  - `export function layerEmpty(layer: Layer, data: PlayerData): string | null` — akordi → null; sloj s notama → null; bez nota i `analiza` false → „Pjesma još nije analizirana.“; inače `nema` iz `LAYERS`
+  - `export interface NeckView { layer: Layer; hidden: boolean }`, `export function loadView(storage: Storage = localStorage): NeckView`, `export function saveView(v: NeckView, storage: Storage = localStorage): void`; ključ `guitarlab.vrat`; zadano `{ layer: "akordi", hidden: false }`; sloj koji nije u `LAYERS` → zadano
 
-- [ ] **Step 1: Write the failing tests** — sačuvaj pa učitaj vraća isto; pokvaren JSON, nepoznat sloj ili prazno → zadano (koristi isti lažni `Storage` kao `mixer` testovi, ako postoji, inače `Map`-omotač u testu).
+- [ ] **Step 1: Write the failing tests** — `LAYERS.map((l) => l.id)` je `["akordi", "melodija", "bas"]`; `layerNotes("bas", d)` vraća `d.bass`; četiri slučaja `layerEmpty` iz Interfaces s tačnim tekstovima; sačuvaj pa učitaj vraća isto; pokvaren JSON, nepoznat sloj ili prazno → zadano (lažni `Storage` kao u postojećim testovima miksera, ako ga ima, inače `Map`-omotač u testu).
 - [ ] **Step 2: Run, expect FAIL**.
-- [ ] **Step 3: Implement** `view.ts`.
+- [ ] **Step 3: Implement** `layers.ts` i `view.ts`.
 - [ ] **Step 4: Run, expect PASS**.
-- [ ] **Step 5: Commit** — `git commit -m "player: pamćenje sloja i sakrivenog vrata"`
+- [ ] **Step 5: Commit** — `git commit -m "player: slojevi na jednom mjestu i pamćenje izbora"`
 
 ---
 
@@ -279,14 +288,14 @@ test("tabPage i unazad", () => {
 - Modify: `app/src/screens/Player.svelte`
 
 **Interfaces:**
-- Consumes: `neckMarks`, `noteWindow`, `noteName`, `neckAria`, `layerEmpty` (Task 2); `loadView`, `saveView` (Task 5).
+- Consumes: `neckMarks`, `noteWindow`, `noteName`, `neckAria`, `NoteWin` (Task 2); `LAYERS`, `layerDef`, `layerNotes`, `layerEmpty`, `loadView`, `saveView` (Task 5).
 - Produces:
-  - `LayerSwitch` props `{ layer: Layer; onchange: (l: Layer) => void; big?: boolean }` — tri `<button aria-pressed>` Akordi / Melodija / Bas, `role="group" aria-label="Šta prikazati na vratu i u tabu"`.
-  - `Fretboard` props `{ layer: Layer; chord: string | null; win: { now: Note | null; next: Note[] } }` — SVG `viewBox="0 0 1000 230"`, `role="img"`, `aria-label={neckAria(...)}`.
+  - `LayerSwitch` props `{ layer: Layer; onchange: (l: Layer) => void; big?: boolean }` — po jedno `<button aria-pressed>` za svaku stavku `LAYERS` (ne nabraja slojeve sam), `role="group" aria-label="Šta prikazati na vratu i u tabu"`.
+  - `Fretboard` props `{ layer: Layer; chord: string | null; win: NoteWin }` — SVG `viewBox="0 0 1000 230"`, `role="img"`, `aria-label={neckAria(...)}`.
 
-Crtanje (prema platnu `Main`): nazivi žica x=12, y od 31 (e) do 201 (E) korak 34; pragovi skalirani kao na pravoj gitari (`x(f) = nut + L·(1 − 2^(−f/12)) / (1 − 2^(−15/12))`), prag 0 lijevo od sedla; oznake na 3, 5, 7, 9, 15 i dvostruka na 12; brojevi pragova 1, 3, 5, 7, 9, 12, 15 ispod. Akordi: `hvat` puni krem krug, `root` kvadrat, `obris` krug bez ispune, `x` znak × kod sedla. Melodija/Bas: `now` puni krug u boji sloja s `noteName`, `next[i]` obris u boji sloja s brojem `i + 1`. Ispod: jedna rečenica legende kao na platnu.
+Crtanje (prema platnu `Main`): nazivi žica x=12, y od 31 (e) do 201 (E) korak 34; pragovi skalirani kao na pravoj gitari (`x(f) = nut + L·(1 − 2^(−f/12)) / (1 − 2^(−15/12))`), prag 0 lijevo od sedla; oznake na 3, 5, 7, 9, 15 i dvostruka na 12; brojevi pragova 1, 3, 5, 7, 9, 12, 15 ispod. Akordi: `hvat` puni krem krug, `root` kvadrat, `obris` krug bez ispune, `x` znak × kod sedla. Melodija/Bas (boja iz `layerDef(layer).boja`): svaka nota iz `now` puni krug s `noteName(gp)`, `next[i]` obris s brojem `i + 1`; pozicija uvijek iz `str`/`fret` noteta, nikad se ne računa u prikazu. Ispod: jedna rečenica legende kao na platnu.
 
-Player: stanje `view = loadView()`; `$effect` sprema na promjenu. Poslije teksta (`Lyrics`), prije `SongFlow`: red s `LayerSwitch` i dugmetom „Sakrij vrat“/„Prikaži vrat“ (ikona `visibility_off`/`visibility`), pa `Fretboard` ako nije sakriven; ako `layerEmpty(...)` vrati tekst, umjesto vrata ide panel s tim tekstom i dugmetom „Analiziraj“ kad je `!data.analiza` (postojeći `job("analiza")`). `chord` = `nn.now?.c ?? null`; `win` = `noteWindow(layer === "bas" ? data.bass : data.notes, time)`.
+Player: stanje `view = loadView()`; `$effect` sprema na promjenu. Poslije teksta (`Lyrics`), prije `SongFlow`: red s `LayerSwitch` i dugmetom „Sakrij vrat“/„Prikaži vrat“ (ikona `visibility_off`/`visibility`), pa `Fretboard` ako nije sakriven; ako `layerEmpty(...)` vrati tekst, umjesto vrata ide panel s tim tekstom i dugmetom „Analiziraj“ kad je `!data.analiza` (postojeći `job("analiza")`). `chord` = `nn.now?.c ?? null`; `win` = `noteWindow(layerNotes(layer, data), time)`.
 
 - [ ] **Step 1:** `npm --prefix app run check` prije izmjena (zeleno, baza).
 - [ ] **Step 2: Implement** komponente i izmjenu playera.
@@ -303,7 +312,7 @@ Player: stanje `view = loadView()`; `$effect` sprema na promjenu. Poslije teksta
 
 **Interfaces:**
 - Consumes: `tabItems`, `tabPage`, `ZOOMS` (Task 4).
-- Produces: `Tab` props `{ layer: Layer; chords: Chord[]; notes: Note[]; bass: Note[]; beats: number[]; time: number; onseek: (t: number) => void; height?: number }`.
+- Produces: `Tab` props `{ layer: Layer; chords: Chord[]; notes: Note[] /* layerNotes(layer, data) */; beats: number[]; time: number; onseek: (t: number) => void; height?: number }`.
 
 SVG širine 1000, 6 linija (e gore, E dolje), oznake akorada iznad linija (`?` iza nesigurnih), trenutna pozicija okomita linija na x = 250. Stavke za `tabPage(time, win)` računa `$derived` koji zavisi samo od `k = floor(time / win)`, sloja i podataka; pomak je jedna `<g transform="translate(...)">` po vremenu (x = 250 + (t − time) · 1000 / win). Brojevi pragova na podlozi panela (da linija ne prolazi kroz broj). Dugmad „Približi“ / „Udalji“ (ikone `zoom_in`/`zoom_out`, `aria-label`) mijenjaju `win` kroz `ZOOMS` (zadano 8). Klik na SVG premota na `time + (x − 250) · win / 1000`. `aria-label`: „Tab koji teče, <sloj>“.
 
@@ -330,7 +339,7 @@ U playeru ide odmah ispod vrata; vidljiv i kad je vrat sakriven.
 
 Player: `focus = $state(false)`; `phase = $derived(downbeatPhase(data.beats, chords.map((c) => c.s)))`; `TransportBar onfocus={() => (focus = true)}`. `onkey`: kad je fokus otvoren i `e.key === "Escape"` (ne u input/select/textarea) → `stop()`: ako svira `tr.pause()`, `playing = false`, `time = tr.time()`, `focus = false`. Razmaknica ostaje postojeći jedini rukovalac (`toggle`), Fokus ne dodaje svoj. Kad je `focus`, Player renderuje `Fokus` (fiksni sloj `position: fixed; inset: 0; z-index` iznad svega, podloga #121819) — puni player ostaje u DOM-u, `Transport` i zvuk se ne diraju.
 
-Sadržaj `Fokus` (prema platnu `Fokus`): gore naziv, „<tonalitet>, <tempo> BPM“, `LayerSwitch big`, „Petlja m:ss–m:ss, brzina N%“ (petlja samo kad je postavljena). Sredina: kartica **Sada** (akordi: `nn.now.c` + `chordHint`; melodija/bas: `noteName(win.now.p)` + `noteHint`, ili „–“), kartica **Sljedeće** (akordi: oznaka + „za “ + `dobe(beatsUntil(...))`, bez udaraca `za X s`; note: naziv + `noteHint`), „Doba X od 4“ (`beatInBar`, sakriveno kad je null). Pa `Tab` (veći), pa `Lyrics focus` ako ima teksta. Dolje: pauza/nastavi (`ontoggle`), stop (`onstop`, ikona `stop`), vrijeme, i natpis „Razmaknica: pauza, Esc: stop“ (kad je pauzirano: „Pauzirano“). Fokus se pri otvaranju fokusira na dugme pauze (`autofocus` preko `$effect`).
+Sadržaj `Fokus` (prema platnu `Fokus`): gore naziv, „<tonalitet>, <tempo> BPM“, `LayerSwitch big`, „Petlja m:ss–m:ss, brzina N%“ (petlja samo kad je postavljena). Sredina: kartica **Sada** (akordi: `nn.now.c` + `chordHint`; melodija/bas: nazivi svih nota iz `win.now` (`noteName(gp)`, razmak između) + `noteHint` najniže, ili „–“), kartica **Sljedeće** (akordi: oznaka + „za “ + `dobe(beatsUntil(...))`, bez udaraca `za X s`; note: naziv + `noteHint`), „Doba X od 4“ (`beatInBar`, sakriveno kad je null). Pa `Tab` (veći), pa `Lyrics focus` ako ima teksta. Dolje: pauza/nastavi (`ontoggle`), stop (`onstop`, ikona `stop`), vrijeme, i natpis „Razmaknica: pauza, Esc: stop“ (kad je pauzirano: „Pauzirano“). Fokus se pri otvaranju fokusira na dugme pauze (`autofocus` preko `$effect`).
 
 - [ ] **Step 1: Implement**.
 - [ ] **Step 2: Run** — check, test, build.

@@ -65,3 +65,29 @@ Dvije mjere: **poravnanje** (tekst je poznat, model traži samo vremena) i **pre
 ## Alati koji fale
 - Referenca za Sinana (`akordi.txt` → potvrđen `ground_truth`), da svaka iteracija ima mjeru na pjesmi koja nikad ne ulazi u učenje.
 - Mjera vremena poravnanja u `eval.py` (prijedlog modela prema potvrđenim vremenima), da svaka iteracija automatski dobije tabelu kao u `pjesme/`.
+
+## Melodija i bas (za kasnije, Elvis 2026-12-06)
+Elvis želi da melodija i bas jednog dana budu vjerodostojni kao u Guitar Pro (note s trajanjem u taktovima, žica i prag kao u pravom tabu). Do sada su se model i mjerenje bavili samo akordima. Faza 7 (vrat, tab, fokus) prvi put prikazuje melodiju i bas korisniku, pa je ovo stanje i plan.
+
+**Stanje (analiza v4, 2026-12-06):**
+
+| Pjesma | Melodija: note / udio vremena | Bas: note / udio vremena | Bas pomjeren za oktavu na gitaru |
+|---|---|---|---|
+| Bajaga | 109 / 9 % | 295 / 30 % | 234 od 295 |
+| Smak | 122 / 14 % | 251 / 40 % | 142 od 251 |
+
+- **Melodija** je `librosa.pyin` na vokalnoj traci, monofona, sa mnogo rupa. To je melodija pjevača, ne gitarska dionica; solo gitare i rifovi se uopšte ne prepoznaju.
+- **Bas** je `pyin` na bas traci, monofon. `p` je stvarni ton (podignut najmanje do E1), `gp` je ton premješten na gitaru (najčešće oktavu više), a `str`/`fret` su za gitaru, ne za bas gitaru s 4 žice.
+- **Žica i prag** (`engine/fretboard.py`) se biraju pravilom najmanjeg pomjeranja ruke oko zadanog praga (melodija oko 7., bas oko 2.), ne iz stvarnog sviranja.
+- **Nema mjerenja:** `eval.py` mjeri samo akorde. Nema reference za note, jer `ground_truth` iz teksta nema nota, a poravnanje GP fajlova još nije napravljeno.
+
+**Šta treba za vjerodostojne note (redom, svaki korak je posebna iteracija i Elvis odlučuje):**
+1. **Referenca:** poravnati GP fajlove sa snimkom (DTW, već u planu) tako da `ground_truth` dobije note gitare i basa sa žicom, pragom i taktom (`source: gp`).
+2. **Mjera:** u `eval.py` dodati note (mir_eval.transcription: početak, visina, kraj; F1) i položaj (pogođena žica i prag), posebno za melodiju, gitaru i bas.
+3. **Modeli:** basic-pitch (polifono) na gitarskoj traci za gitarsku dionicu, posebno za bas. Usporediti s `pyin` na istim pjesmama.
+4. **Ritam:** prva doba u taktu iz modela (madmom downbeat) umjesto procjene iz promjena akorada; trajanja nota zaokružena na dobe (osmine, šesnaestine), što je osnova Guitar Pro prikaza.
+5. **Položaj na vratu:** učiti izbor žice i praga iz GP fajlova umjesto pravila najmanjeg pomjeranja.
+6. **Sigurnost po noti** (kao „?“ za akorde), da prikaz može označiti nesigurne note.
+7. **Prikaz kao u Guitar Pro:** notni zapis s tabom iz istih podataka (alphaTab je već u planiranim paketima), uz prijedlog izvoza u .gp5/MusicXML.
+
+**Kako faza 7 ostavlja prostor za to:** player prima note kao opšti format `{s, e, p, gp, str, fret}` direktno iz `analysis.json`, pa bolji model ne traži izmjenu playera. Vrat i tab crtaju sve note koje zvuče u trenutku (spremno za polifoniju), a slojevi su na jednom mjestu (`app/src/lib/player/layers.ts`), pa se sloj „Gitara“ ili pravi prikaz bas gitare dodaje jednom stavkom. Žica i prag se računaju u engineu, ne u prikazu.

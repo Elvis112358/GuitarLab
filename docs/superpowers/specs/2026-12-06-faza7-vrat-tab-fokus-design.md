@@ -35,7 +35,7 @@ Faza 4 je vrat gitare, tab i fokus mod odgodila („Šta nije u ovoj fazi“), a
 
 ### Podaci (`desktop/player.py`)
 `player_data` dodaje iz `work/<pjesma>/analysis.json`:
-- `notes` i `bass`: liste `{s, e, p, str, fret}` (vrijeme u sekundama, MIDI, žica 0 = niska E, prag); note bez `str`/`fret` se izostavljaju;
+- `notes` i `bass`: liste `{s, e, p, gp, str, fret}` (vrijeme u sekundama, stvarni MIDI ton, ton na gitari, žica 0 = niska E, prag); note bez `str`/`fret` se izostavljaju;
 - `beats`: lista vremena udaraca.
 
 Uzimaju se i kad akordi dolaze iz provjerenog nacrta (`ground_truth`). Bez `analysis.json` sve tri liste su prazne. `PlayerData` u `app/src/lib/types.ts` dobija ista polja.
@@ -43,7 +43,7 @@ Uzimaju se i kad akordi dolaze iz provjerenog nacrta (`ground_truth`). Bez `anal
 ### Vrat gitare (`Fretboard.svelte`, SVG)
 Izgled kao na platnu (`Main`): 6 žica, niska E dolje i visoka e gore, nazivi žica lijevo, pragovi 0–15, oznake na 3, 5, 7, 9, 12 (dvostruka) i 15, drvo #3A2318.
 - **Akordi:** hvat trenutnog akorda iz `shapeFor` (isti kao dijagram na kartici), puni krugovi, korijen kao kvadrat, × za žicu koja ne svira. Ostali tonovi akorda na vratu (0–15) su obrisi. Tonovi akorda se računaju iz oznake: korijen i vrsta (dur, mol, 7, m7, maj7; nepoznata vrsta → samo dur ili mol trozvuk prema oznaci). Akord bez hvata u `shapeFor` prikazuje samo obrise tonova, a korijene kao kvadrat. `N` i `X` ostavljaju vrat prazan.
-- **Melodija** (narandžasta #FF8A3D) i **Bas** (cijan #4FC3D9): puni krug s nazivom tona za notu koja sada svira, obrisi s brojem 1 i 2 za sljedeće dvije note. U pauzi između nota nema punog kruga, a sljedeće note su i dalje označene.
+- **Melodija** (narandžasta #FF8A3D) i **Bas** (cijan #4FC3D9): puni krug s nazivom tona za svaku notu koja sada zvuči, obrisi s brojem 1 i 2 za sljedeće dvije note. U pauzi između nota nema punog kruga, a sljedeće note su i dalje označene.
 - Sloj bez podataka (prazna lista) pokazuje natpis „Analiza nema melodiju za ovu pjesmu“ (odnosno bas), uz dugme Analiziraj ako `analysis.json` ne postoji.
 - Iznad vrata: prekidač slojeva Akordi / Melodija / Bas (`aria-pressed`) i dugme „Sakrij vrat“ / „Prikaži vrat“. Ispod vrata kratko objašnjenje znakova, kao na platnu.
 - `aria-label` opisuje stanje riječima („Vrat gitare, bas: sada F# na 2. pragu E žice, slijede …“).
@@ -65,6 +65,14 @@ Izgled kao na platnu (`Main`): 6 žica, niska E dolje i visoka e gore, nazivi ž
 
 ### Doba u taktu (`app/src/lib/player/beats.ts`)
 Analiza zna gdje su udarci, ali ne i koji je prvi u taktu. Za svaku promjenu akorda uzme se najbliži udarac i njegov indeks po modulu 4; prva doba je ostatak na koji pada najviše promjena (izjednačeno: manji ostatak). „Doba X od 4“ se računa od toga. Pretpostavka 4/4 je ograničenje ove faze.
+
+### Prostor za bolje note (Elvis 2026-12-06)
+Melodija i bas će s vremenom dobiti bolje modele i prikaz kao u Guitar Pro (vidi `docs/trening-modela/README.md`, „Melodija i bas“). Ova faza zato:
+- prenosi note kao opšti format `{s, e, p, gp, str, fret}`: `p` stvarni ton (za bas gitaru i notni zapis), `gp` ton kako se svira na gitari (pozicija na vratu); bolji model mijenja samo `analysis.json`, ne player;
+- na vratu crta **sve** note koje zvuče u trenutku (ne samo jednu), pa je spremna za polifonu gitarsku dionicu;
+- drži slojeve na jednom mjestu (`app/src/lib/player/layers.ts`: naziv, boja, odakle note): sloj „Gitara“ ili prikaz bas gitare s 4 žice je jedna nova stavka, prekidač i prikaz je pokupe sami;
+- ne računa žicu i prag u prikazu: to ostaje u engineu (`engine/fretboard.py`), gdje se može učiti.
+Notni zapis s trajanjima u taktovima (Guitar Pro) nije u ovoj fazi; tab koji teče je vremenski (sekunde), a notni prikaz je kasnije poseban (alphaTab).
 
 ### Pamćenje izbora
 Sloj (Akordi / Melodija / Bas) i sakriven vrat se pamte u `localStorage`, za sve pjesme zajedno, kao mikser.
