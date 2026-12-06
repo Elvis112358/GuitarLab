@@ -38,7 +38,7 @@
           }
         },
       });
-      g.accounts.id.renderButton(el, { theme: "filled_black", size: "large", text: "signin_with", shape: "pill" });
+      g.accounts.id.renderButton(el, { theme: "outline", size: "large", text: "signin_with", shape: "pill" });
     }).catch((e) => (error = message(e)));
   });
 </script>
@@ -62,6 +62,7 @@
 <style>
   .prijava { max-width: 480px; margin: 40px auto; padding: 28px; display: grid; gap: 12px; }
   h1 { font-family: var(--f-head); font-size: 34px; margin: 0; letter-spacing: .04em; }
-  .gis { min-height: 44px; }
+  /* Googleovo dugme je iframe svijetle šeme; uz tamnu šemu stranice preglednik iza njega crta bijelu podlogu */
+  .gis { min-height: 44px; color-scheme: light; justify-self: start; }
   .error { color: var(--err); }
 </style>
