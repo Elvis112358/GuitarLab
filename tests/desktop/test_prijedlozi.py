@@ -23,12 +23,12 @@ La la la la la
 """
 
 
-def song_with_draft(tmp_path) -> SongRef:
+def song_with_draft(tmp_path, chords=CHORDS) -> SongRef:
     src, folder = make_song(tmp_path)
     (src.training / folder / "akordi.txt").write_text(CHART, encoding="utf-8")
     src.gt.mkdir(parents=True)
     (src.gt / f"{folder}.json").write_text(json.dumps(
-        {"song": folder, "chords": CHORDS, "sections": SECTIONS, "beat_grid": BEATS, "reviewed": False}),
+        {"song": folder, "chords": chords, "sections": SECTIONS, "beat_grid": BEATS, "reviewed": False}),
         encoding="utf-8")
     return SongRef("moje:" + folder, src, folder)
 
@@ -50,11 +50,52 @@ def test_same_doc_no_proposals(tmp_path):
     assert r == {"struktura_ista": True, "prijedlozi": [], "tekst_servera": None}
 
 
+def strofa(*bars):
+    def change(d):
+        for t, akordi in enumerate(bars):
+            d["dijelovi"][1]["taktovi"][t]["akordi"] = list(akordi)
+    return change
+
+
 def test_label_change_maps_to_k(tmp_path):
-    ref = song_with_draft(tmp_path)
-    r = proposals(ref, server_version(ref, lambda d: d["dijelovi"][1]["taktovi"][0].update(akordi=["C", "Em"])))
+    ref = song_with_draft(tmp_path)  # G počinje u taktu 1 Strofe i zvuči i u taktu 2
+    r = proposals(ref, server_version(ref, strofa(["C", "Em"], ["Em"])))
     assert r["prijedlozi"] == [{"dio": 1, "takt": 0, "naziv_dijela": "Strofa 1", "od_s": 4.0, "stari": ["C", "G"],
-                                "novi": ["C", "Em"], "izmjene": [{"k": 2, "label": "Em"}], "rucno": False}]
+                                "novi": ["C", "Em"], "izmjene": [{"k": 2, "label": "Em"}], "rucno": False,
+                                "taktova": 2}]  # takt 2 je dio istog prijedloga
+
+
+def test_chord_lasting_past_bar_is_manual_when_server_keeps_it_later(tmp_path):
+    """C2: promjena akorda koji zvuči i u sljedećem taktu promijenila bi i taj takt, a server ga nije mijenjao."""
+    ref = song_with_draft(tmp_path)
+    p = proposals(ref, server_version(ref, strofa(["C", "Em"], ["G"])))["prijedlozi"]
+    assert len(p) == 1 and p[0]["rucno"] is True and p[0]["izmjene"] is None
+
+
+def test_no_chord_label_is_manual(tmp_path):
+    ref = song_with_draft(tmp_path)
+    p = proposals(ref, server_version(ref, lambda d: d["dijelovi"][2]["taktovi"][0].update(akordi=["N"])))
+    assert p["prijedlozi"][0]["rucno"] is True
+
+
+def test_several_changes_in_bar_apply_in_order(tmp_path):
+    """C1: više izmjena u taktu ide od zadnjeg akorda prema prvom, pa spajanje istih susjeda ne pomjeri sljedeći k."""
+    from engine.config import AnalysisConfig
+    from desktop.objava import _chords_per_bar
+    from desktop.player import song_draft
+    from tools.groundtruth import change_chord
+    chords = [c for c in CHORDS if c["c"] != "X"]
+    chords[2] = {**chords[2], "e": 10}  # G do Refrena (bez X u sredini, kao u pravom nacrtu)
+    ref = song_with_draft(tmp_path, chords)
+    remote = server_version(ref, strofa(["Am", "Em"], ["Em"], ["Em"]))
+    p = proposals(ref, remote)["prijedlozi"]
+    assert len(p) == 1 and p[0]["izmjene"] == [{"k": 2, "label": "Em"}, {"k": 1, "label": "Am"}]
+    assert p[0]["taktova"] == 3
+    data = song_draft(ref)
+    for ch in p[0]["izmjene"]:
+        data, _ = change_chord(data, ref.folder, ref.paths, AnalysisConfig(), ch["k"], ch["label"], confirm=False)
+    got = _chords_per_bar(data["chords"], bar_starts(BEATS))
+    assert got == [["Am"], ["Am"], ["Am", "Em"], ["Em"], ["Em"], ["F"], ["F", "D"], ["D"]]
 
 
 def test_count_change_is_manual(tmp_path):
@@ -122,7 +163,7 @@ def test_routes(tmp_path, srv):
     shutil.copy(src_ref.source.gt / f"{src_ref.folder}.json", tr.gt / f"{src_ref.folder}.json")
     ref = SongRef("training:" + src_ref.folder, tr, src_ref.folder)
     write_izvor(ref, server=SRV, version_id=8, revizija=1)
-    v = server_version(ref, lambda d: d["dijelovi"][1]["taktovi"][0].update(akordi=["C", "Em"]), vid=8, revizija=2)
+    v = server_version(ref, strofa(["C", "Em"], ["Em"]), vid=8, revizija=2)
     cache = tmp_path / "data" / "work" / "zajednica" / "verzije"
     cache.mkdir(parents=True)
     (cache / "8.json").write_text(json.dumps({**v, "vlasnik": {"id": 1, "ime": "Ana", "trusted": False}}),

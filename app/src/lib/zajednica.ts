@@ -45,6 +45,7 @@ export interface PrijedlogTakta {
   od_s: number;
   stari: string[];
   novi: string[];
+  taktova: number;  // automatska izmjena obuhvata i sljedeće taktove u kojima isti akord zvuči
   izmjene: { k: number; label: string }[] | null;
   rucno: boolean;
 }

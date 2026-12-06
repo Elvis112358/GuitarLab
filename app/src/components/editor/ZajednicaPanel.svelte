@@ -1,6 +1,6 @@
 <script lang="ts">
   // Prijedlozi iz zajednice (admin): razlike serverske verzije po taktu. Usvoji ide kroz rutu review/chord (isto kao
-  // dupli klik na akord), Odbij samo skriva prijedlog. Kad su svi riješeni, serverska revizija postaje osnova objave.
+  // dupli klik na akord), ali akord ostaje nepotvrđen dok ga Elvis ne potvrdi; Odbij samo skriva prijedlog. Kad su svi riješeni, serverska revizija postaje osnova objave.
   import * as api from "../../lib/api";
   import { ApiError } from "../../lib/api";
   import { mmss } from "../../lib/player/format";
@@ -30,9 +30,9 @@
   async function adopt(i: number, x: PrijedlogTakta) {
     busy = true; error = "";
     try {
-      for (const ch of x.izmjene ?? []) store.apply(await store.post<ReviewData>("chord", { k: ch.k, label: ch.label }));
+      for (const ch of x.izmjene ?? []) store.apply(await store.post<ReviewData>("chord", { k: ch.k, label: ch.label, potvrdi: false }));
       done[i] = "usvojen";
-      store.say(`Usvojeno: takt ${x.takt + 1} u „${x.naziv_dijela}“ je sad ${x.novi.join(" ")}. akordi.txt sačuvan. Spremi nacrt.`);
+      store.say(`Usvojeno: takt ${x.takt + 1} u „${x.naziv_dijela}“ je sad ${x.novi.join(" ")}${x.taktova > 1 ? ` (akord traje do takta ${x.takt + x.taktova})` : ""}. Akord je označen s ? dok ga ne potvrdiš. akordi.txt sačuvan; spremi nacrt.`);
     } catch (e) {
       error = (e as Error).message;
     } finally {
@@ -70,7 +70,7 @@
         {#each open.slice(0, 20) as { x, i } (i)}
           <li>
             <div class="what">
-              <span class="muted">{x.naziv_dijela}, takt {x.takt + 1} · {mmss(x.od_s)}</span>
+              <span class="muted">{x.naziv_dijela}, takt {x.takt + 1}{#if x.taktova > 1}–{x.takt + x.taktova}{/if} · {mmss(x.od_s)}</span>
               <span><s>{x.stari.join(" ") || "—"}</s> → <b>{x.novi.join(" ") || "—"}</b></span>
             </div>
             <div class="row">

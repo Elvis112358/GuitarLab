@@ -50,26 +50,33 @@ def _chords_per_bar(chords: list[dict], starts: list[float]) -> list[list[str]]:
     return out
 
 
-def bar_chord_refs(chords: list[dict], starts: list[float]) -> list[list[int | None]]:
-    """Za svaku oznaku iz _chords_per_bar: indeks akorda trake (bez X) koji u tom taktu počinje; None za akord koji
-    zvuči od prije ili spojeni duplikat (njegova promjena nije samo ovaj takt)."""
+def bar_chord_slots(chords: list[dict], starts: list[float]) -> list[list[tuple[list[int], bool]]]:
+    """Za svaku oznaku iz _chords_per_bar: indeksi akorada trake (bez X) koji je čine (spojeni isti susjedi) i da li
+    prvi od njih počinje u tom taktu (False: zvuči od prije)."""
     real = [c for c in sorted(chords, key=lambda c: float(c["s"])) if c["c"] != "X"]
     out = []
     for i, s in enumerate(starts):
         e = starts[i + 1] if i + 1 < len(starts) else float("inf")
-        inside = [(k, c) for k, c in enumerate(real) if s - TOL <= float(c["s"]) < e - TOL]
+        inside = [(k, c, True) for k, c in enumerate(real) if s - TOL <= float(c["s"]) < e - TOL]
         if not inside or float(inside[0][1]["s"]) > s + TOL:
-            sounding = [c for c in real if float(c["s"]) <= s + TOL < float(c["e"])]
-            inside = [(None, c) for c in sounding[-1:]] + inside
-        refs: list[int | None] = []
+            sounding = [(k, c) for k, c in enumerate(real) if float(c["s"]) <= s + TOL < float(c["e"])]
+            inside = [(k, c, False) for k, c in sounding[-1:]] + inside
+        slots: list[tuple[list[int], bool]] = []
         last = None
-        for k, c in inside:
+        for k, c, starts_here in inside:
             if last is not None and last == c["c"]:
+                slots[-1][0].append(k)
                 continue
-            refs.append(k)
+            slots.append(([k], starts_here))
             last = c["c"]
-        out.append(refs[:MAX_PER_BAR])
+        out.append(slots[:MAX_PER_BAR])
     return out
+
+
+def bar_chord_refs(chords: list[dict], starts: list[float]) -> list[list[int | None]]:
+    """Za svaku oznaku iz _chords_per_bar: indeks akorda trake (bez X) koji u tom taktu počinje; None za akord koji
+    zvuči od prije (njegova promjena nije samo ovaj takt)."""
+    return [[ks[0] if here else None for ks, here in bar] for bar in bar_chord_slots(chords, starts)]
 
 
 def _parts(starts: list[float], sections: list[dict] | None) -> list[tuple[str, bool, int]]:
