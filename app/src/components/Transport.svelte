@@ -24,7 +24,7 @@
     <span class="icon fill">{playing ? "pause" : "play_arrow"}</span>
   </button>
   {#if onfocus}
-    <button type="button" class="btn focus" onclick={onfocus} {disabled}><span class="icon" aria-hidden="true">fullscreen</span>Fokus</button>
+    <button type="button" class="btn focus" data-fokus onclick={onfocus} {disabled}><span class="icon" aria-hidden="true">fullscreen</span>Fokus</button>
   {/if}
   <span class="time">{mmss(time)} <span class="muted">/ {mmss(duration)}</span></span>
   <div class="bar" bind:this={bar} role="slider" tabindex="0" aria-label="Položaj u pjesmi" aria-valuemin="0"

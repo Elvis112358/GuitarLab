@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
+  import { keyAction } from "../lib/player/keys";
   import * as api from "../lib/api";
   import type { PlayerData } from "../lib/types";
   import { href } from "../lib/router";
@@ -68,7 +69,10 @@
     if (tr.playing) tr.pause();
     playing = false;
     time = tr.time();
+    if (!focus) return;
     focus = false;
+    // fokus tipkovnice nazad na dugme Fokus, da korisnik ne izgubi mjesto
+    setTimeout(() => document.querySelector<HTMLButtonElement>("[data-fokus]")?.focus());
   }
 
   async function open(songId: string) {
@@ -128,12 +132,15 @@
   }
   function onkey(e: KeyboardEvent) {
     const el = e.target instanceof Element ? e.target : null;
-    if (el?.closest("input, select, textarea, [contenteditable]")) return;
-    if (focus && e.key === "Escape") { e.preventDefault(); stop(); return; }
-    // dugme sa fokusom samo obradi razmaknicu (jedan klik), da pauza ne ide dva puta
-    if (e.code !== "Space" || e.repeat || el?.closest("button")) return;
-    e.preventDefault();
-    toggle();
+    const act = keyAction(e, {
+      inInput: !!el?.closest("input, select, textarea, [contenteditable]"),
+      onButton: !!el?.closest("button"),
+      onPause: !!el?.closest("[data-pauza]"),
+    }, focus);
+    if (!act) return;
+    e.preventDefault(); // i dugme sa fokusom tada ne klikne
+    if (act === "stop") stop();
+    else toggle();
   }
 </script>
 

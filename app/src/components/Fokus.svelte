@@ -44,18 +44,24 @@
     `brzina ${Math.round(rate * 100)}%`,
   ].filter(Boolean).join(", "));
 
+  // pravi modalni dijalog: preglednik drži ostatak stranice (i traku navigacije) van dohvata tipke Tab
+  let dlg: HTMLDialogElement;
   let pauseBtn: HTMLButtonElement;
-  $effect(() => { pauseBtn?.focus(); });
+  $effect(() => {
+    if (!dlg.open) dlg.showModal();
+    pauseBtn?.focus();
+  });
 </script>
 
-<div class="fokus" role="dialog" aria-modal="true" aria-label="Fokus mod">
+<!-- Esc vodi Player (stop), pa dijalog ne zatvara sam sebe -->
+<dialog bind:this={dlg} class="fokus" aria-label="Fokus mod" oncancel={(e) => e.preventDefault()}>
   <header>
     <p class="muted"><strong>{data.title}</strong> {keyName(data.key)}{data.tempo ? `, ${data.tempo} BPM` : ""}</p>
     <LayerSwitch {layer} onchange={onlayer} big />
     <span class="muted small">{status.charAt(0).toUpperCase() + status.slice(1)}</span>
   </header>
 
-  <main>
+  <div class="body">
     <div class="now">
       <div>
         <p class="muted small">Sada</p>
@@ -76,24 +82,27 @@
     </div>
     <Tab {layer} {chords} {notes} beats={data.beats} {time} {onseek} />
     {#if data.lines?.length}<Lyrics lines={data.lines} {active} focus />{/if}
-  </main>
+  </div>
 
   <footer>
-    <button bind:this={pauseBtn} class="round pri" type="button" aria-label={playing ? "Pauza" : "Nastavi"} onclick={ontoggle}>
+    <button bind:this={pauseBtn} data-pauza class="round pri" type="button" aria-label={playing ? "Pauza" : "Nastavi"} onclick={ontoggle}>
       <span class="icon fill" aria-hidden="true">{playing ? "pause" : "play_arrow"}</span></button>
     <button class="round" type="button" aria-label="Stop, nazad na puni player" onclick={onstop}>
       <span class="icon fill" aria-hidden="true">stop</span></button>
     <span class="time">{mmss(time)} <span class="muted">/ {mmss(duration)}</span></span>
     <span class="muted small hint">{playing ? "Razmaknica: pauza, Esc: stop" : "Pauzirano"}</span>
   </footer>
-</div>
+</dialog>
 
 <style>
-  .fokus { position: fixed; inset: 0; z-index: 50; background: var(--bg); color: var(--text); display: flex; flex-direction: column; overflow: auto; }
+  .fokus { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0;
+    background: var(--bg); color: var(--text); flex-direction: column; overflow: auto; }
+  .fokus[open] { display: flex; }
+  .fokus::backdrop { background: var(--bg); }
   header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px; padding: 14px clamp(16px, 3vw, 40px); }
   header p { margin: 0; }
   header strong { color: var(--text); font-weight: 600; }
-  main { flex: 1 1 auto; width: 100%; max-width: 1360px; margin: 0 auto; box-sizing: border-box; padding: 8px clamp(16px, 3vw, 40px) 24px;
+  .body { flex: 1 1 auto; width: 100%; max-width: 1360px; margin: 0 auto; box-sizing: border-box; padding: 8px clamp(16px, 3vw, 40px) 24px;
     display: flex; flex-direction: column; gap: 28px; }
   .now { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 40px; }
   .now p { margin: 0; }
