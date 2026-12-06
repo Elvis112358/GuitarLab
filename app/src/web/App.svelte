@@ -8,6 +8,7 @@
   import Obavjestenja from "./screens/Obavjestenja.svelte";
   import Prijava from "./screens/Prijava.svelte";
   import Povezi from "./screens/Povezi.svelte";
+  import Nalog from "./screens/Nalog.svelte";
   import { parseWebHash, type WebRoute } from "./router";
   import { session, start } from "./state.svelte";
 
@@ -19,7 +20,7 @@
     addEventListener("hashchange", update);
     return () => removeEventListener("hashchange", update);
   });
-  const needsLogin = $derived(["moje", "prijedlozi", "obavjestenja"].includes(route.name));
+  const needsLogin = $derived(["moje", "prijedlozi", "obavjestenja", "nalog"].includes(route.name));
 </script>
 
 <WebNav current={route.name} />
@@ -42,6 +43,8 @@
     <Obavjestenja />
   {:else if route.name === "prijava"}
     <Prijava />
+  {:else if route.name === "nalog"}
+    <Nalog />
   {:else if route.name === "povezi"}
     <Povezi port={route.port} />
   {/if}

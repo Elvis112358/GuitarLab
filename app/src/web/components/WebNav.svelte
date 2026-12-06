@@ -44,7 +44,7 @@
       <a class="btn bell" href="#/obavjestenja" aria-label="Obavještenja{session.unread ? `, ${session.unread} novih` : ''}">
         <span class="icon" aria-hidden="true">notifications</span>{#if session.unread}<span class="badge">{session.unread}</span>{/if}
       </a>
-      <span class="who"><span class="icon" aria-hidden="true">account_circle</span>{session.user.ime || session.user.email}</span>
+      <a class="who" href="#/nalog" aria-current={current === "nalog" ? "page" : undefined} aria-label="Nalog: {session.user.ime || session.user.email}"><span class="icon" aria-hidden="true">account_circle</span><span class="name">{session.user.ime || session.user.email}</span></a>
       <button class="btn" type="button" onclick={logout}>Odjavi</button>
     {:else if session.ready}
       <a class="btn pri" href="#/prijava">Prijava</a>
@@ -68,7 +68,8 @@
   }
   nav a[aria-current="page"] { background: var(--panel); box-shadow: inset 0 -2px 0 var(--accent); }
   .right { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  .who { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+  .who { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--muted); text-decoration: none; }
+  .who:hover, .who[aria-current="page"] { color: var(--text); }
   .badge {
     min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--accent); color: var(--bg);
     font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center;
@@ -76,7 +77,7 @@
   .bell { position: relative; }
   @media (max-width: 640px) {
     header { padding: 8px 14px; justify-content: space-between; row-gap: 4px; }
-    .who { display: none; }
+    .who .name { display: none; }
     nav { order: 3; flex: 1 0 100%; flex-wrap: nowrap; overflow-x: auto; }
     nav a { flex: none; padding: 0 10px; }
   }

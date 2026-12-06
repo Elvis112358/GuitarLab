@@ -8,9 +8,10 @@ export type WebRoute =
   | { name: "prijedlozi" }
   | { name: "obavjestenja" }
   | { name: "prijava" }
+  | { name: "nalog" }
   | { name: "povezi"; port: number | null };
 
-const SIMPLE = ["moje", "prijedlozi", "obavjestenja", "prijava"] as const;
+const SIMPLE = ["moje", "prijedlozi", "obavjestenja", "prijava", "nalog"] as const;
 
 export function parseWebHash(hash: string): WebRoute {
   const h = hash.replace(/^#/, "") || "/";

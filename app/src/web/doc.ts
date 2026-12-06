@@ -24,3 +24,8 @@ export function parseChords(text: string): string[] | null {
 export function barExists(doc: VersionDoc | undefined, sel: { dio: number; takt: number }): boolean {
   return !!doc?.dijelovi[sel.dio]?.taktovi[sel.takt];
 }
+
+/** Tekst linka na snimak: naslov videa (provjeren na serveru) ili sam link; bez linka null. */
+export function youtubeLabel(v: { youtube: string | null; youtube_naslov?: string | null }): string | null {
+  return v.youtube ? v.youtube_naslov || v.youtube : null;
+}
