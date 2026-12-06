@@ -71,5 +71,10 @@
     font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center;
   }
   .bell { position: relative; }
-  @media (max-width: 640px) { header { padding: 10px 14px; } .who { display: none; } }
+  @media (max-width: 640px) {
+    header { padding: 8px 14px; justify-content: space-between; row-gap: 4px; }
+    .who { display: none; }
+    nav { order: 3; flex: 1 0 100%; flex-wrap: nowrap; overflow-x: auto; }
+    nav a { flex: none; padding: 0 10px; }
+  }
 </style>

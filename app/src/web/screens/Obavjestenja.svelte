@@ -1,6 +1,6 @@
 <script lang="ts">
   // Obavještenja (zadnjih 100); otvaranje stranice ih označi pročitanim.
-  import { notifView } from "../obavjestenja";
+  import { formatWhen, notifView } from "../obavjestenja";
   import { message, server, session } from "../state.svelte";
   import type { Obavjestenje } from "../types";
 
@@ -20,7 +20,6 @@
       .catch((e) => (error = message(e)));
   });
 
-  const when = (iso: string) => new Date(iso).toLocaleString("bs-BA", { dateStyle: "medium", timeStyle: "short" });
 </script>
 
 <h1>Obavještenja</h1>
@@ -36,7 +35,7 @@
       {@const view = notifView(n)}
       <li class="panel" class:new={!n.procitano}>
         {#if view.link}<a href={view.link}>{view.tekst}</a>{:else}<span>{view.tekst}</span>{/if}
-        <span class="muted small">{when(n.vrijeme)}</span>
+        <span class="muted small">{formatWhen(n.vrijeme)}</span>
       </li>
     {/each}
   </ul>

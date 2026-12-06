@@ -31,7 +31,7 @@
       {#each own as v (v.id)}
         <li class="panel">
           <a href="#/verzija/{v.id}"><strong>{v.song.naziv}</strong> <span class="muted">{v.song.izvodjac}</span></a>
-          <span class="muted">{v.javno ? "javno" : "privatno"}{v.tekst_javno ? "" : " · bez teksta"} · revizija {v.revizija} · {v.glasova} glasova</span>
+          <span class="muted">{v.javno ? "javno" : "privatno"}{v.tekst_javno ? "" : " · bez teksta"} · revizija {v.revizija} · glasova: {v.glasova}</span>
         </li>
       {/each}
     </ul>

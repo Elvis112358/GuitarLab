@@ -17,3 +17,12 @@ export function notifView(n: Obavjestenje): { tekst: string; link: string | null
     default: return { tekst: "Novo obavještenje", link: null };
   }
 }
+
+/** „6. 12. 2026. 09:05“ u lokalnom vremenu (bs-BA nije podržan u svim preglednicima). */
+export function formatWhen(iso: string): string {
+  const zoned = /(Z|[+-]\d\d:?\d\d)$/.test(iso);
+  const d = new Date(zoned || !/^\d{4}-\d\d-\d\dT/.test(iso) ? iso : `${iso}Z`); // server: UTC bez oznake (SQLite)
+  if (Number.isNaN(d.getTime())) return "";
+  const two = (x: number) => String(x).padStart(2, "0");
+  return `${d.getDate()}. ${d.getMonth() + 1}. ${d.getFullYear()}. ${two(d.getHours())}:${two(d.getMinutes())}`;
+}

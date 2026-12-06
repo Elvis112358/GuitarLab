@@ -193,7 +193,7 @@
 
   {#if chords.length}
     <section class="chords" aria-label="Akordi u pjesmi">
-      {#each chords as c (c)}<ChordDiagram label={c} width={84} />{/each}
+      {#each chords as c (c)}<figure><figcaption>{c}</figcaption><ChordDiagram label={c} width={84} /></figure>{/each}
     </section>
   {/if}
 
@@ -314,6 +314,8 @@
   .notice { padding: 8px 12px; border-left: 3px solid var(--accent); background: var(--panel); }
   .invite { padding: 16px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 16px; }
   .chords { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 20px; }
+  .chords figure { margin: 0; display: grid; justify-items: center; }
+  .chords figcaption { font-family: var(--f-head); font-size: 20px; letter-spacing: .03em; }
   .layout { display: grid; gap: 24px; }
   .layout.side { grid-template-columns: minmax(0, 1fr) 320px; }
   .part { margin-bottom: 20px; }
