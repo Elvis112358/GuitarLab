@@ -7,6 +7,7 @@ Samo standardna biblioteka.
 """
 import argparse
 import hashlib
+import http.client
 import json
 import os
 import sys
@@ -55,11 +56,12 @@ def _open(url: str, start: int, timeout: float):
         raise DownloadError(f"Nema veze sa serverom: {getattr(e, 'reason', e)}") from None
 
 
-def _fetch(url: str, part: Path, size: int | None, progress, timeout: float) -> None:
+def _fetch(url: str, part: Path, size: int | None, progress, timeout: float) -> int | None:
+    """Skine (ostatak) fajla u part; vraća veličinu cijelog fajla kako je server najavi (ako je najavi)."""
     start = part.stat().st_size if part.exists() else 0
     if size is not None and start >= size:
         if start == size:
-            return  # već sve skinuto; provjera hasha odlučuje
+            return size  # već sve skinuto; provjera hasha odlučuje
         part.unlink()
         start = 0
     resp = _open(url, start, timeout)
@@ -73,16 +75,22 @@ def _fetch(url: str, part: Path, size: int | None, progress, timeout: float) -> 
         resumed = start and resp.status == 206 and resp.headers.get("Content-Range", "").startswith(f"bytes {start}-")
         if not resumed:
             start = 0
-        total = size or (start + int(resp.headers.get("Content-Length") or 0)) or None
+        length = resp.headers.get("Content-Length")
+        served = start + int(length) if length and length.isdigit() else None
+        total = size or served
         done = start
         with open(part, "ab" if resumed else "wb") as f:
-            while block := resp.read(CHUNK):
-                f.write(block)
-                done += len(block)
-                if size is not None and done > size:
-                    break
-                if progress and total:
-                    progress(min(done / total, 1.0))
+            try:
+                while block := resp.read(CHUNK):
+                    f.write(block)
+                    done += len(block)
+                    if size is not None and done > size:
+                        break
+                    if progress and total:
+                        progress(min(done / total, 1.0))
+            except (OSError, http.client.HTTPException) as e:  # veza pukla u toku: .part ostaje za nastavak
+                raise DownloadError(f"Preuzimanje je prekinuto ({e}); sljedeći pokušaj nastavlja") from None
+    return served
 
 
 def download(url: str, dest: Path, sha256: str, size: int | None = None, progress=None,
@@ -98,9 +106,15 @@ def download(url: str, dest: Path, sha256: str, size: int | None = None, progres
     dest.parent.mkdir(parents=True, exist_ok=True)
     part = dest.with_name(dest.name + ".part")
     for attempt in range(2):  # pokvaren .part (pun, a pogrešan) se baci i skida ispočetka jednom
-        _fetch(url, part, size, progress, timeout)
+        served = _fetch(url, part, size, progress, timeout)
         got = part.stat().st_size
-        if size is not None and got != size:
+        if size is not None and got < size and served == got:  # server kaže da je fajl cijeli, a kraći je
+            part.unlink(missing_ok=True)
+            raise DownloadError(f"Pogrešna veličina fajla {dest.name}: {got} umjesto {size} bajtova")
+        if size is not None and got < size:  # server zatvorio vezu prije kraja: .part ostaje za nastavak
+            raise DownloadError(f"Preuzimanje fajla {dest.name} je prekinuto ({got} od {size} bajtova); "
+                                "sljedeći pokušaj nastavlja")
+        if size is not None and got > size:
             part.unlink(missing_ok=True)
             raise DownloadError(f"Pogrešna veličina fajla {dest.name}: {got} umjesto {size} bajtova")
         if sha256_file(part) == sha256:

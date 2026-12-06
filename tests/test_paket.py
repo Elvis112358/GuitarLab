@@ -51,3 +51,10 @@ def test_program_json_for_installer(tmp_path):
                             "sha256": hashlib.sha256(exe.read_bytes()).hexdigest(), "size": 200}
     assert "mac" not in p
     json.dumps(p)
+
+
+def test_launcher_isolates_bundled_python_from_user_python():
+    # Korisnikov `pip install --user` ili PYTHONPATH ne smiju ući u program ni u poslove (nasljeđuju okruženje).
+    from tools.paket import LAUNCHER_CMD, LAUNCHER_MAC
+    for text in (LAUNCHER_CMD, LAUNCHER_MAC):
+        assert "PYTHONNOUSERSITE=1" in text and "PYTHONPATH" in text and "PYTHONHOME" in text

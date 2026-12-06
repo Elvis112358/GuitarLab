@@ -105,3 +105,36 @@ def test_cli_prints_progress_json(site, tmp_path):
     last = json.loads(p.stdout.strip().splitlines()[-1])
     assert last == {"korak": "preuzimanje", "gotovo": 1.0}
     assert (tmp_path / "o.bin").read_bytes() == DATA
+
+
+def test_cut_off_transfer_keeps_part_and_next_try_resumes(site, tmp_path):
+    # Server (proxy, CDN) zatvori vezu na pola: .part ostaje, a sljedeći pokušaj nastavlja od tog mjesta.
+    from tests.desktop.httpfiles import serve_cut
+    dest = tmp_path / "model.bin"
+    with serve_cut(site, cut=400_000) as (url, _):
+        with pytest.raises(DownloadError, match="prekinut"):
+            download(f"{url}/model.bin", dest, SHA, len(DATA))
+    assert (tmp_path / "model.bin.part").stat().st_size == 400_000 and not dest.exists()
+    with serve(site) as (url, log):
+        download(f"{url}/model.bin", dest, SHA, len(DATA))
+    assert dest.read_bytes() == DATA and log == [("/model.bin", "bytes=400000-")]
+
+
+def test_connection_error_during_transfer_is_download_error(site, tmp_path, monkeypatch):
+    import desktop.preuzimanje as p
+
+    class Broken:
+        status, headers = 200, {"Content-Length": str(len(DATA))}
+
+        def read(self, n):
+            raise TimeoutError("The read operation timed out")
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    monkeypatch.setattr(p, "_open", lambda url, start, timeout: Broken())
+    with pytest.raises(DownloadError, match="prekinut"):
+        download("https://m.example/model.bin", tmp_path / "m.bin", SHA, len(DATA))

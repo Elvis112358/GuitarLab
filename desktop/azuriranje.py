@@ -80,7 +80,7 @@ def fetch_json(url: str, timeout: float = 15.0):
     check_url(url)
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Cache-Control": "no-cache"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read(2_000_000).decode("utf-8"))
+        return json.loads(r.read(2_000_000).decode("utf-8-sig"))  # Notepad i PowerShell 5 pišu BOM
 
 
 def _read_cache(cache: Path) -> dict | None:

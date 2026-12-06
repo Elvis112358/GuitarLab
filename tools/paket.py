@@ -110,6 +110,10 @@ LAUNCHER_CMD = """@echo off
 rem GuitarLab (korisnička verzija). Zatvori ovaj prozor da ugasiš program.
 title GuitarLab
 cd /d "%~dp0"
+rem samo paketi iz instalacije, ne korisnikov Python (pip --user, PYTHONPATH); poslovi nasljeđuju ovo okruženje
+set PYTHONNOUSERSITE=1
+set PYTHONPATH=
+set PYTHONHOME=
 "python\\python.exe" -m desktop %*
 if errorlevel 1 pause
 """
@@ -118,6 +122,8 @@ LAUNCHER_MAC = """#!/bin/bash
 # GuitarLab (korisnička verzija): pokreće lokalni server i otvara preglednik.
 DIR="$(cd "$(dirname "$0")/../Resources" && pwd)"
 cd "$DIR" || exit 1
+export PYTHONNOUSERSITE=1
+unset PYTHONPATH PYTHONHOME
 mkdir -p "$HOME/Library/Logs"
 exec "$DIR/python/bin/python3" -m desktop "$@" >> "$HOME/Library/Logs/GuitarLab.log" 2>&1
 """

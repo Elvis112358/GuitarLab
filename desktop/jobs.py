@@ -21,7 +21,8 @@ from desktop.runtime import NeedModels, Runtime
 
 KINDS = ("razdvajanje", "analiza", "priprema")
 SYSTEM_KINDS = ("modeli", "program")  # preuzimanja korisničke verzije, nisu vezana za pjesmu
-LANE = {"razdvajanje": "teski", "analiza": "teski", "priprema": "laki", "modeli": "laki", "program": "laki"}
+# modeli u teškoj traci: ne mijenjaju se dok razdvajanje ili analiza koriste stare fajlove
+LANE = {"razdvajanje": "teski", "analiza": "teski", "priprema": "laki", "modeli": "teski", "program": "laki"}
 
 
 def commands_for(kind: str, ref: SongRef, root: Path) -> list[tuple[str, list[str]]]:

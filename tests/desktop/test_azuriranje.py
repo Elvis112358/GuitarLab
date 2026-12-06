@@ -85,3 +85,12 @@ def test_install_command(tmp_path):
     assert install_command(tmp_path / "GuitarLab-0.2.0.dmg", "darwin") == ["open", str(tmp_path / "GuitarLab-0.2.0.dmg")]
     with pytest.raises(ProgramError):
         install_command(exe, "linux")
+
+
+def test_program_json_with_bom_is_read(tmp_path):
+    # Notepad i PowerShell 5 pišu UTF-8 s BOM-om; provjera nove verzije ne smije tiho prestati raditi.
+    site = tmp_path / "site"
+    site.mkdir()
+    (site / "program.json").write_bytes(b"\xef\xbb\xbf" + json.dumps(program()).encode("utf-8"))
+    with serve(site) as (url, _):
+        assert check(f"{url}/program.json", "0.1.0", tmp_path / "c.json", now=1.0, platform="win32")["verzija"] == "0.2.0"
