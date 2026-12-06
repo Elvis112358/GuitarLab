@@ -17,6 +17,7 @@ from desktop.izvor import read_izvor, video_id, write_izvor
 from desktop.objava import ObjavaError, publish, published
 from desktop.oblak import Oblak, OblakError
 from desktop.player import SERVED_STEMS, player_data
+from desktop import zajednica
 from desktop.potvrdjene import pending, publish_confirmed
 from desktop.review import make_router
 from desktop.runtime import NeedModels, Runtime, detect
@@ -278,6 +279,44 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
 
     if not rt.korisnik:  # pregled akorada i ground truth su samo Elvisovi
         app.include_router(make_router(app.state))
+
+        zdir = zajednica.state_dir(rt)
+
+        def admin_call(fn):
+            try:
+                return fn()
+            except OblakError as e:
+                if e.status == 404:  # server skriva admin rute od ostalih naloga
+                    raise HTTPException(403, "Povezani nalog nije admin na serveru") from None
+                raise HTTPException(e.status, str(e)) from None
+
+        @app.post("/api/zajednica/povuci")
+        def community_pull():
+            if not oblak.status().get("prijavljen"):
+                raise HTTPException(409, "Poveži nalog (gore desno) pa povuci izmjene")
+            return admin_call(lambda: zajednica.pull(oblak, zdir))
+
+        @app.get("/api/zajednica")
+        def community_list():
+            return {"stavke": zajednica.items(app.state.settings, oblak, zdir),
+                    "prijavljen": bool(oblak.status().get("prijavljen"))}
+
+        @app.post("/api/zajednica/{vid}/uvezi")
+        def community_import(vid: int):
+            try:
+                ref = zajednica.import_version(app.state.settings, zdir, vid)
+            except KeyError:
+                raise HTTPException(404, "Te verzije nema u povučenim izmjenama") from None
+            except ValueError as e:
+                raise HTTPException(422, str(e)) from None
+            return {"song_id": ref.id}
+
+        @app.post("/api/zajednica/{vid}/odbaci")
+        def community_dismiss(vid: int):
+            if not oblak.server:
+                raise HTTPException(409, "Program nema server")
+            zajednica.dismiss(zdir, oblak.server, vid)
+            return {"ok": True}
 
         @app.get("/api/potvrdjene")
         def confirmed_pending():
