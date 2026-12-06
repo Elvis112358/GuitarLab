@@ -102,3 +102,16 @@ def test_proposal_survives_unrelated_edit_elsewhere(client):
     d["dijelovi"][1]["taktovi"][0]["akordi"] = ["Dm"]  # drugi dio
     assert client.put(f"/api/versions/{vid}/doc", json={"doc": d, "osnova": 1}, headers=owner).status_code == 200
     assert client.post(f"/api/proposals/{p['id']}/usvoji", headers=owner).status_code == 200
+
+
+def test_my_proposals_lists_waiting_on_my_versions_and_my_own(client):
+    owner, collab, _, vid = setup(client)
+    p = client.post(f"/api/versions/{vid}/proposals", json={"dio": 0, "takt": 1, "novi": ["Em"]}, headers=collab).json()
+    mine = client.get("/api/my/proposals", headers=owner).json()
+    assert [x["id"] for x in mine["na_cekanju"]] == [p["id"]] and mine["moji"] == []
+    assert mine["na_cekanju"][0]["pjesma"] == {"naziv": "Godine prolaze", "izvodjac": "Bajaga i Instruktori"}
+    theirs = client.get("/api/my/proposals", headers=collab).json()
+    assert theirs["na_cekanju"] == [] and [x["status"] for x in theirs["moji"]] == ["na_cekanju"]
+    client.post(f"/api/proposals/{p['id']}/odbij", json={}, headers=owner)
+    assert client.get("/api/my/proposals", headers=owner).json()["na_cekanju"] == []
+    assert client.get("/api/my/proposals").status_code == 401

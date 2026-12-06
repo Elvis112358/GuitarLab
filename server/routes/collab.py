@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from server.db import Collaborator, Proposal, User, Version
+from server.db import Collaborator, Proposal, Song, User, Version
 from server.deps import current_user, get_db, owned_version, user_by_email, visible_version
 from server.doc import DocError, StaleError, apply_change, bar, bar_context
 from server.routes.common import integer, notify, only, person, text
@@ -141,3 +141,19 @@ def reject(pid: int, body: dict | None = None, user: User = Depends(current_user
     notify(db, p.author_id, "prijedlog_odbijen", verzija=v.id, prijedlog=p.id)
     db.commit()
     return proposal_json(db, p)
+
+
+@router.get("/my/proposals")
+def my_proposals(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Prijedlozi na čekanju na mojim verzijama (odlučujem ja) i moji prijedlozi sa statusom."""
+    def item(p: Proposal) -> dict:
+        v = db.get(Version, p.version_id)
+        s = db.get(Song, v.song_id)
+        return {**proposal_json(db, p), "pjesma": {"naziv": s.naziv, "izvodjac": s.izvodjac}}
+
+    waiting = db.scalars(select(Proposal).join(Version, Version.id == Proposal.version_id)
+                         .where(Version.owner_id == user.id, Proposal.status == "na_cekanju")
+                         .order_by(Proposal.id)).all()
+    mine = db.scalars(select(Proposal).where(Proposal.author_id == user.id)
+                      .order_by(Proposal.id.desc()).limit(100)).all()
+    return {"na_cekanju": [item(p) for p in waiting], "moji": [item(p) for p in mine]}
