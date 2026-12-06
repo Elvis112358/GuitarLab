@@ -49,7 +49,8 @@ Jedan program za sve pjesme: biblioteka, razdvajanje traka i analiza u pozadini,
 
 - **Windows:** dupli klik na `GuitarLab.cmd` u korijenu repoa (prečica na radnoj površini: desni klik → Pošalji na → Radna površina). Prvi put izgradi frontend (`app/`), pa pokrene server i otvori `http://127.0.0.1:47800/` u pregledniku. Prozor konzole ostaje otvoren dok program radi; zatvaranje prozora gasi program i posao u toku.
 - **Mac:** `GuitarLab.command` (isto, s `.venv/bin/python`).
-- Ručno: `.venv\Scripts\python -m desktop [--port 47800] [--settings guitarlab.json] [--no-browser]`. Ako program već radi, samo se otvori preglednik.
+- Oba pokretača vežu program za produkciju (server `https://guitarlab-production.up.railway.app`, web `https://guitarlab-6en.pages.dev`), osim ako su `GUITARLAB_SERVER` / `GUITARLAB_WEB` već postavljeni (npr. za lokalni test servera).
+- Ručno: `.venv\Scripts\python -m desktop [--port 47800] [--settings guitarlab.json] [--no-browser]`. Ako program već radi, samo se otvori preglednik. Ovako, bez `GUITARLAB_SERVER` i `GUITARLAB_WEB`, nalog i objava se ne prikazuju.
 
 Frontend je u `app/` (Svelte; razvoj i licence u `app/README.md`). Izvori pjesama su u `guitarlab.json` (ne commita se; primjer `guitarlab.example.json`): `training/`, `training/batch2/` i „Moje pjesme“ u `Dokumenti/GuitarLab`, gdje idu pjesme dodane prevlačenjem. Server sluša samo 127.0.0.1 i prima zahtjeve samo sa svoje stranice.
 
