@@ -1,4 +1,5 @@
 """Pomoćno za rute: provjera polja tijela zahtjeva i obavještenja."""
+import math
 import re
 
 from fastapi import HTTPException
@@ -43,6 +44,13 @@ def integer(body: dict, key: str, required: bool = True) -> int | None:
     return v
 
 
+def finite(v, name: str) -> float:
+    """Broj koji nije NaN ni beskonačan (JSON parser ih prima, a Postgres ih ne može spremiti)."""
+    if not isinstance(v, (int, float)) or isinstance(v, bool) or not math.isfinite(v):
+        raise HTTPException(400, f"{name} mora biti broj")
+    return float(v)
+
+
 def youtube(body: dict) -> str | None:
     v = body.get("youtube")
     if v is None:
@@ -70,12 +78,13 @@ def beat_map(body: dict) -> dict | None:
         raise HTTPException(400, "beat_map ima samo taktovi i chroma")
     t = v.get("taktovi")
     ok = isinstance(t, list) and 0 < len(t) <= 5000 and all(
-        isinstance(x, (int, float)) and not isinstance(x, bool) for x in t) and all(a < b for a, b in zip(t, t[1:]))
+        isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) for x in t) and all(a < b for a, b in zip(t, t[1:]))
     if not ok:
         raise HTTPException(400, "beat_map.taktovi moraju biti rastuće sekunde")
     ch = v.get("chroma")
     if ch is not None and (not isinstance(ch, list) or len(ch) != len(t) or not all(
-            isinstance(r, list) and len(r) == 12 and all(isinstance(x, (int, float)) for x in r) for r in ch)):
+            isinstance(r, list) and len(r) == 12 and all(
+                isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) for x in r) for r in ch)):
         raise HTTPException(400, "beat_map.chroma mora imati 12 brojeva po taktu")
     return {"taktovi": t, **({"chroma": ch} if ch is not None else {})}
 
