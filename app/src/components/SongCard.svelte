@@ -3,6 +3,7 @@
   import type { SongState } from "../lib/types";
   import { activeJob, keyName } from "../lib/library/view";
   import JobSteps from "./JobSteps.svelte";
+  import { isUser } from "../lib/info.svelte";
 
   let { song, onjob, oncancel }: {
     song: SongState; onjob: (vrsta: "razdvajanje" | "analiza") => void; oncancel: (jobId: string) => void;
@@ -25,7 +26,8 @@
     <div><dt>Akordi</dt><dd>{song.chords.length ? song.chords.join(", ") : "–"}</dd></div>
   </dl>
   <div class="chips">
-    {#if song.akordi === "potvrdjeno"}<span class="chip ok"><span class="icon">check</span>Akordi potvrđeni</span>
+    {#if isUser()}<!-- korisnička verzija: akordi su iz analize, bez akordi.txt i potvrde -->
+    {:else if song.akordi === "potvrdjeno"}<span class="chip ok"><span class="icon">check</span>Akordi potvrđeni</span>
     {:else if song.akordi === "nacrt"}<span class="chip">Akordi: nacrt</span>
     {:else}<span class="chip muted">Bez akordi.txt</span>{/if}
     {#if song.trake === "gotove"}
@@ -34,7 +36,7 @@
   </div>
   <div class="actions">
     <a class="btn pri" href={href({ name: "player", id: song.id })}>Vježbaj</a>
-    {#if song.akordi !== "nema"}<a class="btn" href={href({ name: "editor", id: song.id })}>Uredi akorde</a>{/if}
+    {#if song.akordi !== "nema" && !isUser()}<a class="btn" href={href({ name: "editor", id: song.id })}>Uredi akorde</a>{/if}
     {#if !busy && song.trake === "nema"}<button class="btn" type="button" onclick={() => onjob("razdvajanje")}>Razdvoji trake</button>{/if}
     {#if !busy && !song.key}<button class="btn" type="button" onclick={() => onjob("analiza")}>Analiziraj</button>{/if}
   </div>

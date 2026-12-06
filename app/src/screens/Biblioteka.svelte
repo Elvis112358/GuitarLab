@@ -4,6 +4,7 @@
   import { groupBySource, pollDelay } from "../lib/library/view";
   import DropZone from "../components/DropZone.svelte";
   import SongCard from "../components/SongCard.svelte";
+  import Sistem from "../components/Sistem.svelte";
 
   let songs: SongState[] = $state([]);
   let loaded = $state(false);
@@ -60,6 +61,7 @@
   </div>
 </div>
 
+<Sistem />
 <DropZone onfiles={upload} />
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 
