@@ -71,3 +71,15 @@ def test_body_too_large(client):
     r = client.post("/api/versions", content=b"{" + b" " * 6_000_000 + b"}",
                     headers={**h, "Content-Type": "application/json"})
     assert r.status_code == 413
+
+
+def test_program_gets_its_own_refresh_token(client):
+    t = login(client)
+    h = {"Authorization": f"Bearer {t['access']}"}
+    p = client.post("/api/auth/program", headers=h)
+    assert p.status_code == 200 and set(p.json()) == {"access", "refresh", "korisnik"}
+    assert p.json()["refresh"] != t["refresh"]
+    # odjava programa ne odjavljuje web (zaseban token), i obrnuto
+    assert client.post("/api/auth/logout", json={"refresh": p.json()["refresh"]}).status_code == 200
+    assert client.post("/api/auth/refresh", json={"refresh": t["refresh"]}).status_code == 200
+    assert client.post("/api/auth/program").status_code == 401

@@ -47,6 +47,12 @@ def refresh(body: dict, request: Request, db: Session = Depends(get_db)):
     return {**tokens, "korisnik": user_json(request, user)}
 
 
+@router.post("/auth/program")
+def program_token(request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Zaseban par tokena za program na računaru (web ga preda programu na 127.0.0.1); web zadržava svoj."""
+    return {**issue_tokens(db, request.app.state.settings, user), "korisnik": user_json(request, user)}
+
+
 @router.post("/auth/logout")
 def logout(body: dict, db: Session = Depends(get_db)):
     revoke(db, _str(body, "refresh"))
