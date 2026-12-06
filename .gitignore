@@ -20,6 +20,7 @@ ground_truth/.arhiva/
 guitarlab.json
 app/node_modules/
 app/dist/
+app/dist-web/
 .superpowers/
 
 # instalacija korisničke verzije (tools.paket)
