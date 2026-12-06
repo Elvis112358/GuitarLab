@@ -76,6 +76,12 @@ Hostani dio za naloge, verzije akorada s tekstom, saradnju i Zajednicu (`server/
 - Nova migracija poslije izmjene `server/db.py`: `alembic -c server/alembic.ini revision --autogenerate -m "opis"` (baza iz `GUITARLAB_DB`).
 - Testovi: `python -m pytest tests/server` (SQLite u memoriji, lažna Google provjera).
 
+### Program ↔ server (faza 6b)
+
+- **Adrese:** `server_url` i `web_url` u `korisnik.json` (`tools.paket --server-url … --web-url …`) ili `GUITARLAB_SERVER` / `GUITARLAB_WEB` (admin). Bez njih nalog i objava se ne prikazuju.
+- **Nalog:** „Poveži nalog“ otvori web stranicu `<web_url>/#/povezi-program?port=<port>` (pravi je faza 6c). Web od servera dobije zaseban refresh token za program (`POST /api/auth/program`) i preda ga programu (`POST http://127.0.0.1:<port>/api/nalog`). Program ga odmah zamijeni i čuva samo u `<podaci>/nalog.json`. Web smije zvati samo `GET /api/ping`, `GET /api/nalog` i `POST /api/nalog`, i to samo s porijekla `web_url` (CORS + Private Network Access).
+- **Objava** (dugme Objavi u playeru): akordi po taktovima (4 dobe, 4/4) iz nacrta pregleda (dijelovi i tekst) ili iz analize, plus `beat_map` s počecima taktova. Audio i trake se ne šalju. Prva objava pravi verziju, sljedeća novu reviziju. Ako je na serveru novija revizija, objava se zaustavi (409). Stanje je u `objava.json` u folderu pjesme.
+
 ### Mjerenje tačnosti
 
 Provjereni akordi idu u `ground_truth/<pjesma>.json` (format u `engine/evaluate.py`), a analiza u `work/<pjesma>/analysis.json`.

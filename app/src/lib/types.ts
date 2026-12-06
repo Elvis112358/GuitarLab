@@ -118,3 +118,19 @@ export interface ReviewData {
   summary?: Record<string, number> | null;
   [k: string]: unknown;
 }
+
+// Nalog programa na serveru (GET /api/nalog); refresh token nikad ne dolazi u preglednik.
+export interface Nalog {
+  server: string | null;
+  prijavljen: boolean;
+  ime?: string;
+  email?: string;
+  web: string | null;
+}
+
+export interface Objava {
+  version_id: number | null;
+  revizija?: number;
+  url?: string | null;
+  upozorenja?: string[];
+}

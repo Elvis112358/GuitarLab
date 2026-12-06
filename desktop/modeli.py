@@ -13,13 +13,12 @@ manifest.json:
 """
 import argparse
 import json
-import os
 import re
 import sys
 from pathlib import Path
 
 from desktop.azuriranje import fetch_json, file_entry, newer, version_key
-from desktop.preuzimanje import DownloadError, download, progress_printer
+from desktop.preuzimanje import DownloadError, download, progress_printer, replace_file
 
 STATE = "stanje.json"
 FORMAT = 1
@@ -84,7 +83,7 @@ def read_state(d: Path) -> dict:
 def _write_state(d: Path, state: dict) -> None:
     tmp = Path(d) / (STATE + ".tmp")
     tmp.write_text(json.dumps(state, ensure_ascii=False, indent=1), encoding="utf-8")
-    os.replace(tmp, Path(d) / STATE)
+    replace_file(tmp, Path(d) / STATE)
 
 
 def _have(d: Path, state: dict, f: dict) -> bool:

@@ -1,6 +1,43 @@
 <script lang="ts">
-  // Navigacija s platna (Nav.dc.html); u fazi 4 samo „Moja biblioteka“.
+  // Navigacija s platna (Nav.dc.html): Moja biblioteka i nalog na serveru (ako program ima adresu servera).
+  import * as api from "../lib/api";
+  import { connectUrl, nalogLabel } from "../lib/nalog";
+  import type { Nalog } from "../lib/types";
+
   let { current = "biblioteka" }: { current?: string } = $props();
+
+  let nalog = $state<Nalog | null>(null);
+  let waiting = $state(false);
+  let error = $state("");
+  const label = $derived(nalog ? nalogLabel(nalog) : null);
+
+  $effect(() => {
+    api.nalog().then((n) => (nalog = n)).catch(() => (nalog = null));
+  });
+
+  function connect() {
+    if (!nalog?.web) return;
+    error = "";
+    window.open(connectUrl(nalog.web, location.port || "47800"), "_blank", "noopener");
+    waiting = true;
+    const end = Date.now() + 3 * 60_000;  // web stranica predaje nalog programu; ovdje samo čekamo
+    const poll = async () => {
+      try {
+        nalog = await api.nalog();
+      } catch { /* program se možda gasi */ }
+      if (nalog?.prijavljen || Date.now() > end) waiting = false;
+      else setTimeout(poll, 3000);
+    };
+    setTimeout(poll, 3000);
+  }
+
+  async function logout() {
+    try {
+      nalog = await api.odjava();
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    }
+  }
 </script>
 
 <header>
@@ -8,6 +45,19 @@
   <nav aria-label="Glavni meni">
     <a href="#/" aria-current={current === "biblioteka" ? "page" : undefined}>Moja biblioteka</a>
   </nav>
+  {#if nalog && label}
+    <div class="nalog">
+      {#if nalog.prijavljen}
+        <span class="who"><span class="material-symbols-rounded" aria-hidden="true">account_circle</span>{label}</span>
+        <button class="btn" type="button" onclick={logout}>Odjavi</button>
+      {:else if nalog.web}
+        <button class="btn" type="button" disabled={waiting} onclick={connect}>
+          {waiting ? "Čekam prijavu na webu…" : label}
+        </button>
+      {/if}
+      {#if error}<span class="error" role="alert">{error}</span>{/if}
+    </div>
+  {/if}
 </header>
 
 <style>
@@ -20,9 +70,14 @@
     text-transform: uppercase; display: inline-flex; align-items: center; gap: 8px; text-decoration: none; min-height: 44px;
   }
   .lamp { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 10px var(--accent); }
+  nav { flex: 1; }
   nav a {
     min-height: 44px; padding: 0 16px; border-radius: 8px; font-weight: 500; display: inline-flex; align-items: center;
     text-decoration: none;
   }
   nav a[aria-current="page"] { background: var(--panel); box-shadow: inset 0 -2px 0 var(--accent); }
+  .nalog { display: flex; align-items: center; gap: 12px; }
+  .who { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+  .btn { min-height: 44px; }
+  .error { color: var(--err); }
 </style>

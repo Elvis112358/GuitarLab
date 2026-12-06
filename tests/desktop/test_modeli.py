@@ -147,3 +147,15 @@ def test_cli_installs_from_manifest_url(site, tmp_path):
     assert p.returncode == 0, p.stderr
     assert json.loads(p.stdout.strip().splitlines()[-1]) == {"korak": "modeli", "gotovo": 1.0}
     assert (d / STATE).is_file() and (d / "v4.json").is_file()
+
+
+def test_state_write_waits_for_a_reader(tmp_path):
+    """Windows: os.replace ne uspije dok drugi zahtjev (/api/info) čita stanje.json; upis pokuša ponovo."""
+    import threading
+
+    from desktop.modeli import STATE, _write_state, read_state
+    _write_state(tmp_path, {"model": "v1", "files": {}})
+    reader = open(tmp_path / STATE, encoding="utf-8")
+    threading.Timer(0.2, reader.close).start()
+    _write_state(tmp_path, {"model": "v2", "files": {}})
+    assert read_state(tmp_path)["model"] == "v2"

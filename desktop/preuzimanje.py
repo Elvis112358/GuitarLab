@@ -11,6 +11,7 @@ import http.client
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -23,6 +24,18 @@ USER_AGENT = "GuitarLab"
 
 class DownloadError(Exception):
     pass
+
+
+def replace_file(src: Path, dst: Path, tries: int = 40, wait: float = 0.05) -> None:
+    """os.replace koji na Windowsu sačeka kratko čitanje istog fajla (drugi zahtjev ga drži otvorenog)."""
+    for i in range(tries):
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError:
+            if i == tries - 1:
+                raise
+            time.sleep(wait)
 
 
 def check_url(url: str) -> None:

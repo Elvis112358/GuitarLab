@@ -5,13 +5,12 @@ zamijeni (rotacija) i čuva samo u <podaci>/nalog.json. Access token je samo u m
 ne vraća kroz lokalni API.
 """
 import json
-import os
 import threading
 import urllib.error
 import urllib.request
 from pathlib import Path
 
-from desktop.preuzimanje import DownloadError, check_url
+from desktop.preuzimanje import DownloadError, check_url, replace_file
 
 
 class OblakError(Exception):
@@ -61,7 +60,7 @@ class Oblak:
         tmp.write_text(json.dumps({"server": self.server, "refresh": refresh,
                                    "korisnik": {"ime": korisnik.get("ime", ""), "email": korisnik.get("email", "")}},
                                   ensure_ascii=False), encoding="utf-8")
-        os.replace(tmp, self.path)
+        replace_file(tmp, self.path)
 
     def _forget(self) -> None:
         self._access = None
