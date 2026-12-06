@@ -17,6 +17,7 @@ from desktop.izvor import read_izvor, video_id, write_izvor
 from desktop.objava import ObjavaError, publish, published
 from desktop.oblak import Oblak, OblakError
 from desktop.player import SERVED_STEMS, player_data
+from desktop.potvrdjene import pending, publish_confirmed
 from desktop.review import make_router
 from desktop.runtime import NeedModels, Runtime, detect
 from desktop.settings import Settings
@@ -277,6 +278,19 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
 
     if not rt.korisnik:  # pregled akorada i ground truth su samo Elvisovi
         app.include_router(make_router(app.state))
+
+        @app.get("/api/potvrdjene")
+        def confirmed_pending():
+            return {**pending(app.state.settings, oblak), "prijavljen": bool(oblak.status().get("prijavljen"))}
+
+        @app.post("/api/potvrdjene/objavi")
+        def confirmed_publish():
+            if not oblak.status().get("prijavljen"):
+                raise HTTPException(401, "Prvo se prijavi (poveži nalog)")
+            try:
+                return publish_confirmed(app.state.settings, oblak, rt.web_url)
+            except OblakError as e:
+                raise HTTPException(e.status, str(e))
 
     dist = DIST if dist is None else Path(dist)
     if (dist / "index.html").exists():

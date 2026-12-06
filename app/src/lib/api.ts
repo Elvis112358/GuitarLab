@@ -1,5 +1,5 @@
 // Klijent lokalnog servera (desktop/server.py). Greška servera je uvijek {"error": "..."}.
-import type { Info, Job, Nalog, Objava, PlayerData, ReviewData, SongState } from "./types";
+import type { Info, Job, Nalog, Objava, PlayerData, PotvrdjeneIzvjestaj, PotvrdjeneStanje, ReviewData, SongState } from "./types";
 
 export class ApiError extends Error {
   constructor(public status: number, message: string, public body: Record<string, unknown> = {}) {
@@ -55,3 +55,5 @@ export const objava = (id: string) => call<Objava>(songUrl(id, "objava"));
 export const objavi = (id: string, body: { javno: boolean; tekst_javno: boolean }) => post<Objava>(songUrl(id, "objavi"), body);
 export const youtube = (id: string) => call<{ youtube: string | null }>(songUrl(id, "youtube"));
 export const setYoutube = (id: string, link: string) => post<{ youtube: string }>(songUrl(id, "youtube"), { youtube: link });
+export const potvrdjene = () => call<PotvrdjeneStanje>("/api/potvrdjene");
+export const objaviPotvrdjene = () => post<PotvrdjeneIzvjestaj>("/api/potvrdjene/objavi", {});

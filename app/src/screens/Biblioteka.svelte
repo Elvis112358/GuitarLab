@@ -5,6 +5,7 @@
   import DropZone from "../components/DropZone.svelte";
   import SongCard from "../components/SongCard.svelte";
   import Sistem from "../components/Sistem.svelte";
+  import ObjaviPotvrdjene from "../components/ObjaviPotvrdjene.svelte";
 
   let songs: SongState[] = $state([]);
   let loaded = $state(false);
@@ -65,6 +66,7 @@
 </div>
 
 <Sistem />
+<ObjaviPotvrdjene />
 <DropZone onfiles={upload} />
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 

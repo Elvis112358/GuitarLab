@@ -171,13 +171,15 @@ def published(ref: SongRef, oblak) -> dict | None:
     return st
 
 
-def _remember(ref: SongRef, oblak, vid: int, rev: int, javno: bool, tekst_javno: bool) -> None:
+def _remember(ref: SongRef, oblak, vid: int, rev: int, javno: bool, tekst_javno: bool, doc: dict) -> None:
+    from desktop.potvrdjene import doc_hash
     from desktop.preuzimanje import replace_file
 
     ref.work_dir.mkdir(parents=True, exist_ok=True)
     tmp = ref.work_dir / (STATE + ".tmp")
     tmp.write_text(json.dumps({"server": oblak.server, "email": oblak.status().get("email"), "version_id": vid,
-                               "revizija": rev, "javno": javno, "tekst_javno": tekst_javno}), encoding="utf-8")
+                               "revizija": rev, "javno": javno, "tekst_javno": tekst_javno,
+                               "doc_hash": doc_hash(doc)}), encoding="utf-8")
     replace_file(tmp, ref.work_dir / STATE)
 
 
@@ -206,12 +208,12 @@ def publish(oblak, ref: SongRef, javno: bool, tekst_javno: bool, web_url: str | 
                 raise
             st = None  # verzija je obrisana na serveru: nova objava
         else:
-            _remember(ref, oblak, vid, rev, st.get("javno", javno), st.get("tekst_javno", tekst_javno))
+            _remember(ref, oblak, vid, rev, st.get("javno", javno), st.get("tekst_javno", tekst_javno), p["doc"])
             oblak.request("PATCH", f"/api/versions/{vid}", meta)
     if not st:
         r = oblak.request("POST", "/api/versions", {"naziv": p["naziv"], "izvodjac": p["izvodjac"],
                                                      "doc": p["doc"], **meta})
         vid, rev = r["id"], r["revizija"]
-    _remember(ref, oblak, vid, rev, javno, tekst_javno)
+    _remember(ref, oblak, vid, rev, javno, tekst_javno, p["doc"])
     return {"version_id": vid, "revizija": rev, "javno": javno, "tekst_javno": tekst_javno,
             "url": f"{web_url.rstrip('/')}/#/verzija/{vid}" if web_url else None, "upozorenja": p["upozorenja"]}
