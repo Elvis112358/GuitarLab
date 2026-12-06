@@ -114,6 +114,10 @@ Korisnici rade besplatan posao provjere akorada, a model iz toga uči. Zasad apl
 Ništa novo: agent i `eval.py` čitaju samo `ground_truth` (`reviewed: true`). Uvezene pjesme ulaze u učenje tek kad ih
 Elvis pregleda i potvrdi, kao i ostale.
 
+**TRUSTED** (Elvis, 2026-12-06): zasad samo za poredak u listi. Ni TRUSTED potvrda ne ulazi u referencu bez Elvisa;
+ovo mijenja raniju odluku iz CLAUDE.md. Kasnije, uz dovoljno TRUSTED korisnika, njihove potvrde se možda uzimaju
+automatski. Serverski status ispravke `referenca` ostaje samo signal.
+
 ## Testovi (sažetak)
 - Server: youtube obavezan, oEmbed 200/404/greška (lažni transport), normalizacija ID-a; izvoz samo admin, opt-out
   izostavljen, redoslijed, kursor, `od`; ispravke u izvozu; PATCH `/api/me` sa weba.
