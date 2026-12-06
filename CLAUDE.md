@@ -108,7 +108,7 @@ Dizajn je gotov (prva verzija). Redom, svaka faza s vlastitim detaljnim planom p
 2. format `akordi.txt`, parser i poravnanje u `ground_truth` (Elvis daje 10 pjesama),
 3. agent za trening (prvo Optuna, onda fino učenje),
 4. program za računar, Elvisova admin verzija: biblioteka svih pjesama, pregled, razdvajanje traka, akordi, mikser (karaoke, backing track); zamjenjuje servere po pjesmi (prva verzija urađena 2026-12-05: `python -m desktop`, frontend u `app/`),
-5. korisnička verzija istog programa: instalacija, ažuriranje programa, preuzimanje modela po manifestu,
+5. korisnička verzija istog programa: instalacija, ažuriranje programa, preuzimanje modela po manifestu (prva verzija urađena 2026-12-06 na grani `faza5-korisnicka`: `python -m desktop --korisnik`, `desktop/modeli.py`, `desktop/azuriranje.py`, `tools/paket.py` + Inno Setup, `tools/objavi_modele.py`; hosting i LGPL ffmpeg čekaju Elvisa),
 6. server i web aplikacija: Google prijava, verzije i revizije, sinhronizacija, web koristi program kad je instaliran; pa prijedlozi, komentari, glasovi, kolekcije, obavještenja,
 7. Tvoj snimak (beat_map + DTW).
 Kasnije: alati za vježbu, izvoz (Guitar Pro, MusicXML), Demucs 6s + basic-pitch za pravu gitarsku traku. Tablet i mobitel samo čitaju i sviraju već obrađene pjesme (rezultati s naloga); analiza radi u programu na računaru.
