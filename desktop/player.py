@@ -22,17 +22,22 @@ def _from_analysis(ref: SongRef) -> list[dict] | None:
             for c in an.get("chords", [])]
 
 
+def song_draft(ref: SongRef) -> dict | None:
+    """Nacrt pregleda (akordi s vremenima, dijelovi, tekst) ako pjesma ima akordi.txt i ground truth."""
+    if not ((ref.dir / "akordi.txt").is_file() and (ref.source.gt / f"{ref.folder}.json").is_file()):
+        return None
+    try:
+        return load_draft(ref.folder, ref.paths)
+    except (OSError, ValueError, KeyError):
+        return None
+
+
 def player_data(ref: SongRef) -> dict:
     st = song_state(ref)
     out = {"id": ref.id, "title": st["title"], "artist": st["artist"], "key": st["key"], "tempo": st["tempo"],
            "transpose": 0, "chords": [], "lines": None, "sections": [], "audio": song_url(ref.id, "audio"),
            "stems": [], "guitar_model": st["guitar_model"], "chords_source": None, "akordi": st["akordi"]}
-    draft = None
-    if (ref.dir / "akordi.txt").is_file() and (ref.source.gt / f"{ref.folder}.json").is_file():
-        try:
-            draft = load_draft(ref.folder, ref.paths)
-        except (OSError, ValueError, KeyError):
-            draft = None
+    draft = song_draft(ref)
     if draft:
         out.update(chords=[{k: c.get(k) for k in ("c", "s", "e", "sec", "flag", "confirmed")} for c in draft["chords"]],
                    lines=draft.get("lines"), sections=draft.get("sections", []),

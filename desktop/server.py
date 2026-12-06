@@ -13,6 +13,7 @@ from desktop.guard import GuardMiddleware
 from desktop.jobs import JobQueue
 from desktop.library import (STEMS, SongRef, audio_file, list_songs, resolve, safe_folder_name, song_state,
                              unique_folder)
+from desktop.objava import ObjavaError, publish, published
 from desktop.oblak import Oblak, OblakError
 from desktop.player import SERVED_STEMS, player_data
 from desktop.review import make_router
@@ -232,6 +233,29 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
         if name not in SERVED_STEMS or not path.is_file():
             raise HTTPException(404, "Nema te trake")
         return audio_response(path)
+
+    @app.get("/api/songs/{song_id}/objava")
+    def publication(song_id: str):
+        st = published(song(song_id), oblak.server)
+        if not st:
+            return {"version_id": None}
+        url = f"{rt.web_url.rstrip('/')}/#/verzija/{st['version_id']}" if rt.web_url else None
+        return {"version_id": st["version_id"], "revizija": st["revizija"], "url": url}
+
+    @app.post("/api/songs/{song_id}/objavi")
+    def publish_song(song_id: str, body: dict):
+        if set(body) - {"javno", "tekst_javno"}:
+            raise HTTPException(400, "Dozvoljeni su samo javno i tekst_javno")
+        javno, tekst = body.get("javno", False), body.get("tekst_javno", True)
+        if not isinstance(javno, bool) or not isinstance(tekst, bool):
+            raise HTTPException(400, "javno i tekst_javno moraju biti true ili false")
+        ref = song(song_id)
+        try:
+            return publish(oblak, ref, javno, tekst, rt.web_url)
+        except ObjavaError as e:
+            raise HTTPException(409, str(e))
+        except OblakError as e:
+            raise HTTPException(e.status, str(e))
 
     @app.get("/api/songs/{song_id}/player")
     def player(song_id: str):
