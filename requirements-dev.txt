@@ -1,3 +1,4 @@
 -r requirements-core.txt
 pytest
 -r requirements-desktop.txt
+-r requirements-server.txt

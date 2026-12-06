@@ -1,0 +1,73 @@
+"""Prijava: Google ID token → naš access JWT + refresh token (rotacija, ponovna upotreba poništava sve)."""
+import time
+
+import jwt
+
+from tests.server.conftest import WEB, auth, login
+
+
+def test_login_creates_user_and_me(client):
+    t = login(client)
+    assert set(t) == {"access", "refresh", "korisnik"}
+    assert t["korisnik"]["email"] == "ana@example.com" and not t["korisnik"]["admin"]
+    me = client.get("/api/me", headers={"Authorization": f"Bearer {t['access']}"}).json()
+    assert me["ime"] == "Ana" and me["salje_ispravke"] is True and me["trusted"] is False
+    assert login(client)["korisnik"]["id"] == t["korisnik"]["id"]  # isti Google nalog, isti korisnik
+
+
+def test_admin_by_email(client):
+    assert login(client, "u9", "elvis@example.com", "Elvis")["korisnik"]["admin"] is True
+
+
+def test_bad_google_token_and_missing_auth(client):
+    assert client.post("/api/auth/google", json={"id_token": "laž"}).status_code == 401
+    assert client.get("/api/me").status_code == 401
+    assert client.get("/api/me", headers={"Authorization": "Bearer nije.jwt"}).status_code == 401
+
+
+def test_expired_or_foreign_access_token(client):
+    t = login(client)
+    claims = jwt.decode(t["access"], options={"verify_signature": False})
+    old = jwt.encode({**claims, "exp": int(time.time()) - 10}, "test-tajna-dovoljno-duga-za-hs256-0123456789",
+                     algorithm="HS256")
+    assert client.get("/api/me", headers={"Authorization": f"Bearer {old}"}).status_code == 401
+    other = jwt.encode(claims, "druga-tajna-druga-tajna-druga-tajna-1234", algorithm="HS256")
+    assert client.get("/api/me", headers={"Authorization": f"Bearer {other}"}).status_code == 401
+
+
+def test_refresh_rotates_and_reuse_revokes_everything(client):
+    t = login(client)
+    r = client.post("/api/auth/refresh", json={"refresh": t["refresh"]})
+    assert r.status_code == 200
+    new = r.json()
+    assert new["refresh"] != t["refresh"]
+    # stari refresh token je iskorišten: neko ga je ukrao → poništi sve tokene korisnika
+    assert client.post("/api/auth/refresh", json={"refresh": t["refresh"]}).status_code == 401
+    assert client.post("/api/auth/refresh", json={"refresh": new["refresh"]}).status_code == 401
+
+
+def test_logout_revokes_refresh(client):
+    t = login(client)
+    assert client.post("/api/auth/logout", json={"refresh": t["refresh"]}).status_code == 200
+    assert client.post("/api/auth/refresh", json={"refresh": t["refresh"]}).status_code == 401
+
+
+def test_update_me(client):
+    h = auth(client)
+    r = client.patch("/api/me", json={"salje_ispravke": False}, headers=h)
+    assert r.status_code == 200 and r.json()["salje_ispravke"] is False
+    assert client.patch("/api/me", json={"admin": True}, headers=h).status_code == 400
+
+
+def test_cors_only_for_web_origin(client):
+    ok = client.options("/api/me", headers={"Origin": WEB, "Access-Control-Request-Method": "GET"})
+    assert ok.headers.get("access-control-allow-origin") == WEB
+    bad = client.options("/api/me", headers={"Origin": "https://zlo.example", "Access-Control-Request-Method": "GET"})
+    assert bad.headers.get("access-control-allow-origin") is None
+
+
+def test_body_too_large(client):
+    h = auth(client)
+    r = client.post("/api/versions", content=b"{" + b" " * 6_000_000 + b"}",
+                    headers={**h, "Content-Type": "application/json"})
+    assert r.status_code == 413

@@ -1,0 +1,9 @@
+# server (faza 6): FastAPI + SQLAlchemy + Alembic; Postgres na hostingu (psycopg), SQLite za razvoj i testove
+fastapi
+uvicorn
+sqlalchemy>=2.0
+alembic
+pyjwt
+google-auth
+requests
+psycopg[binary]
