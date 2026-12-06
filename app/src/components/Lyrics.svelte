@@ -3,7 +3,7 @@
   import type { ChartSection } from "../lib/types";
   import { segments, type TokenRef } from "../lib/player/lyrics";
 
-  let { lines, active }: { lines: ChartSection[]; active: TokenRef | null } = $props();
+  let { lines, active, focus = false }: { lines: ChartSection[]; active: TokenRef | null; focus?: boolean } = $props();
   let shown: [number, number] = $state([0, 0]);
   $effect(() => { if (active) shown = active.line; });
 
@@ -18,8 +18,8 @@
   const isActive = (k: number | null) => active !== null && k === active.k && active.line[0] === shown[0] && active.line[1] === shown[1];
 </script>
 
-<section aria-label="Tekst" class="lyrics">
-  <h2 class="label">Tekst <span class="where">{where}</span></h2>
+<section aria-label="Tekst" class="lyrics" class:focus>
+  {#if !focus}<h2 class="label">Tekst <span class="where">{where}</span></h2>{/if}
   {#if cur}
     <p class="line big">
       {#each segments(cur) as seg}
@@ -47,4 +47,8 @@
   .small .ch { font-size: 16px; min-height: 18px; }
   .small .tx { font-size: 20px; line-height: 1.2; color: var(--muted); }
   .seg.on .ch, .seg.on .tx { color: var(--accent); }
+  .focus { background: transparent; padding: 0; }
+  .focus .big .ch { font-size: 28px; min-height: 30px; }
+  .focus .big .tx { font-size: 44px; }
+  .focus .small .tx { font-size: 26px; }
 </style>

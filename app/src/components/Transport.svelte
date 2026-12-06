@@ -1,8 +1,8 @@
 <script lang="ts">
   import { mmss } from "../lib/player/format";
-  let { playing, time, duration, rate, loopA, loopB, disabled = false, ontoggle, onseek, onrate, onloop }: {
+  let { playing, time, duration, rate, loopA, loopB, disabled = false, ontoggle, onseek, onrate, onloop, onfocus }: {
     playing: boolean; time: number; duration: number; rate: number; loopA: number | null; loopB: number | null; disabled?: boolean;
-    ontoggle: () => void; onseek: (t: number) => void; onrate: (r: 0.5 | 0.75 | 1) => void; onloop: () => void;
+    ontoggle: () => void; onseek: (t: number) => void; onrate: (r: 0.5 | 0.75 | 1) => void; onloop: () => void; onfocus?: () => void;
   } = $props();
   const pct = (t: number) => (duration ? (100 * t) / duration : 0);
   let bar: HTMLDivElement;
@@ -23,6 +23,9 @@
   <button type="button" class="play" aria-label={playing ? "Pauza" : "Sviraj"} onclick={ontoggle} {disabled}>
     <span class="icon fill">{playing ? "pause" : "play_arrow"}</span>
   </button>
+  {#if onfocus}
+    <button type="button" class="btn focus" onclick={onfocus} {disabled}><span class="icon" aria-hidden="true">fullscreen</span>Fokus</button>
+  {/if}
   <span class="time">{mmss(time)} <span class="muted">/ {mmss(duration)}</span></span>
   <div class="bar" bind:this={bar} role="slider" tabindex="0" aria-label="Položaj u pjesmi" aria-valuemin="0"
     aria-valuemax={Math.round(duration)} aria-valuenow={Math.round(time)} aria-valuetext={mmss(time)}
@@ -61,4 +64,5 @@
   select { min-height: 44px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: 500 15px var(--f-body); }
   .btn { min-height: 44px; }
   .btn.on { border-color: var(--text); }
+  .btn.focus { display: inline-flex; align-items: center; gap: 8px; }
 </style>

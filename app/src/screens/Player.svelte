@@ -19,6 +19,8 @@
   import Fretboard from "../components/Fretboard.svelte";
   import LayerSwitch from "../components/LayerSwitch.svelte";
   import Tab from "../components/Tab.svelte";
+  import Fokus from "../components/Fokus.svelte";
+  import { downbeatPhase } from "../lib/player/beats";
   import { noteWindow } from "../lib/player/neck";
   import { layerEmpty, layerNotes } from "../lib/player/layers";
   import { loadView, saveView } from "../lib/player/view";
@@ -58,6 +60,14 @@
   const notes = $derived(data ? layerNotes(view.layer, data) : []);
   const win = $derived(noteWindow(notes, time));
   const empty = $derived(data ? layerEmpty(view.layer, data) : null);
+  let focus = $state(false);
+  const phase = $derived(data ? downbeatPhase(data.beats, chords.map((c) => c.s)) : 0);
+  function stop() {
+    if (tr.playing) tr.pause();
+    playing = false;
+    time = tr.time();
+    focus = false;
+  }
 
   async function open(songId: string) {
     error = ""; ready = false;
@@ -115,9 +125,11 @@
     }
   }
   function onkey(e: KeyboardEvent) {
-    if (e.code !== "Space" || e.repeat) return;
     const el = e.target as HTMLElement;
     if (el.closest("input, select, textarea, [contenteditable]")) return;
+    if (focus && e.key === "Escape") { e.preventDefault(); stop(); return; }
+    // dugme sa fokusom samo obradi razmaknicu (jedan klik), da pauza ne ide dva puta
+    if (e.code !== "Space" || e.repeat || el.closest("button")) return;
     e.preventDefault();
     toggle();
   }
@@ -145,7 +157,7 @@
     </header>
 
     <TransportBar {playing} {time} {duration} {rate} {loopA} {loopB} disabled={!ready}
-      ontoggle={toggle} onseek={seek} onrate={setRate} onloop={loop} />
+      ontoggle={toggle} onseek={seek} onrate={setRate} onloop={loop} onfocus={() => (focus = true)} />
     {#if loading}<p class="muted" role="status">{loading}…</p>{/if}
     {#if notice}<p role="status">{notice}</p>{/if}
 
@@ -206,6 +218,10 @@
     {#if !empty}<Tab layer={view.layer} {chords} {notes} beats={data.beats} {time} onseek={seek} />{/if}
     <SongFlow sections={data.sections} {time} onseek={seek} />
   </div>
+  {#if focus}
+    <Fokus {data} {chords} layer={view.layer} onlayer={(l) => (view = { ...view, layer: l })} {time} {duration} {playing} {rate}
+      {loopA} {loopB} {phase} {active} ontoggle={toggle} onstop={stop} onseek={seek} />
+  {/if}
 {:else}
   <p class="muted" role="status">Učitavam pjesmu…</p>
 {/if}
