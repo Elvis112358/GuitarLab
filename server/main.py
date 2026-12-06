@@ -39,7 +39,7 @@ class BodyLimit:
 
 def create_app(settings: ServerSettings, verify_google=google_verifier, create_tables: bool = True,
                verify_youtube=youtube_verifier) -> FastAPI:
-    from server.routes import auth, collab, community, ispravke, versions
+    from server.routes import auth, collab, community, ispravke, izvoz, versions
 
     engine, sessions = make_sessionmaker(settings.db_url)
     if create_tables:  # razvoj i testovi; na hostingu tabele pravi alembic upgrade head
@@ -61,7 +61,7 @@ def create_app(settings: ServerSettings, verify_google=google_verifier, create_t
     def ping():
         return {"app": "guitarlab-server"}
 
-    for module in (auth, versions, collab, community, ispravke):
+    for module in (auth, versions, collab, community, ispravke, izvoz):
         app.include_router(module.router)
     if settings.web_origin:
         app.add_middleware(CORSMiddleware, allow_origins=[settings.web_origin], allow_credentials=False,
