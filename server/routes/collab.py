@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from server.db import Collaborator, Proposal, User, Version
 from server.deps import current_user, get_db, owned_version, user_by_email, visible_version
-from server.doc import DocError, StaleError, apply_change, bar
+from server.doc import DocError, StaleError, apply_change, bar, bar_context
 from server.routes.common import integer, notify, only, person, text
 from server.routes.versions import add_revision, current_doc
 
@@ -82,6 +82,7 @@ def propose(vid: int, body: dict, user: User = Depends(current_user), db: Sessio
     if novi == stari:
         raise HTTPException(400, "Prijedlog je isti kao trenutni akordi")
     p = Proposal(version_id=v.id, author_id=user.id, dio=dio, takt=takt, stari=stari, novi=novi,
+                 kontekst=bar_context(d, dio, takt),
                  obrazlozenje=text(body, "obrazlozenje", 2000, required=False))
     db.add(p)
     notify(db, v.owner_id, "prijedlog", verzija=v.id, od=user.ime)
@@ -114,7 +115,7 @@ def _owner_proposal(db: Session, pid: int, user: User) -> tuple[Proposal, Versio
 def accept(pid: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
     p, v = _owner_proposal(db, pid, user)
     try:
-        d = apply_change(current_doc(db, v), p.dio, p.takt, p.stari, p.novi)
+        d = apply_change(current_doc(db, v), p.dio, p.takt, p.stari, p.novi, p.kontekst)
     except StaleError:
         raise HTTPException(409, "Takt je u međuvremenu promijenjen; prijedlog je zastario")
     except DocError as e:

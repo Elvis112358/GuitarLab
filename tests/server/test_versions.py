@@ -101,3 +101,18 @@ def test_my_versions(client):
     vid = new_version(client, h, javno=False)
     mine = client.get("/api/my/versions", headers=h).json()["verzije"]
     assert [v["id"] for v in mine] == [vid] and mine[0]["uloga"] == "vlasnik"
+
+
+def test_new_version_after_deleting_the_newest_one(client):
+    h = auth(client)
+    vid = new_version(client, h)
+    assert client.delete(f"/api/versions/{vid}", headers=h).status_code == 200
+    new_version(client, h, naziv="Druga pjesma")
+
+
+def test_malformed_body_is_400_with_error(client):
+    h = auth(client)
+    r = client.post("/api/versions", content=b"[1, 2]", headers={**h, "Content-Type": "application/json"})
+    assert r.status_code == 400 and set(r.json()) == {"error"}
+    r = client.post("/api/versions", content=b"{nije json", headers={**h, "Content-Type": "application/json"})
+    assert r.status_code == 400 and set(r.json()) == {"error"}

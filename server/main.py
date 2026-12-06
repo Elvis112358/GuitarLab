@@ -1,5 +1,6 @@
 """FastAPI aplikacija servera.  python -m server [--host 127.0.0.1] [--port 8000]  (podešavanja iz okruženja)"""
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -49,7 +50,7 @@ def create_app(settings: ServerSettings, verify_google=google_verifier, create_t
         msg = exc.detail if isinstance(exc.detail, str) else "Greška"
         return JSONResponse({"error": msg}, status_code=exc.status_code)
 
-    @app.exception_handler(422)
+    @app.exception_handler(RequestValidationError)  # tijelo koje nije JSON objekat; ulaz se ne vraća nazad
     async def _bad_request(request, exc):
         return JSONResponse({"error": "Neispravan zahtjev"}, status_code=400)
 

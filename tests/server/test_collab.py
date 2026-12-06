@@ -83,3 +83,22 @@ def test_collaborator_can_leave_and_owner_can_remove(client):
     assert client.delete(f"/api/versions/{vid}/collaborators/{ids['Bojan']}", headers=collab).status_code == 200
     assert client.delete(f"/api/versions/{vid}/collaborators/{ids['Cica']}", headers=owner).status_code == 200
     assert client.get(f"/api/versions/{vid}", headers=collab).status_code == 404
+
+
+def test_proposal_is_stale_when_bars_shift_even_if_chords_match(client):
+    owner, collab, _, vid = setup(client)
+    p = client.post(f"/api/versions/{vid}/proposals", json={"dio": 0, "takt": 1, "novi": ["Em"]}, headers=collab).json()
+    d = doc()
+    d["dijelovi"][0]["taktovi"].insert(1, {"akordi": ["C", "G"]})  # takt 1 je sad drugi takt, s istim akordima
+    assert client.put(f"/api/versions/{vid}/doc", json={"doc": d, "osnova": 1}, headers=owner).status_code == 200
+    r = client.post(f"/api/proposals/{p['id']}/usvoji", headers=owner)
+    assert r.status_code == 409 and "zastario" in r.json()["error"]
+
+
+def test_proposal_survives_unrelated_edit_elsewhere(client):
+    owner, collab, _, vid = setup(client)
+    p = client.post(f"/api/versions/{vid}/proposals", json={"dio": 0, "takt": 1, "novi": ["Em"]}, headers=collab).json()
+    d = doc()
+    d["dijelovi"][1]["taktovi"][0]["akordi"] = ["Dm"]  # drugi dio
+    assert client.put(f"/api/versions/{vid}/doc", json={"doc": d, "osnova": 1}, headers=owner).status_code == 200
+    assert client.post(f"/api/proposals/{p['id']}/usvoji", headers=owner).status_code == 200

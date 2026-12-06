@@ -2,7 +2,7 @@
 
 Revision ID: 0001
 Revises: 
-Create Date: 2026-12-06 04:49:09.940883
+Create Date: 2026-12-06 04:55:22.797108
 """
 from alembic import op
 import sqlalchemy as sa
@@ -169,6 +169,7 @@ def upgrade() -> None:
     sa.Column('takt', sa.Integer(), nullable=False),
     sa.Column('stari', sa.JSON(), nullable=False),
     sa.Column('novi', sa.JSON(), nullable=False),
+    sa.Column('kontekst', sa.JSON(), nullable=False),
     sa.Column('obrazlozenje', sa.Text(), nullable=False),
     sa.Column('status', sa.String(length=20), nullable=False),
     sa.Column('razlog', sa.String(length=200), nullable=False),

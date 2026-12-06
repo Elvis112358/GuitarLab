@@ -1,7 +1,8 @@
 """Tabele servera (SQLAlchemy 2). Migracije: alembic/ (alembic upgrade head)."""
 from datetime import datetime, timezone
 
-from sqlalchemy import (JSON, Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, create_engine)
+from sqlalchemy import (JSON, Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, create_engine,
+                        event)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -86,6 +87,7 @@ class Proposal(Base):
     takt: Mapped[int] = mapped_column(Integer)
     stari: Mapped[list] = mapped_column(JSON)
     novi: Mapped[list] = mapped_column(JSON)
+    kontekst: Mapped[dict] = mapped_column(JSON)  # doc.bar_context u trenutku prijedloga (pomjeren takt → zastario)
     obrazlozenje: Mapped[str] = mapped_column(Text, default="")
     status: Mapped[str] = mapped_column(String(20), default="na_cekanju")  # na_cekanju | usvojen | odbijen
     razlog: Mapped[str] = mapped_column(String(200), default="")
@@ -162,4 +164,8 @@ def make_sessionmaker(url: str):
         if url in ("sqlite://", "sqlite:///:memory:"):
             kw["poolclass"] = StaticPool
     engine = create_engine(url, **kw)
+    if url.startswith("sqlite"):  # SQLite bez ovoga ne poštuje strane ključeve (ni ON DELETE CASCADE)
+        @event.listens_for(engine, "connect")
+        def _foreign_keys(conn, _record):
+            conn.execute("PRAGMA foreign_keys=ON")
     return engine, sessionmaker(engine, expire_on_commit=False)

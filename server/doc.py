@@ -93,10 +93,21 @@ def bar(doc: dict, dio: int, takt: int) -> dict:
     return bars[takt]
 
 
-def apply_change(doc: dict, dio: int, takt: int, stari: list[str], novi: list[str]) -> dict:
-    """Novi dokument s promijenjenim akordima jednog takta; StaleError ako u taktu više nisu `stari`."""
+def bar_context(doc: dict, dio: int, takt: int) -> dict:
+    """Gdje je takt u pjesmi: ako se dijelovi ili taktovi pomjere, isti indeks više nije isti takt."""
+    part = doc["dijelovi"][dio]
+    return {"dijelova": len(doc["dijelovi"]), "naziv": part["naziv"], "taktova": len(part["taktovi"]),
+            "tekst": bar(doc, dio, takt).get("tekst")}
+
+
+def apply_change(doc: dict, dio: int, takt: int, stari: list[str], novi: list[str],
+                 kontekst: dict | None = None) -> dict:
+    """Novi dokument s promijenjenim akordima jednog takta; StaleError ako u taktu više nisu `stari`
+    ili se takt pomjerio (drugi `kontekst`: broj dijelova, naziv dijela, broj taktova u dijelu, tekst takta)."""
     novi = _chords(novi, "Prijedlog")
     if bar(doc, dio, takt)["akordi"] != list(stari):
+        raise StaleError()
+    if kontekst is not None and bar_context(doc, dio, takt) != kontekst:
         raise StaleError()
     out = copy.deepcopy(doc)
     bar(out, dio, takt)["akordi"] = novi
