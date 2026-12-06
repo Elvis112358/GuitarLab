@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 MARKER = "korisnik.json"
-_MARKER_KEYS = {"manifest_url", "program_url"}
+_MARKER_KEYS = {"manifest_url", "program_url", "server_url", "web_url"}
 
 
 class NeedModels(ValueError):
@@ -40,6 +40,8 @@ class Runtime:
     manifest_url: str | None = None
     program_url: str | None = None
     path_dirs: tuple[Path, ...] = ()  # dodaje se na PATH poslova (ffmpeg iz instalacije)
+    server_url: str | None = None  # server GuitarLaba (nalog, objava verzija)
+    web_url: str | None = None  # web aplikacija: jedino porijeklo koje smije zvati program (ping, nalog)
 
     @property
     def korisnik(self) -> bool:
@@ -69,9 +71,12 @@ def detect(root: Path, force_user: bool = False, env=os.environ) -> Runtime:
     root = Path(root)
     marker = root / MARKER
     if not force_user and not marker.is_file():
-        return Runtime("admin", root, root, root / ".venv-sep" / "models", root / "guitarlab.json")
+        return Runtime("admin", root, root, root / ".venv-sep" / "models", root / "guitarlab.json",
+                       server_url=env.get("GUITARLAB_SERVER") or None, web_url=env.get("GUITARLAB_WEB") or None)
     info = _read_marker(marker) if marker.is_file() else {}
     data = data_dir(env=env)
     ffmpeg = root / "ffmpeg"
     return Runtime("korisnik", root, data, data / "models", data / "guitarlab.json",
-                   info.get("manifest_url"), info.get("program_url"), (ffmpeg,) if ffmpeg.is_dir() else ())
+                   info.get("manifest_url"), info.get("program_url"), (ffmpeg,) if ffmpeg.is_dir() else (),
+                   server_url=env.get("GUITARLAB_SERVER") or info.get("server_url"),
+                   web_url=env.get("GUITARLAB_WEB") or info.get("web_url"))

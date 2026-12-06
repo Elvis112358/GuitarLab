@@ -24,3 +24,4 @@ app/dist/
 
 # instalacija korisničke verzije (tools.paket)
 build/
+nalog.json

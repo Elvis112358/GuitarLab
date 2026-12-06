@@ -86,3 +86,13 @@ def test_user_commands_use_one_python_and_downloaded_models(tmp_path):
     assert akordi[akordi.index("--config") + 1] == str(rt.models / "v4.json")
     with pytest.raises(ValueError, match="korisni"):
         cmds("priprema", ref, rt.root)
+
+
+def test_server_and_web_addresses(tmp_path):
+    (tmp_path / "korisnik.json").write_text(json.dumps({"server_url": "https://api.example", "web_url": "https://w.example"}),
+                                            encoding="utf-8")
+    rt = detect(tmp_path, env={"GUITARLAB_DATA": str(tmp_path / "d")})
+    assert rt.server_url == "https://api.example" and rt.web_url == "https://w.example"
+    admin = detect(tmp_path / "repo", env={"GUITARLAB_SERVER": "http://127.0.0.1:8000", "GUITARLAB_WEB": "http://localhost:5173"})
+    assert not admin.korisnik and admin.server_url == "http://127.0.0.1:8000" and admin.web_url == "http://localhost:5173"
+    assert detect(tmp_path / "repo", env={}).server_url is None

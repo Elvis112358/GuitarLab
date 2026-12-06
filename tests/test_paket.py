@@ -32,7 +32,14 @@ def test_copy_code_takes_packages_without_caches_tests_or_private_data(tmp_path)
 def test_marker_makes_the_bundle_start_in_user_mode(tmp_path):
     write_marker(tmp_path, "https://m.example/manifest.json", "https://m.example/program.json")
     rt = detect(tmp_path, env={"GUITARLAB_DATA": str(tmp_path / "d")})
-    assert rt.korisnik and rt.manifest_url == "https://m.example/manifest.json"
+    assert rt.korisnik and rt.manifest_url == "https://m.example/manifest.json" and rt.server_url is None
+
+
+def test_marker_carries_server_and_web(tmp_path):
+    write_marker(tmp_path, "https://m.example/manifest.json", "https://m.example/program.json",
+                 server_url="https://api.example", web_url="https://w.example")
+    rt = detect(tmp_path, env={"GUITARLAB_DATA": str(tmp_path / "d")})
+    assert rt.server_url == "https://api.example" and rt.web_url == "https://w.example"
 
 
 def test_iss_text_has_version_paths_and_no_admin(tmp_path):

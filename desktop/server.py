@@ -8,10 +8,12 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from desktop import __version__
 from desktop.guard import GuardMiddleware
 from desktop.jobs import JobQueue
 from desktop.library import (STEMS, SongRef, audio_file, list_songs, resolve, safe_folder_name, song_state,
                              unique_folder)
+from desktop.oblak import Oblak, OblakError
 from desktop.player import SERVED_STEMS, player_data
 from desktop.review import make_router
 from desktop.runtime import NeedModels, Runtime, detect
@@ -53,12 +55,14 @@ def launch_detached(argv: list[str]) -> None:
 
 def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int = 47800,
                dist: Path | None = None, *, max_upload: int = MAX_UPLOAD,
-               jobs: JobQueue | None = None, runtime: Runtime | None = None, launcher=launch_detached) -> FastAPI:
+               jobs: JobQueue | None = None, runtime: Runtime | None = None, launcher=launch_detached,
+               oblak: Oblak | None = None) -> FastAPI:
     rt = runtime or detect(ROOT)
     if jobs is None:
         from desktop.jobs import make_commands
         jobs = JobQueue(ROOT, commands=make_commands(rt), path_dirs=rt.path_dirs)
     sistem = Sistem(rt, jobs)
+    oblak = oblak or Oblak(rt.server_url, rt.data / "nalog.json")
 
     @asynccontextmanager
     async def lifespan(app):
@@ -71,6 +75,7 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
     app.state.cfg = cfg or AnalysisConfig()
     app.state.runtime = rt
     app.state.sistem = sistem
+    app.state.oblak = oblak
     app.state.shutdown = lambda: None  # __main__ postavi gašenje servera (poslije pokretanja instalacije)
 
     @app.exception_handler(StarletteHTTPException)
@@ -79,8 +84,8 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
         return JSONResponse({"error": msg}, status_code=exc.status_code)
 
     @app.get("/api/ping")
-    def ping():
-        return {"app": "guitarlab"}
+    def ping():  # web stranica (web_url) ovako vidi da je program instaliran
+        return {"app": "guitarlab", "verzija": __version__}
 
     @app.post("/api/ping")
     def ping_post():
@@ -111,6 +116,31 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
         system_action(lambda: sistem.install(launcher))
         app.state.shutdown()
         return {"ok": True}
+
+    def cloud(fn):
+        try:
+            return fn()
+        except OblakError as e:
+            raise HTTPException(e.status, str(e))
+
+    def account() -> dict:
+        return {**oblak.status(), "web": rt.web_url}
+
+    @app.get("/api/nalog")
+    def account_status():
+        return account()
+
+    @app.post("/api/nalog")
+    def account_connect(body: dict):  # web stranica predaje zaseban refresh token programa
+        if set(body) != {"refresh"}:
+            raise HTTPException(400, "Očekujem samo refresh")
+        cloud(lambda: oblak.connect(body["refresh"]))
+        return account()
+
+    @app.post("/api/nalog/odjava")
+    def account_logout():
+        oblak.logout()
+        return account()
 
     def song(song_id: str) -> SongRef:
         try:
@@ -218,5 +248,5 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
         def no_build():
             return NO_BUILD
 
-    app.add_middleware(GuardMiddleware, port=port, upload_paths=(UPLOAD_PATH,))
+    app.add_middleware(GuardMiddleware, port=port, upload_paths=(UPLOAD_PATH,), web_origin=rt.web_url)
     return app

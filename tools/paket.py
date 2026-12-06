@@ -1,6 +1,7 @@
 """Instalacija korisničke verzije: prenosivi Python 3.11 + paketi + kod + frontend + ffmpeg (+ Inno Setup na Windowsu).
 
   python -m tools.paket --manifest-url https://<hosting>/modeli/manifest.json --program-url https://<hosting>/program.json
+                        [--server-url https://<server>] [--web-url https://<web>]
                         [--izdanja-url https://<hosting>/v<verzija>] [--napomene "…"] [--ffmpeg <ffmpeg.exe>]
                         [--out build] [--bez-frontenda] [--bez-instalacije]
 
@@ -35,9 +36,11 @@ def copy_code(repo: Path, out: Path) -> None:
     shutil.copytree(Path(repo) / "app" / "dist", Path(out) / "app" / "dist", dirs_exist_ok=True)
 
 
-def write_marker(out: Path, manifest_url: str, program_url: str) -> None:
-    (Path(out) / "korisnik.json").write_text(json.dumps({"manifest_url": manifest_url, "program_url": program_url},
-                                                        indent=1), encoding="utf-8")
+def write_marker(out: Path, manifest_url: str, program_url: str, server_url: str | None = None,
+                 web_url: str | None = None) -> None:
+    info = {"manifest_url": manifest_url, "program_url": program_url}
+    info.update({k: v for k, v in (("server_url", server_url), ("web_url", web_url)) if v})
+    (Path(out) / "korisnik.json").write_text(json.dumps(info, indent=1), encoding="utf-8")
 
 
 def _sha256(p: Path) -> str:
@@ -179,6 +182,8 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python -m tools.paket", description="Instalacija korisničke verzije")
     ap.add_argument("--manifest-url", required=True)
     ap.add_argument("--program-url", required=True)
+    ap.add_argument("--server-url", help="server GuitarLaba (nalog, objava verzija)")
+    ap.add_argument("--web-url", help="web aplikacija (jedino porijeklo koje smije zvati program)")
     ap.add_argument("--izdanja-url", help="osnovni URL instalacija ove verzije (za program.json)")
     ap.add_argument("--napomene", default="")
     ap.add_argument("--ffmpeg", type=Path, help="ffmpeg izvršni fajl (zadano s PATH-a); za objavu LGPL build")
@@ -199,7 +204,7 @@ def main(argv=None) -> int:
         npm = shutil.which("npm") or "npm"
         _run([npm, "run", "build"], cwd=REPO / "app")
     copy_code(REPO, root)
-    write_marker(root, a.manifest_url, a.program_url)
+    write_marker(root, a.manifest_url, a.program_url, a.server_url, a.web_url)
     ffmpeg = a.ffmpeg or (Path(shutil.which("ffmpeg")) if shutil.which("ffmpeg") else None)
     if ffmpeg is None:
         print("Greška: nema ffmpeg-a (--ffmpeg)", file=sys.stderr)
