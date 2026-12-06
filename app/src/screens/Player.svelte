@@ -18,6 +18,7 @@
   import Objavi from "../components/Objavi.svelte";
   import Fretboard from "../components/Fretboard.svelte";
   import LayerSwitch from "../components/LayerSwitch.svelte";
+  import Tab from "../components/Tab.svelte";
   import { noteWindow } from "../lib/player/neck";
   import { layerEmpty, layerNotes } from "../lib/player/layers";
   import { loadView, saveView } from "../lib/player/view";
@@ -202,6 +203,7 @@
         {/if}
       {/if}
     </section>
+    {#if !empty}<Tab layer={view.layer} {chords} {notes} beats={data.beats} {time} onseek={seek} />{/if}
     <SongFlow sections={data.sections} {time} onseek={seek} />
   </div>
 {:else}
