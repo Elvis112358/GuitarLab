@@ -125,11 +125,11 @@
     }
   }
   function onkey(e: KeyboardEvent) {
-    const el = e.target as HTMLElement;
-    if (el.closest("input, select, textarea, [contenteditable]")) return;
+    const el = e.target instanceof Element ? e.target : null;
+    if (el?.closest("input, select, textarea, [contenteditable]")) return;
     if (focus && e.key === "Escape") { e.preventDefault(); stop(); return; }
     // dugme sa fokusom samo obradi razmaknicu (jedan klik), da pauza ne ide dva puta
-    if (e.code !== "Space" || e.repeat || el.closest("button")) return;
+    if (e.code !== "Space" || e.repeat || el?.closest("button")) return;
     e.preventDefault();
     toggle();
   }
