@@ -25,7 +25,7 @@ const A_SHAPE: Record<string, (number | null)[]> = {
   "": [x, 0, 2, 2, 2, 0], m: [x, 0, 2, 2, 1, 0], "7": [x, 0, 2, 0, 2, 0], m7: [x, 0, 2, 0, 1, 0], maj7: [x, 0, 2, 1, 2, 0],
 };
 
-function parse(label: string): { root: number; name: string; quality: string } | null {
+export function parseChord(label: string): { root: number; name: string; quality: string } | null {
   const m = /^([A-H])([#b]?)([^/]*)/.exec(label.trim());
   if (!m) return null;
   const letter = m[1] === "H" ? "B" : m[1];
@@ -40,7 +40,7 @@ function withBase(frets: (number | null)[], barre: number | null): Shape {
 }
 
 export function shapeFor(label: string): Shape | null {
-  const p = parse(label);
+  const p = parseChord(label);
   if (!p || !(p.quality in E_SHAPE)) return null;
   const open = OPEN[p.name + p.quality];
   if (open) return withBase(open, null);
@@ -52,7 +52,7 @@ export function shapeFor(label: string): Shape | null {
 
 /** Za svaku žicu: da li svira korijen akorda (kvadrat na dijagramu). */
 export function rootStrings(label: string): boolean[] {
-  const p = parse(label);
+  const p = parseChord(label);
   const s = shapeFor(label);
   if (!p || !s) return [];
   return s.frets.map((f, i) => f !== null && (OPEN_STRINGS[i] + f) % 12 === p.root);
