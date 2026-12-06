@@ -79,8 +79,18 @@ Hostani dio za naloge, verzije akorada s tekstom, saradnju i Zajednicu (`server/
 ### Program ↔ server (faza 6b)
 
 - **Adrese:** `server_url` i `web_url` u `korisnik.json` (`tools.paket --server-url … --web-url …`) ili `GUITARLAB_SERVER` / `GUITARLAB_WEB` (admin). Bez njih nalog i objava se ne prikazuju.
-- **Nalog:** „Poveži nalog“ otvori web stranicu `<web_url>/#/povezi-program?port=<port>` (pravi je faza 6c). Web od servera dobije zaseban refresh token za program (`POST /api/auth/program`) i preda ga programu (`POST http://127.0.0.1:<port>/api/nalog`). Program ga odmah zamijeni i čuva samo u `<podaci>/nalog.json`. Web smije zvati samo `GET /api/ping`, `GET /api/nalog` i `POST /api/nalog`, i to samo s porijekla `web_url` (CORS + Private Network Access).
+- **Nalog:** „Poveži nalog“ otvori web stranicu `<web_url>/#/povezi-program?port=<port>` (web aplikacija, faza 6c). Web od servera dobije zaseban refresh token za program (`POST /api/auth/program`) i preda ga programu (`POST http://127.0.0.1:<port>/api/nalog`). Program ga odmah zamijeni i čuva samo u `<podaci>/nalog.json`. Web smije zvati samo `GET /api/ping`, `GET /api/nalog` i `POST /api/nalog`, i to samo s porijekla `web_url` (CORS + Private Network Access).
 - **Objava** (dugme Objavi u playeru): akordi po taktovima (4 dobe, 4/4) iz nacrta pregleda (dijelovi i tekst) ili iz analize, plus `beat_map` s počecima taktova. Audio i trake se ne šalju. Prva objava pravi verziju, sljedeća novu reviziju. Ako je na serveru novija revizija, objava se zaustavi (409). Stanje je u `objava.json` u folderu pjesme.
+
+### Web aplikacija (faza 6c)
+
+Isti frontend kao program, drugi ulaz: `app/web/index.html` → `app/src/web/` (ekrani), dijeli teme, fontove i dijagrame akorada.
+
+- **Razvoj:** `npm run dev:web` u `app/` (http://localhost:5174; server s `WEB_ORIGIN=http://localhost:5174`). **Build:** `npm run build:web` → `app/dist-web/` (statički fajlovi za bilo koji statički hosting).
+- **Podešavanja u buildu** (`app/.env` ili okruženje): `VITE_SERVER_URL` (zadano http://127.0.0.1:8000), `VITE_GOOGLE_CLIENT_ID` (bez njega prijava kaže da nije podešena), `VITE_PROGRAM_URL` (stranica za preuzimanje programa).
+- **Ekrani:** Zajednica (pretraga, kartica po pjesmi), sve verzije pjesme, verzija (akordi i tekst po taktovima, dijagrami, glas; kolaborator klikne takt i predloži akorde; vlasnik usvaja/odbija, mijenja javno / tekst javno, poziva i uklanja kolaboratore; pozvani prihvata poziv), Moje verzije, Prijedlozi (na čekanju na mojim verzijama + moji sa statusom), Obavještenja, Prijava (Google), Poveži program.
+- **Prijava:** Google Identity Services daje ID token, server naše tokene. Access token je samo u memoriji, refresh u `localStorage`; obnova je jedna za sve istovremene zahtjeve.
+- Na mobitelu i tabletu (uže od 760 px) samo čitanje; prijedlozi i podešavanja su na širem ekranu. Kolekcije, komentari i uređivanje akorada na webu nisu u 6c.
 
 ### Mjerenje tačnosti
 
