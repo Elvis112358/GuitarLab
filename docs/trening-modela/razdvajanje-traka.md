@@ -89,6 +89,30 @@ Sljedeće (redom, na više pjesama, batch2):
 2. Miješanje traka po udjelu energije: kad je pratnja tiha, dodati vokal.
 3. Model za razdvajanje u pipeline (Demucs, MIT) tek kad 1. i 2. budu bolji od DSP-a na većini pjesama.
 
+## Akordi na trakama programa (2026-12-06, model v4)
+Trake programa (`stems_model/`, `tools/razdvoji.py`): Demucs 6s za cijelu pjesmu, a gitara iz becruily MelBand-RoFormera kad nosi ≥ 10 % energije. Poređenje sa trakama na kojima je model dosad mjeren (`stems/`: DSP za Bajagu, Smaka i Sinana, Demucs 6s za batch2). Dur/mol / korijen, %. Batch2 reference su GP nacrti (osim dijelova koje je Elvis potvrdio na uho), Sinan samo na mjestima koja je Elvis potvrdio (E dur).
+
+| Pjesma | gitara (udio) | dosadašnje trake | `stems_model` | razlika |
+|---|---|---|---|---|
+| Bajaga | Demucs (2,0 %) | 77,8 / 77,8 (DSP) | 57,3 / 57,3 | −20,5 |
+| Smak, Ljudi nije fer | becruily (37,6 %) | 76,9 / 76,9 (DSP); Demucs 82,1 | 81,5 / 81,5 | +4,6 (prema Demucsu −0,6) |
+| Sinan, E dur | becruily (45,2 %) | 99,6 / 99,6 (DSP) | 95,0 / 95,0 | −4,6 |
+| Johnny | becruily (22,8 %) | 14,6 / 51,1 | 19,8 / 51,1 | +5,2 |
+| Ipak poželim | becruily (20,3 %) | 54,7 / 64,8 | 50,7 / 60,6 | −4,0 |
+| Libar | becruily (18,1 %) | 71,0 / 72,4 | 70,4 / 71,9 | −0,6 |
+| Dajte vina | becruily (12,1 %) | 67,3 / 77,2 | 69,1 / 78,4 | +1,8 |
+| Sve još miriše | becruily (22,7 %) | 61,7 / 71,4 | 57,8 / 68,4 | −3,9 |
+| Wish You Were Here | becruily (42,9 %) | 48,6 / 61,8 | 49,8 / 61,3 | +1,2 |
+| You Don't Fool Me | becruily (24,0 %) | 42,4 / 74,2 | 47,0 / 73,5 | +4,6 |
+| Profesor | becruily (23,8 %) | 52,1 / 76,1 | 48,4 / 70,9 | −3,7 |
+| Đurđevdan, Hanka, Ispod palme, Oka tvoja dva | Demucs (0,4–8,3 %) | isto | isto | 0 |
+| **Prosjek (15 pjesama)** | | **64,1** | **62,8** | −1,3 |
+
+Nalazi:
+- **becruily gitara ne mijenja akorde u prosjeku**: na 9 batch2 pjesama na kojima je uzeta prosjek razlike prema Demucs gitari je 0,0 (od −4,0 do +5,2). Za akorde nije ni bolja ni gora; njena vrijednost je čistija gitara i backing track za slušanje.
+- **Pad prosjeka dolazi od pjesama koje su dosad imale DSP trake**: Bajaga −20,5 (tiha pratnja, isti nalaz kao proba s Demucsom 57,3–58,9) i Sinan −4,6. Na Sinanu, mjernoj pjesmi, trake modela su gore od DSP-a.
+- Zato se trake programa **ne uvode u prepoznavanje akorada**: model v4 ostaje na dosadašnjim trakama, a `stems_model/` služi playeru (Karaoke, Backing, Solo). Uvođenje ide tek s izmjenom koja na njima popravlja Bajagu i Sinana (vokal kad je pratnja tiha, glas po okviru: vidi gore), kao nova verzija modela.
+
 ## Prijedlog za UI (Elvis, 2026-12-05)
 U mikseru playera izbor: **Sve · Samo gitara · Bez gitare · Bez vokala (karaoke)**.
 - Gitara ima smisla samo kad je glavna. Aplikacija to zna iz udjela energije gitarske trake (Bajaga 1,9%, Smak 37,6%). Ispod praga (npr. 10%, odrediti na više pjesama) dugmad za gitaru su siva, uz natpis „gitara je u ovoj pjesmi tiha“.
