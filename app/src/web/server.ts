@@ -74,21 +74,29 @@ export class ServerClient {
     if (had) this.onchange();
   }
 
-  /** Jedna obnova za sve koji čekaju; false = odjavljen. */
+  /** Jedna obnova za sve koji čekaju; false = odjavljen. Kartice dijele localStorage: obnove se u pregledniku
+   *  redaju bravom (Web Locks), a ako je druga kartica u međuvremenu zamijenila token, ponavlja se s njenim. */
   private refresh(): Promise<boolean> {
     if (!this.refreshing) {
-      this.refreshing = (async () => {
-        const token = this.store.getItem(KEY);
-        if (!token) return false;
-        const [status, data] = await this.raw("POST", "/api/auth/refresh", { refresh: token });
-        if (status === 200) {
-          this.accept(data);
-          return true;
+      const run = async () => {
+        for (let attempt = 0; attempt < 3; attempt++) {
+          const token = this.store.getItem(KEY);
+          if (!token) return false;
+          const [status, data] = await this.raw("POST", "/api/auth/refresh", { refresh: token });
+          if (status === 200) {
+            this.accept(data);
+            return true;
+          }
+          if (status !== 401) this.fail(status, data);
+          const now = this.store.getItem(KEY);
+          if (now && now !== token) continue; // druga kartica je obnovila: njen token vrijedi
+          this.forget();
+          return false;
         }
-        if (status === 401) this.forget();
-        else this.fail(status, data);
         return false;
-      })().finally(() => (this.refreshing = null));
+      };
+      const locks = typeof navigator !== "undefined" ? (navigator as Navigator & { locks?: LockManager }).locks : undefined;
+      this.refreshing = (locks ? locks.request("guitarlab.refresh", run) : run()).finally(() => (this.refreshing = null));
     }
     return this.refreshing;
   }
@@ -130,4 +138,9 @@ export class ServerClient {
     if (status >= 400) this.fail(status, data);
     return data as T;
   }
+}
+
+/** Drugi nalog (prijava, odjava, drugi korisnik); obnova tokena istog naloga nije promjena. */
+export function accountChanged(a: Korisnik | null, b: Korisnik | null): boolean {
+  return (a?.id ?? null) !== (b?.id ?? null);
 }

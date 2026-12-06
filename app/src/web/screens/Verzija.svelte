@@ -2,7 +2,7 @@
   // Verzija pjesme: akordi i tekst po dijelovima i taktovima, dijagrami, glas.
   // Kolaborator predlaže akorde za takt; vlasnik usvaja/odbija, mijenja vidljivost i poziva kolaboratore.
   import ChordDiagram from "../../components/ChordDiagram.svelte";
-  import { hasLyrics, parseChords, usedChords } from "../doc";
+  import { barExists, hasLyrics, parseChords, usedChords } from "../doc";
   import { message, refreshCounts, server, session } from "../state.svelte";
   import type { Osoba, Prijedlog, Verzija } from "../types";
 
@@ -39,6 +39,7 @@
     try {
       v = await server.call<Verzija>("GET", `/api/versions/${id}`);
       error = "";
+      if (selected && !barExists(v.doc, selected)) selected = null; // nova revizija je kraća
       if (v.uloga === "vlasnik" || v.uloga === "kolaborator") {
         const [p, c] = await Promise.all([
           server.call<{ prijedlozi: Prijedlog[] }>("GET", `/api/versions/${id}/proposals`),
@@ -55,8 +56,9 @@
     }
   }
 
+  const uid = $derived(session.user?.id ?? null);
   $effect(() => {
-    void session.user?.id; // ponovo učitaj poslije prijave/odjave (uloga se mijenja)
+    void uid; // ponovo učitaj poslije prijave/odjave (uloga se mijenja), ne pri obnovi tokena
     load();
   });
 
@@ -125,9 +127,14 @@
     }
   }, ok ? "Prijedlog je usvojen (nova revizija)." : "Prijedlog je odbijen.");
 
-  const setFlag = (key: "javno" | "tekst_javno", value: boolean) => act(async () => {
-    const r = await server.call<Verzija>("PATCH", `/api/versions/${id}`, { [key]: value });
-    if (v) { v.javno = r.javno; v.tekst_javno = r.tekst_javno; }
+  const setFlag = (key: "javno" | "tekst_javno", box: HTMLInputElement) => act(async () => {
+    try {
+      const r = await server.call<Verzija>("PATCH", `/api/versions/${id}`, { [key]: box.checked });
+      if (v) { v.javno = r.javno; v.tekst_javno = r.tekst_javno; }
+    } catch (e) {
+      box.checked = !box.checked; // kvačica pokazuje stanje na serveru, ne neuspjelu izmjenu
+      throw e;
+    }
   });
 
   async function invite(e: SubmitEvent) {
@@ -225,7 +232,7 @@
           {#if isCollab && selected?.dio === di}
             <form class="panel propose wide-only" onsubmit={propose}>
               <p class="label">Prijedlog · {part.naziv} · takt {selected.takt + 1}
-                (sad: {part.taktovi[selected.takt].akordi.join(" ") || "–"})</p>
+                (sad: {part.taktovi[selected.takt]?.akordi.join(" ") || "–"})</p>
               <label>Akordi <input bind:value={chordText} placeholder="npr. Em G7" maxlength="120" /></label>
               <label>Obrazloženje <textarea bind:value={reason} rows="2" maxlength="2000"
                 placeholder="Šta se čuje, npr. bas ide na G"></textarea></label>
@@ -261,9 +268,9 @@
           <section class="panel box">
             <h2 class="label">Objava</h2>
             <label class="check"><input type="checkbox" checked={v.javno} disabled={busy}
-              onchange={(e) => setFlag("javno", e.currentTarget.checked)} /> Javno u Zajednici</label>
+              onchange={(e) => setFlag("javno", e.currentTarget)} /> Javno u Zajednici</label>
             <label class="check"><input type="checkbox" checked={v.tekst_javno} disabled={busy}
-              onchange={(e) => setFlag("tekst_javno", e.currentTarget.checked)} /> Tekst pjesme vidljiv svima</label>
+              onchange={(e) => setFlag("tekst_javno", e.currentTarget)} /> Tekst pjesme vidljiv svima</label>
             <p class="muted small">Akorde mijenjaš u programu na računaru (objava nove revizije) ili usvajanjem prijedloga.</p>
           </section>
           <section class="panel box">

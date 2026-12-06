@@ -30,3 +30,19 @@ export async function handToProgram(port: number, refresh: string, fetchFn: type
   if (!r.ok) throw new Error(typeof d?.error === "string" ? d.error : `Greška programa (${r.status})`);
   return d as { prijavljen: boolean; ime?: string };
 }
+
+// Ping na 127.0.0.1 samo u pregledniku koji je već povezao program: preglednici (Local Network Access) pitaju
+// korisnika za dozvolu, pa ga posjetioci Zajednice ne smiju dobiti bez razloga.
+const PROGRAM_KEY = "guitarlab.program";
+type Store = Pick<Storage, "getItem" | "setItem">;
+
+export function knownProgramPort(store: Store): number | null {
+  const raw = store.getItem(PROGRAM_KEY);
+  if (!raw || !/^\d{4,5}$/.test(raw)) return null;
+  const port = Number(raw);
+  return port >= 1024 && port <= 65535 ? port : null;
+}
+
+export function rememberProgram(store: Store, port: number): void {
+  store.setItem(PROGRAM_KEY, String(port));
+}

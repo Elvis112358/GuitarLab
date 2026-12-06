@@ -1,13 +1,16 @@
 <script lang="ts">
   // Navigacija weba (CLAUDE.md: Zajednica, Moja biblioteka → Moje verzije, Prijedlozi s brojačem, obavještenja, nalog).
-  import { pingProgram } from "../program";
+  import { knownProgramPort, pingProgram } from "../program";
   import { config, refreshCounts, server, session } from "../state.svelte";
 
   let { current }: { current: string } = $props();
   let program = $state<{ verzija: string } | null | undefined>(undefined);
+  let programPort = $state(47800);
 
   $effect(() => {
-    pingProgram().then((p) => (program = p));
+    const port = knownProgramPort(localStorage);  // bez povezanog programa nema pinga (upit preglednika)
+    if (port) { programPort = port; pingProgram(port).then((p) => (program = p)); }
+    else program = null;
   });
   $effect(() => {
     void current;
@@ -33,7 +36,7 @@
   </nav>
   <div class="right">
     {#if program}
-      <a class="btn" href="http://127.0.0.1:47800/" target="_blank" rel="noopener"><span class="icon" aria-hidden="true">computer</span>Otvori program</a>
+      <a class="btn" href="http://127.0.0.1:{programPort}/" target="_blank" rel="noopener"><span class="icon" aria-hidden="true">computer</span>Otvori program</a>
     {:else if program === null && config.programUrl}
       <a class="btn" href={config.programUrl} target="_blank" rel="noopener"><span class="icon" aria-hidden="true">download</span>Preuzmi program</a>
     {/if}

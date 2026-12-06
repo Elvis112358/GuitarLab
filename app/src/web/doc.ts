@@ -19,3 +19,8 @@ export function parseChords(text: string): string[] | null {
   if (!parts.length || parts.length > 8 || parts.some((p) => p.length > 12)) return null;
   return parts;
 }
+
+/** Izabrani takt još postoji (poslije nove revizije dio može biti kraći). */
+export function barExists(doc: VersionDoc | undefined, sel: { dio: number; takt: number }): boolean {
+  return !!doc?.dijelovi[sel.dio]?.taktovi[sel.takt];
+}

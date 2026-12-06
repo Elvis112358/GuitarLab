@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { hasLyrics, parseChords, usedChords } from "./doc";
+import { barExists, hasLyrics, parseChords, usedChords } from "./doc";
 import type { VersionDoc } from "./types";
 
 const doc: VersionDoc = {
@@ -25,5 +25,17 @@ describe("dokument verzije", () => {
     expect(parseChords("")).toBeNull();
     expect(parseChords("A B C D E F G A B")).toBeNull();  // najviše 8
     expect(parseChords("Ovojepredugakoakord")).toBeNull();
+  });
+});
+
+describe("barExists", () => {
+  const d = { format: 1, tonalitet: null, dijelovi: [{ naziv: "A", instrumental: false, taktovi: [{ akordi: ["C"], tekst: "" }] }] };
+  test("izabrani takt postoji u novoj reviziji", () => {
+    expect(barExists(d, { dio: 0, takt: 0 })).toBe(true);
+  });
+  test("takt ili dio više ne postoji (nova revizija je kraća)", () => {
+    expect(barExists(d, { dio: 0, takt: 3 })).toBe(false);
+    expect(barExists(d, { dio: 2, takt: 0 })).toBe(false);
+    expect(barExists(undefined, { dio: 0, takt: 0 })).toBe(false);
   });
 });

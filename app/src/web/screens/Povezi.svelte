@@ -1,7 +1,7 @@
 <script lang="ts">
   // Povezivanje programa na računaru s nalogom: zaseban token za program (server) → program na 127.0.0.1.
   import Prijava from "./Prijava.svelte";
-  import { handToProgram, pingProgram } from "../program";
+  import { handToProgram, pingProgram, rememberProgram } from "../program";
   import { config, message, server, session } from "../state.svelte";
 
   let { port }: { port: number | null } = $props();
@@ -20,6 +20,7 @@
     try {
       const t = await server.call<{ refresh: string }>("POST", "/api/auth/program");
       const r = await handToProgram(port, t.refresh);
+      rememberProgram(localStorage, port);
       done = r.ime || session.user?.ime || "";
     } catch (e) {
       error = message(e);

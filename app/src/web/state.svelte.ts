@@ -1,5 +1,5 @@
 // Sesija web aplikacije: jedan klijent servera i stanje prijave za sve ekrane.
-import { ServerClient } from "./server";
+import { accountChanged, ServerClient } from "./server";
 import type { Korisnik, Obavjestenje, Prijedlog } from "./types";
 
 const env = import.meta.env as Record<string, string | undefined>;
@@ -15,7 +15,8 @@ export const session = $state<{ user: Korisnik | null; ready: boolean; pending: 
 });
 
 export const server = new ServerClient(config.server, undefined, localStorage, () => {
-  session.user = server.user;
+  // obnova tokena (svakih 15 min) daje novi objekat istog naloga: ekrani se ne učitavaju ponovo zbog nje
+  if (accountChanged(session.user, server.user)) session.user = server.user;
 });
 
 export function message(e: unknown): string {

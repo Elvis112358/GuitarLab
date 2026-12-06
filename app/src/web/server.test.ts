@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { ServerClient, ServerError, type KeyStore } from "./server";
+import { accountChanged, ServerClient, ServerError, type KeyStore } from "./server";
 
 const BASE = "https://srv.example";
 type Handler = (body: Record<string, unknown> | null, auth: string | null) => [number, unknown];
@@ -116,5 +116,38 @@ describe("ServerClient", () => {
     expect(c.loggedIn).toBe(false);
     expect(c.user).toBeNull();
     expect(log).toContain("POST /api/auth/logout");
+  });
+  test("dvije kartice obnavljaju isti token: druga koristi novi token prve, niko nije odjavljen", async () => {
+    const store = memStore();
+    store.setItem("guitarlab.refresh", "R1");
+    const used = new Set<string>();
+    let n = 1;
+    const routes = {
+      "POST /api/auth/refresh": (b: Record<string, unknown> | null): [number, unknown] => {
+        const t = String(b?.refresh);
+        if (used.has(t) || !t.startsWith("R")) return [401, { error: "Prijava je istekla" }];
+        used.add(t);
+        n += 1;
+        return [200, { access: `A${n}`, refresh: `R${n}`, korisnik: user }];
+      },
+    };
+    const a = new ServerClient(BASE, fakeFetch(routes, []), store);
+    const b = new ServerClient(BASE, fakeFetch(routes, []), store);
+    const [ua, ub] = await Promise.all([a.restore(), b.restore()]);
+    expect(ua?.ime).toBe("Ana");
+    expect(ub?.ime).toBe("Ana");
+    expect(store.m.get("guitarlab.refresh")).toBe("R3");
+  });
+});
+
+describe("accountChanged", () => {
+  test("isti nalog s novim objektom (obnova tokena) nije promjena", () => {
+    expect(accountChanged({ id: 1, ime: "Ana" }, { id: 1, ime: "Ana" })).toBe(false);
+  });
+  test("prijava, odjava i drugi nalog su promjena", () => {
+    expect(accountChanged(null, { id: 1, ime: "Ana" })).toBe(true);
+    expect(accountChanged({ id: 1, ime: "Ana" }, null)).toBe(true);
+    expect(accountChanged({ id: 1, ime: "Ana" }, { id: 2, ime: "Bo" })).toBe(true);
+    expect(accountChanged(null, null)).toBe(false);
   });
 });
