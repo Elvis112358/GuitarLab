@@ -18,7 +18,7 @@ Odluke (2026-12-05): **FastAPI + Postgres** za server, **pywebview** za desktop,
 ## 1. Kako novi korisnik dobija model
 - Model nije kod na serveru, nego **fajlovi s težinama** (ONNX): `htdemucs_6s` za razdvajanje traka (oko 100–200 MB) i naš model za akorde (nekoliko MB).
 - Instalacija sadrži aplikaciju i engine, ali bez težina. Pri prvom pokretanju aplikacija pročita `models/manifest.json` sa servera (naziv, verzija, URL, sha256, veličina), skine fajlove u `%APPDATA%/GuitarLab/models` i provjeri hash. Ekran: „Preuzimam modele za analizu (180 MB), jednom.“
-- Fajlovi stoje na jeftinom statičkom hostingu: Cloudflare R2 (bez naplate prometa) ili GitHub Releases. Server ih ne obrađuje.
+- Fajlovi stoje na GitHub Releases (Elvis 2026-12-06; R2 odbačen). Server ih ne obrađuje.
 - Analiza radi na korisnikovom računaru: `onnxruntime` s DirectML (Windows grafička kartica), a ako nema kartice, na procesoru (sporije, par minuta po pjesmi).
 - Kad agent napravi bolji model i Elvis ga prihvati, objavimo novu verziju u manifestu. Aplikacija je skine pri sljedećem pokretanju. Stare analize ostaju dok korisnik ne klikne „Analiziraj ponovo“.
 - Posjetilac bez desktop aplikacije (web) može samo čitati akorde s tekstom iz Zajednice. Analiza u pregledniku (ONNX/WebGPU) je kasnije.

@@ -60,6 +60,11 @@ Isti program, za korisnike: instalira se bez Pythona i Node.js, sam skine modele
 - **Modeli** (`desktop/modeli.py`): program čita `manifest.json` (verzija modela, parametri akorada `engine/verzije/vN.json`, fajlovi s URL-om, sha256 i veličinom), skine šta fali u `<podaci>/models` i provjeri sha256; prekinuto preuzimanje se nastavlja. Folder za objavu: `python -m tools.objavi_modele --base-url https://<hosting>/modeli/<verzija> --model <verzija>` (piše `out/objava-modela/`; sadržaj se postavi na hosting tako da je svaki fajl na `<base-url>/<naziv>`).
 - **Nova verzija programa** (`desktop/azuriranje.py`): program najviše jednom dnevno pročita `program.json`; korisnik klikne Preuzmi, pa „Instaliraj i zatvori program“ (Inno Setup tiho preko stare verzije, pa ponovo pokrene program).
 - **Pakovanje** (`tools/paket.py`): `python -m tools.paket --manifest-url <url manifesta> --program-url <url program.json> [--izdanja-url <url foldera s instalacijom>]` pravi `build/GuitarLab/` (samostalni Python 3.11 iz `uv`-a s paketima iz `requirements-korisnik.txt`, kod, `app/dist`, ffmpeg, `korisnik.json`) i, uz Inno Setup 6, `build/GuitarLab-<verzija>-setup.exe` (+ `build/program.json`). Verzija programa je `desktop/__init__.py`. Mac: isti alat pravi `GuitarLab.app` i `.dmg` (neprovjereno, bez potpisa).
+- **Hosting: GitHub Releases** (javni repozitorij `<vlasnik>/<repo>`):
+  - izdanje `kanal`: `manifest.json` i `program.json`, pa su `--manifest-url https://github.com/<vlasnik>/<repo>/releases/download/kanal/manifest.json` i `--program-url …/kanal/program.json` stalni;
+  - izdanje `modeli-<verzija>`: fajlovi iz `out/objava-modela/` (`--base-url https://github.com/<vlasnik>/<repo>/releases/download/modeli-<verzija>`);
+  - izdanje `v<verzija>`: instalacija (`--izdanja-url https://github.com/<vlasnik>/<repo>/releases/download/v<verzija>`).
+  Pri objavi se u izdanju `kanal` zamijene `manifest.json` ili `program.json` (staro izdanje modela ostaje, pa program koji ga je već skinuo radi i dalje).
 - Za javnu distribuciju treba LGPL build ffmpeg-a (`--ffmpeg`); Gyanov „full“ build je GPL.
 
 ### Server (faza 6a)

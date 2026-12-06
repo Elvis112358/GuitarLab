@@ -3,7 +3,7 @@
   python -m tools.objavi_modele --base-url https://<hosting>/modeli/<verzija> --model <verzija> [--out out/objava-modela]
                                 [--models-dir .venv-sep/models] [--engine engine/verzije/vN.json] [--min-program 0.1.0]
 
-Sadržaj foldera Elvis postavi na hosting (R2 ili GitHub Releases) tako da je svaki fajl na <base-url>/<naziv>,
+Sadržaj foldera Elvis postavi na GitHub Releases (izdanje modeli-<verzija>; manifest.json u izdanje kanal) tako da je svaki fajl na <base-url>/<naziv>,
 a manifest.json na adresi koju program čita (korisnik.json → manifest_url). Alat ništa ne šalje na mrežu.
 becruily se nikad ne objavljuje (nema licencu za korisnike).
 """
