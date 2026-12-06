@@ -1,9 +1,12 @@
 """„Iz zajednice“ (samo admin): javne verzije i ispravke sa servera → lokalni keš → izbor → uvoz u training/.
 
-Keš (work/zajednica/, ne commita se): verzije/<id>.json, ispravke/<id>.json i stanje.json {server: {do, odbaceno}}.
+Keš (work/zajednica/, ne commita se): po serveru serveri/<hash>/verzije/<id>.json i ispravke/<id>.json, te
+stanje.json {server: {kursor, odbaceno}}. Kursor je ključ zadnje stavke izvoza (redom izmjena), pa se ništa ne preskoči;
+zadnja stranica nosi listu aktivnih, po kojoj se iz keša briše ono što korisnik isključio ili sakrio, i osvježe glasovi.
 Sve odavde je samo potencijalna referenca: u ground_truth ulazi tek kad Elvis pjesmu pregleda i potvrdi.
 Uvezena pjesma dobija akordi.txt i izvor.json (bez imena i emaila korisnika); mp3 Elvis doda sam, po YouTube linku.
 """
+import hashlib
 import json
 from pathlib import Path
 from urllib.parse import urlencode
@@ -21,6 +24,10 @@ MAX_PAGES = 1000
 
 def state_dir(rt) -> Path:
     return rt.data / "work" / "zajednica"
+
+
+def cache_dir(d: Path, server: str) -> Path:
+    return d / "serveri" / hashlib.sha256(server.encode("utf-8")).hexdigest()[:16]
 
 
 def _read(path: Path):
@@ -56,36 +63,60 @@ def _save_server_state(d: Path, server: str, **fields) -> None:
 
 
 def pull(oblak, d: Path) -> dict:
-    """Sve stranice izvoza od zadnjeg „do“ za ovaj server; „do“ se pamti tek kad su sve stranice stigle."""
-    since = _server_state(d, oblak.server).get("do")
-    kursor, do, received = None, since, 0
+    """Sve stranice izvoza od zadnjeg kursora za ovaj server; kursor se pamti kad stigne zadnja stranica."""
+    st = _server_state(d, oblak.server)
+    c = cache_dir(d, oblak.server)
+    kursor, od = st.get("kursor"), st.get("do")  # „do“: stanje iz verzije programa prije kursora
+    received, active = 0, None
     for _ in range(MAX_PAGES):
-        q = {k: v for k, v in (("od", since), ("kursor", kursor)) if v is not None}
+        q = {"kursor": kursor} if kursor else {"od": od} if od else {}
         r = oblak.request("GET", "/api/admin/izvoz" + (f"?{urlencode(q)}" if q else ""))
         for v in r.get("verzije", []):
-            _write(d / "verzije" / f"{int(v['id'])}.json", {**v, "server": oblak.server})
+            _write(c / "verzije" / f"{int(v['id'])}.json", {**v, "server": oblak.server})
             received += 1
-        for c in r.get("ispravke", []):
-            _write(d / "ispravke" / f"{int(c['id'])}.json", c)
-        do = r.get("do") or do
-        kursor = r.get("kursor")
-        if not kursor:
+        for x in r.get("ispravke", []):
+            _write(c / "ispravke" / f"{int(x['id'])}.json", x)
+        kursor = r.get("kursor") or kursor
+        if not r.get("vise"):
+            active = r.get("aktivne")
             break
-    _save_server_state(d, oblak.server, do=do)
-    return {"nove": received, "ukupno": len(_versions(d))}
+    if isinstance(active, dict):
+        _reconcile(c, active)
+    _save_server_state(d, oblak.server, kursor=kursor)
+    return {"nove": received, "ukupno": len(_versions(c))}
 
 
-def _versions(d: Path) -> list[dict]:
+def _reconcile(c: Path, active: dict) -> None:
+    """Iz keša van sve što više nije u izvozu (opt-out, privatna, obrisana); glasovi i TRUSTED kakvi su sada."""
+    now = {int(a["id"]): a for a in active.get("verzije") or []}
+    for path in (c / "verzije").glob("*.json") if (c / "verzije").is_dir() else []:
+        v = _read(path)
+        a = now.get(v.get("id")) if isinstance(v, dict) else None
+        if a is None:
+            path.unlink(missing_ok=True)
+            continue
+        fresh = {**v, "glasova": int(a.get("glasova") or 0),
+                 "vlasnik": {**v["vlasnik"], "trusted": bool(a.get("trusted"))}}
+        if fresh != v:
+            _write(path, fresh)
+    keep = {int(i) for i in active.get("ispravke") or []}
+    for path in (c / "ispravke").glob("*.json") if (c / "ispravke").is_dir() else []:
+        x = _read(path)
+        if not (isinstance(x, dict) and x.get("id") in keep):
+            path.unlink(missing_ok=True)
+
+
+def _versions(c: Path) -> list[dict]:
     out = []
-    for p in (d / "verzije").glob("*.json") if (d / "verzije").is_dir() else []:
+    for p in (c / "verzije").glob("*.json") if (c / "verzije").is_dir() else []:
         v = _read(p)
         if isinstance(v, dict) and isinstance(v.get("id"), int):
             out.append(v)
     return out
 
 
-def _version(d: Path, vid: int) -> dict:
-    v = _read(d / "verzije" / f"{int(vid)}.json")
+def _version(c: Path, vid: int) -> dict:
+    v = _read(c / "verzije" / f"{int(vid)}.json")
     if not isinstance(v, dict):
         raise KeyError(vid)
     return v
@@ -116,13 +147,14 @@ def _local_links(settings: Settings, oblak) -> dict[int, tuple[str, int, bool]]:
 def items(settings: Settings, oblak, d: Path) -> list[dict]:
     dismissed = set(_server_state(d, oblak.server).get("odbaceno") or [])
     links = _local_links(settings, oblak)
+    c = cache_dir(d, oblak.server)
     corrections: dict[int, int] = {}
-    for p in (d / "ispravke").glob("*.json") if (d / "ispravke").is_dir() else []:
+    for p in (c / "ispravke").glob("*.json") if (c / "ispravke").is_dir() else []:
         c = _read(p)
         if isinstance(c, dict) and isinstance(c.get("version_id"), int):
             corrections[c["version_id"]] = corrections.get(c["version_id"], 0) + 1
-    vs = [v for v in _versions(d) if not _is_measure(v)]
-    vs.sort(key=lambda v: v["id"])  # isti redoslijed kao izvoz na serveru: …
+    vs = [v for v in _versions(c) if not _is_measure(v)]
+    vs.sort(key=lambda v: v["id"])  # redoslijed: …
     vs.sort(key=lambda v: v.get("azurirano") or "", reverse=True)  # … novije prvo …
     vs.sort(key=lambda v: (not v["vlasnik"].get("trusted"), -int(v.get("glasova") or 0)))  # … unutar TRUSTED i glasova
     out = []
@@ -143,9 +175,9 @@ def items(settings: Settings, oblak, d: Path) -> list[dict]:
     return out
 
 
-def import_version(settings: Settings, d: Path, version_id: int) -> SongRef:
+def import_version(settings: Settings, d: Path, server: str, version_id: int) -> SongRef:
     """Nova pjesma u izvoru training; ista verzija već uvezena → isti folder bez izmjena (razlike idu kao prijedlozi)."""
-    v = _version(d, version_id)
+    v = _version(cache_dir(d, server), version_id)
     if _is_measure(v):
         raise ValueError("Ovo je mjerna pjesma: ne uvozi se kao referenca")
     src = next((s for s in settings.sources if s.key == IMPORT_SOURCE), None)
@@ -187,4 +219,4 @@ def linked_version(ref: SongRef, oblak, d: Path) -> dict:
         vid = st["version_id"] if st else None
     if not isinstance(vid, int):
         raise KeyError("Pjesma nije vezana za verziju na serveru")
-    return _version(d, vid)
+    return _version(cache_dir(d, oblak.server), vid)

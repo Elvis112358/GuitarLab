@@ -164,7 +164,8 @@ def test_routes(tmp_path, srv):
     ref = SongRef("training:" + src_ref.folder, tr, src_ref.folder)
     write_izvor(ref, server=SRV, version_id=8, revizija=1)
     v = server_version(ref, strofa(["C", "Em"], ["Em"]), vid=8, revizija=2)
-    cache = tmp_path / "data" / "work" / "zajednica" / "verzije"
+    from desktop.zajednica import cache_dir
+    cache = cache_dir(tmp_path / "data" / "work" / "zajednica", SRV) / "verzije"
     cache.mkdir(parents=True)
     (cache / "8.json").write_text(json.dumps({**v, "vlasnik": {"id": 1, "ime": "Ana", "trusted": False}}),
                                   encoding="utf-8")

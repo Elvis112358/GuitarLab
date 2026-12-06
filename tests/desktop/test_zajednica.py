@@ -7,7 +7,7 @@ import pytest
 from desktop.izvor import read_izvor, write_izvor
 from desktop.library import SongRef
 from desktop.settings import Settings, Source
-from desktop.zajednica import dismiss, import_version, items, pull
+from desktop.zajednica import cache_dir, dismiss, import_version, items, pull
 from tests.desktop.test_objava import SRV, srv  # noqa: F401 (fixture)
 from tests.server.helpers import doc as server_doc
 
@@ -24,14 +24,18 @@ def version(vid, naziv="Godine prolaze", izvodjac="Bajaga i Instruktori", revizi
 
 
 class Cloud:
-    """Lažni server: izvoz po stranicama; `pages[od]` je lista stranica za taj „od“."""
-    server = SRV
+    """Lažni server: izvoz kao lista stranica redom izmjena; kursor stranice n je "k<n>", a sljedeće povlačenje
+    nastavlja od zadnjeg kursora (add dodaje nove stranice). Zadnja stranica nosi „aktivne“ (sve dosad, ili zadate)."""
 
-    def __init__(self, pages):
-        self.pages, self.calls = pages, []
+    def __init__(self, pages, server=SRV, aktivne=None):
+        self.pages, self.calls, self.server, self.aktivne = list(pages), [], server, aktivne
+
+    def add(self, *pages, aktivne=None):
+        self.pages += pages
+        self.aktivne = aktivne
 
     def status(self):
-        return {"server": SRV, "prijavljen": True, "ime": "Elvis", "email": "elvis@example.com"}
+        return {"server": self.server, "prijavljen": True, "ime": "Elvis", "email": "elvis@example.com"}
 
     def request(self, method, path, body=None):
         assert method == "GET"
@@ -39,15 +43,25 @@ class Cloud:
         assert u.path == "/api/admin/izvoz"
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
         self.calls.append(q)
-        pages = self.pages[q.get("od")]
-        i = int(q.get("kursor", 0))
-        page = dict(pages[i])
-        page["kursor"] = str(i + 1) if i + 1 < len(pages) else None
-        return page
+        i = int(q["kursor"][1:]) + 1 if "kursor" in q else 0
+        if i >= len(self.pages):
+            return {"verzije": [], "ispravke": [], "kursor": q.get("kursor"), "vise": False, "aktivne": self._active()}
+        out = {**self.pages[i], "kursor": f"k{i}", "vise": i + 1 < len(self.pages)}
+        if not out["vise"]:
+            out["aktivne"] = self._active()
+        return out
+
+    def _active(self):
+        if self.aktivne is not None:
+            return self.aktivne
+        vs = {v["id"]: v for p in self.pages for v in p["verzije"]}
+        return {"verzije": [{"id": v["id"], "revizija": v["revizija"], "glasova": v["glasova"],
+                             "trusted": v["vlasnik"]["trusted"]} for v in vs.values()],
+                "ispravke": [c["id"] for p in self.pages for c in p["ispravke"]]}
 
 
-def page(verzije, do="2026-12-06T12:00:00+00:00", ispravke=()):
-    return {"verzije": verzije, "ispravke": list(ispravke), "do": do}
+def page(verzije, ispravke=()):
+    return {"verzije": verzije, "ispravke": list(ispravke)}
 
 
 def setup(tmp_path):
@@ -56,28 +70,66 @@ def setup(tmp_path):
     return Settings([tr], "training"), tr, tmp_path / "data" / "work" / "zajednica"
 
 
-def test_pull_pages_and_remembers_do(tmp_path):
+ISPRAVKA = {"id": 7, "version_id": 1, "user": {"id": 101, "ime": "K", "trusted": False}, "akordi": [],
+            "otisak": {}, "status": "na_pregledu"}
+
+
+def test_pull_pages_and_remembers_kursor(tmp_path):
     _, _, d = setup(tmp_path)
-    ispravka = {"id": 7, "version_id": 1, "user": {"id": 101, "ime": "K", "trusted": False}, "akordi": [],
-                "otisak": {}, "status": "na_pregledu"}
-    cloud = Cloud({None: [page([version(1)]), page([version(2, naziv="Druga")], ispravke=[ispravka])],
-                   "2026-12-06T12:00:00+00:00": [page([version(1, revizija=2)], do="2026-12-07T09:00:00+00:00")]})
+    cloud = Cloud([page([version(1)]), page([version(2, naziv="Druga")], ispravke=[ISPRAVKA])])
     assert pull(cloud, d) == {"nove": 2, "ukupno": 2}
-    assert json.loads((d / "ispravke" / "7.json").read_text(encoding="utf-8"))["version_id"] == 1
-    assert json.loads((d / "stanje.json").read_text(encoding="utf-8"))[SRV]["do"] == "2026-12-06T12:00:00+00:00"
+    c = cache_dir(d, SRV)
+    assert json.loads((c / "ispravke" / "7.json").read_text(encoding="utf-8"))["version_id"] == 1
+    assert json.loads((d / "stanje.json").read_text(encoding="utf-8"))[SRV]["kursor"] == "k1"
+    cloud.add(page([version(1, revizija=2)]))
     assert pull(cloud, d) == {"nove": 1, "ukupno": 2}
-    assert cloud.calls[-1]["od"] == "2026-12-06T12:00:00+00:00"
-    assert json.loads((d / "verzije" / "1.json").read_text(encoding="utf-8"))["revizija"] == 2
+    assert cloud.calls[-1] == {"kursor": "k1"}
+    assert json.loads((c / "verzije" / "1.json").read_text(encoding="utf-8"))["revizija"] == 2
+
+
+def test_pull_old_state_with_do_continues_from_it(tmp_path):
+    _, _, d = setup(tmp_path)
+    d.mkdir(parents=True)
+    (d / "stanje.json").write_text(json.dumps({SRV: {"do": "2026-12-06T12:00:00+00:00"}}), encoding="utf-8")
+    cloud = Cloud([page([version(1)])])
+    pull(cloud, d)
+    assert cloud.calls[0] == {"od": "2026-12-06T12:00:00+00:00"}
+
+
+def test_pull_drops_what_left_the_export_and_refreshes_votes(tmp_path):
+    """I2: korisnik isključio trening ili sakrio verziju → nestaje iz keša; glasovi i TRUSTED se osvježe."""
+    settings, _, d = setup(tmp_path)
+    cloud = Cloud([page([version(1), version(2, naziv="Druga")], ispravke=[ISPRAVKA])])
+    pull(cloud, d)
+    cloud.add(aktivne={"verzije": [{"id": 1, "revizija": 1, "glasova": 5, "trusted": True}], "ispravke": []})
+    pull(cloud, d)
+    got = items(settings, cloud, d)
+    assert [(i["version_id"], i["glasova"], i["vlasnik"]["trusted"], i["ispravki"]) for i in got] == [(1, 5, True, 0)]
+    assert not (cache_dir(d, SRV) / "verzije" / "2.json").exists()
+    assert not (cache_dir(d, SRV) / "ispravke" / "7.json").exists()
+
+
+def test_cache_is_per_server(tmp_path):
+    """I5: probni i pravi server imaju iste id-ove; keš i lista se ne miješaju."""
+    settings, tr, d = setup(tmp_path)
+    test = Cloud([page([version(1, naziv="Proba")])], server="http://127.0.0.1:8000")
+    prod = Cloud([page([version(1)])])
+    pull(test, d)
+    pull(prod, d)
+    assert [i["naziv"] for i in items(settings, test, d)] == ["Proba"]
+    assert [i["naziv"] for i in items(settings, prod, d)] == ["Godine prolaze"]
+    ref = import_version(settings, d, SRV, 1)
+    assert read_izvor(ref)["server"] == SRV and ref.folder == "Bajaga i Instruktori - Godine prolaze"
 
 
 def test_items_states_and_order(tmp_path):
     settings, tr, d = setup(tmp_path)
-    cloud = Cloud({None: [page([version(1, glasova=1), version(2, naziv="Druga", trusted=True),
+    cloud = Cloud([page([version(1, glasova=1), version(2, naziv="Druga", trusted=True),
                                 version(3, naziv="Treća", revizija=3), version(4, naziv="Ljudi nije fer", izvodjac="Smak",
-                                                                             revizija=2)])]})
+                                                                             revizija=2)])])
     pull(cloud, d)
-    import_version(settings, d, 1)
-    import_version(settings, d, 3)
+    import_version(settings, d, SRV, 1)
+    import_version(settings, d, SRV, 3)
     write_izvor(SongRef("training:Bajaga i Instruktori - Treća", tr, "Bajaga i Instruktori - Treća"), revizija=2)
     own = tr.training / "Smak - Ljudi nije fer"  # svoja pjesma, objavljena iz programa (revizija 1 lokalno)
     own.mkdir()
@@ -98,18 +150,18 @@ def test_items_states_and_order(tmp_path):
 
 def test_items_hide_sinan(tmp_path):
     settings, _, d = setup(tmp_path)
-    cloud = Cloud({None: [page([version(1), version(9, naziv="Još uvek seća me sve na tebe", izvodjac="Sinan Sakić")])]})
+    cloud = Cloud([page([version(1), version(9, naziv="Još uvek seća me sve na tebe", izvodjac="Sinan Sakić")])])
     pull(cloud, d)
     assert [i["version_id"] for i in items(settings, cloud, d)] == [1]
     with pytest.raises(ValueError, match="mjern"):
-        import_version(settings, d, 9)
+        import_version(settings, d, SRV, 9)
 
 
 def test_import_writes_chart_and_izvor_without_names(tmp_path):
     settings, tr, d = setup(tmp_path)
-    cloud = Cloud({None: [page([version(1)])]})
+    cloud = Cloud([page([version(1)])])
     pull(cloud, d)
-    ref = import_version(settings, d, 1)
+    ref = import_version(settings, d, SRV, 1)
     assert ref.id == "training:Bajaga i Instruktori - Godine prolaze"
     chart = (ref.dir / "akordi.txt").read_text(encoding="utf-8")
     assert "[Strofa 1]" in chart and "Godine prolaze" in chart
@@ -121,16 +173,18 @@ def test_import_writes_chart_and_izvor_without_names(tmp_path):
 
 def test_import_existing_folder(tmp_path):
     settings, tr, d = setup(tmp_path)
-    pull(Cloud({None: [page([version(1), version(2)])]}), d)  # dvije verzije iste pjesme
-    first = import_version(settings, d, 1)
-    assert import_version(settings, d, 1) == first  # ista verzija: isti folder, ništa novo
-    second = import_version(settings, d, 2)
+    cloud = Cloud([page([version(1), version(2)])])  # dvije verzije iste pjesme
+    pull(cloud, d)
+    first = import_version(settings, d, SRV, 1)
+    assert import_version(settings, d, SRV, 1) == first  # ista verzija: isti folder, ništa novo
+    second = import_version(settings, d, SRV, 2)
     assert second.folder == "Bajaga i Instruktori - Godine prolaze (2)"
     mine = tr.training / "Smak - Ljudi nije fer"  # postojeći folder bez izvor.json (Elvisova pjesma)
     mine.mkdir()
     (mine / "akordi.txt").write_text("Am\n", encoding="utf-8")
-    pull(Cloud({"2026-12-06T12:00:00+00:00": [page([version(3, naziv="Ljudi nije fer", izvodjac="Smak")])]}), d)
-    third = import_version(settings, d, 3)
+    cloud.add(page([version(3, naziv="Ljudi nije fer", izvodjac="Smak")]))
+    pull(cloud, d)
+    third = import_version(settings, d, SRV, 3)
     assert third.folder == "Smak - Ljudi nije fer (2)" and (mine / "akordi.txt").read_text(encoding="utf-8") == "Am\n"
 
 
@@ -138,15 +192,15 @@ def test_import_bad_doc_explains(tmp_path):
     settings, tr, d = setup(tmp_path)
     bad = {"format": 1, "tonalitet": "Am", "dijelovi": [
         {"naziv": "Strofa", "instrumental": False, "taktovi": [{"akordi": ["Am"], "tekst": "A E"}]}]}
-    pull(Cloud({None: [page([version(1, doc=bad)])]}), d)
+    pull(Cloud([page([version(1, doc=bad)])]), d)
     with pytest.raises(ValueError, match="Red"):
-        import_version(settings, d, 1)
+        import_version(settings, d, SRV, 1)
     assert not (tr.training / "Bajaga i Instruktori - Godine prolaze").exists()
 
 
 def test_dismiss_persists(tmp_path):
     settings, _, d = setup(tmp_path)
-    cloud = Cloud({None: [page([version(1)])]})
+    cloud = Cloud([page([version(1)])])
     pull(cloud, d)
     dismiss(d, SRV, 1)
     assert items(settings, cloud, d)[0]["stanje"] == "odbaceno"

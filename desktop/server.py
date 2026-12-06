@@ -304,7 +304,7 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
         @app.post("/api/zajednica/{vid}/uvezi")
         def community_import(vid: int):
             try:
-                ref = zajednica.import_version(app.state.settings, zdir, vid)
+                ref = zajednica.import_version(app.state.settings, zdir, oblak.server, vid)
             except KeyError:
                 raise HTTPException(404, "Te verzije nema u povučenim izmjenama") from None
             except ValueError as e:

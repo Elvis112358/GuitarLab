@@ -1,8 +1,10 @@
 """Admin izvoz za trening: javne verzije (s tekstom) i ispravke korisnika koji nisu isključili korištenje za trening.
 
 Sve odavde je samo potencijalna referenca: u ground_truth ulazi tek kad je Elvis pregleda u admin programu.
-Straničenje: kursor je pomak u jednoj listi (prvo verzije, pa ispravke), nad istim redoslijedom; „do“ je najnovije
-vrijeme u cijelom skupu za dati „od“, pa ga program pamti za sljedeće povlačenje.
+Redoslijed je redom izmjena (vrijeme, vrsta, id), a kursor je ključ zadnje poslate stavke: izmijenjena verzija ide
+na kraj, pa se usred povlačenja ništa ne preskoči, a program kursor čuva za sljedeće povlačenje. Zadnja stranica
+(„vise“: false) nosi i „aktivne“: sve verzije i ispravke koje sada smiju u izvoz, s glasovima i TRUSTED, da program
+obriše iz keša ono što je korisnik isključio ili sakrio i osvježi poredak.
 """
 from datetime import datetime, timezone
 
@@ -32,12 +34,25 @@ def _since(od: str | None) -> datetime | None:
         raise HTTPException(400, "od mora biti ISO vrijeme (npr. 2026-12-06T10:00:00+00:00)")
 
 
-def _offset(kursor: str | None) -> int:
+KINDS = ("v", "c")
+
+
+def _key(t: datetime, kind: str, i: int) -> tuple:
+    return (_utc(t), KINDS.index(kind), i)
+
+
+def _kursor(kursor: str | None) -> tuple | None:
     if kursor is None:
-        return 0
-    if not kursor.isdigit():
+        return None
+    try:
+        t, kind, i = kursor.rsplit("|", 2)
+        return (_utc(datetime.fromisoformat(t)), KINDS.index(kind), int(i))
+    except ValueError:
         raise HTTPException(400, "Neispravan kursor")
-    return int(kursor)
+
+
+def _kursor_text(key: tuple) -> str:
+    return f"{key[0].isoformat()}|{KINDS[key[1]]}|{key[2]}"
 
 
 def _who(u: User) -> dict:
@@ -64,30 +79,34 @@ def izvoz(od: str | None = None, kursor: str | None = None, limit: int = LIMIT,
           admin: User = Depends(require_admin), db: Session = Depends(get_db)):
     if not 1 <= limit <= MAX_LIMIT:
         raise HTTPException(400, f"limit mora biti 1–{MAX_LIMIT}")
-    since, start = _since(od), _offset(kursor)
-    fresh = (lambda t: since is None or _utc(t) > since)
+    since, after = _since(od), _kursor(kursor)
 
     rows = db.execute(select(Version, User).join(User, User.id == Version.owner_id)
                       .where(Version.javno.is_(True), User.salje_ispravke.is_(True))).all()
-    versions = [(v, u, votes(db, "verzija", v.id)) for v, u in rows if fresh(v.updated)]
-    versions.sort(key=lambda x: (not x[1].trusted, -x[2], -_utc(x[0].updated).timestamp(), x[0].id))
-
     crows = db.execute(select(Correction, User).join(User, User.id == Correction.user_id)
                        .where(User.salje_ispravke.is_(True))).all()
-    corrections = [(c, u) for c, u in crows if fresh(c.created)]
-    corrections.sort(key=lambda x: (not x[1].trusted, -_utc(x[0].created).timestamp(), x[0].id))
-
     by_version: dict[int, list[int]] = {}
-    for c, _ in corrections:
+    for c, _ in sorted(crows, key=lambda x: x[0].id):
         if c.version_id is not None:
             by_version.setdefault(c.version_id, []).append(c.id)
 
-    times = [_utc(v.updated) for v, _, _ in versions] + [_utc(c.created) for c, _ in corrections]
-    items = [("v", x) for x in versions] + [("c", x) for x in corrections]
-    page = items[start:start + limit]
-    out_v = [_version(db, x[0], x[1], by_version.get(x[0].id, [])) for k, x in page if k == "v"]
-    out_c = [_correction(x[0], x[1]) for k, x in page if k == "c"]
-    nxt = start + limit
-    return {"verzije": out_v, "ispravke": out_c,
-            "do": max(times).isoformat() if times else (since.isoformat() if since else None),
-            "kursor": str(nxt) if nxt < len(items) else None}
+    items = [(_key(v.updated, "v", v.id), v, u) for v, u in rows] +             [(_key(c.created, "c", c.id), c, u) for c, u in crows]
+    if after is not None:
+        items = [x for x in items if x[0] > after]
+    elif since is not None:
+        items = [x for x in items if x[0][0] > since]
+    items.sort(key=lambda x: x[0])
+    page, more = items[:limit], len(items) > limit
+
+    out_v = [_version(db, x, u, by_version.get(x.id, [])) for key, x, u in page if key[1] == 0]
+    out_c = [_correction(x, u) for key, x, u in page if key[1] == 1]
+    last = page[-1][0] if page else after
+    out = {"verzije": out_v, "ispravke": out_c, "vise": more,
+           "kursor": _kursor_text(last) if last else kursor,
+           "do": last[0].isoformat() if last else (since.isoformat() if since else None)}
+    if not more:
+        out["aktivne"] = {
+            "verzije": [{"id": v.id, "revizija": v.revizija, "glasova": votes(db, "verzija", v.id), "trusted": u.trusted}
+                        for v, u in sorted(rows, key=lambda x: x[0].id)],
+            "ispravke": sorted(c.id for c, _ in crows)}
+    return out
