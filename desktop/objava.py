@@ -207,29 +207,37 @@ def published(ref: SongRef, oblak) -> dict | None:
     return st
 
 
-def _remember(ref: SongRef, oblak, vid: int, rev: int, javno: bool, tekst_javno: bool, doc: dict) -> None:
-    from desktop.potvrdjene import doc_hash
+def _remember(ref: SongRef, oblak, vid: int, rev: int, javno: bool, tekst_javno: bool, doc_h: str | None,
+              meta_h: str | None) -> None:
     from desktop.preuzimanje import replace_file
 
     ref.work_dir.mkdir(parents=True, exist_ok=True)
     tmp = ref.work_dir / (STATE + ".tmp")
     tmp.write_text(json.dumps({"server": oblak.server, "email": oblak.status().get("email"), "version_id": vid,
                                "revizija": rev, "javno": javno, "tekst_javno": tekst_javno,
-                               "doc_hash": doc_hash(doc)}), encoding="utf-8")
+                               "doc_hash": doc_h, "meta_hash": meta_h}), encoding="utf-8")
     replace_file(tmp, ref.work_dir / STATE)
+
+
+def version_meta(p: dict, javno: bool, tekst_javno: bool) -> dict:
+    """Postavke verzije (PATCH): vidljivost, tonalitet, tempo, taktovi i YouTube link."""
+    return {"javno": javno, "tekst_javno": tekst_javno, "tonalitet": p["tonalitet"], "bpm": p["bpm"],
+            "beat_map": p["beat_map"], "youtube": p["youtube"]}
 
 
 def publish(oblak, ref: SongRef, javno: bool, tekst_javno: bool, web_url: str | None) -> dict:
     """Prva objava pravi verziju, sljedeća novu reviziju; novija revizija na serveru → OblakError 409.
 
-    Stanje se pamti odmah poslije primljene revizije, prije ostalih izmjena, da prekid ne zaključa pjesmu."""
+    Revizija se pamti odmah poslije PUT-a (da prekid ne zaključa pjesmu), ali postavke (meta_hash) tek kad PATCH
+    prođe: ako padne, pjesma i dalje čeka objavu potvrđenih (tada ide samo update_settings)."""
     from desktop.oblak import OblakError
+    from desktop.potvrdjene import doc_hash
 
     p = song_payload(ref)
     if not p["youtube"]:
         raise ObjavaError("Dodaj YouTube link snimka: po njemu se zna koja je tačno verzija pjesme")
-    meta = {"javno": javno, "tekst_javno": tekst_javno, "tonalitet": p["tonalitet"], "bpm": p["bpm"],
-            "beat_map": p["beat_map"], "youtube": p["youtube"]}
+    meta = version_meta(p, javno, tekst_javno)
+    doc_h = doc_hash(p["doc"])
     st = published(ref, oblak)
     if st:
         vid = st["version_id"]
@@ -244,12 +252,26 @@ def publish(oblak, ref: SongRef, javno: bool, tekst_javno: bool, web_url: str | 
                 raise
             st = None  # verzija je obrisana na serveru: nova objava
         else:
-            _remember(ref, oblak, vid, rev, st.get("javno", javno), st.get("tekst_javno", tekst_javno), p["doc"])
+            _remember(ref, oblak, vid, rev, st.get("javno", javno), st.get("tekst_javno", tekst_javno), doc_h,
+                      st.get("meta_hash"))
             oblak.request("PATCH", f"/api/versions/{vid}", meta)
     if not st:
         r = oblak.request("POST", "/api/versions", {"naziv": p["naziv"], "izvodjac": p["izvodjac"],
                                                      "doc": p["doc"], **meta})
         vid, rev = r["id"], r["revizija"]
-    _remember(ref, oblak, vid, rev, javno, tekst_javno, p["doc"])
+    _remember(ref, oblak, vid, rev, javno, tekst_javno, doc_h, doc_hash(meta))
     return {"version_id": vid, "revizija": rev, "javno": javno, "tekst_javno": tekst_javno,
             "url": f"{web_url.rstrip('/')}/#/verzija/{vid}" if web_url else None, "upozorenja": p["upozorenja"]}
+
+
+def update_settings(oblak, ref: SongRef, javno: bool, tekst_javno: bool) -> None:
+    """Samo postavke objavljene verzije (vidljivost, link, taktovi), bez nove revizije: doc je već na serveru."""
+    from desktop.potvrdjene import doc_hash
+
+    st = published(ref, oblak)
+    if st is None:
+        raise ObjavaError("Pjesma još nije objavljena")
+    p = song_payload(ref)
+    meta = version_meta(p, javno, tekst_javno)
+    oblak.request("PATCH", f"/api/versions/{st['version_id']}", meta)
+    _remember(ref, oblak, st["version_id"], st["revizija"], javno, tekst_javno, st.get("doc_hash"), doc_hash(meta))

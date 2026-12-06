@@ -41,8 +41,8 @@ class Cloud:
     """Lažni server: nove verzije dobijaju id 10, 11…; verzija 9 ima noviju reviziju na serveru (409)."""
     server = SRV
 
-    def __init__(self):
-        self.next_id, self.calls = 10, []
+    def __init__(self, patch_fails=False):
+        self.next_id, self.calls, self.patch_fails, self.bodies = 10, [], patch_fails, []
 
     def status(self):
         return {"server": SRV, "prijavljen": True, "ime": "Elvis", "email": "elvis@example.com"}
@@ -50,6 +50,9 @@ class Cloud:
     def request(self, method, path, body=None):
         from desktop.oblak import OblakError
         self.calls.append((method, path))
+        self.bodies.append(body)
+        if method == "PATCH" and self.patch_fails:
+            raise OblakError(503, "YouTube trenutno ne odgovara")
         if method == "POST":
             self.next_id += 1
             return {"id": self.next_id - 1, "revizija": 1}
@@ -139,3 +142,46 @@ def test_routes_only_for_admin(tmp_path, srv):
     c, _ = program(tmp_path, srv, "korisnik")
     with c:
         assert c.get("/api/potvrdjene").status_code == 404
+
+
+def only_ok(tmp_path):
+    src = Source("moje", "Moje pjesme", tmp_path / "pjesme", tmp_path / "work", tmp_path / "gt")
+    ref = add_song(src, "Smak - Ljudi nije fer")
+    return Settings([src], "moje"), ref
+
+
+def test_private_confirmed_song_becomes_public_without_new_revision(tmp_path):
+    """I3: ista pjesma ranije objavljena privatno (Objavi) → Objavi potvrđene je pravi javnom, bez prazne revizije."""
+    from desktop.objava import publish
+    settings, ref = only_ok(tmp_path)
+    cloud = Cloud()
+    publish(cloud, ref, False, False, None)
+    assert pending(settings, cloud)["za_azuriranje"] == 1
+    cloud.calls.clear()
+    r = publish_confirmed(settings, cloud, None)
+    assert r["azurirano"] == [ref.folder]
+    assert [m for m, _ in cloud.calls] == ["PATCH"]
+    assert cloud.bodies[-1]["javno"] is True and cloud.bodies[-1]["tekst_javno"] is True
+    assert pending(settings, cloud)["za_azuriranje"] == 0
+
+
+def test_failed_settings_update_keeps_song_pending(tmp_path):
+    """I3: PUT prošao, PATCH (javno, link) pao → pjesma i dalje čeka objavu, ne „bez izmjena“."""
+    settings, ref = only_ok(tmp_path)
+    mark_published(ref, 5)
+    r = publish_confirmed(settings, Cloud(patch_fails=True), None)
+    assert r["greske"] and r["greske"][0]["pjesma"] == ref.folder
+    cloud = Cloud()
+    assert pending(settings, cloud)["za_azuriranje"] == 1
+    assert publish_confirmed(settings, cloud, None)["azurirano"] == [ref.folder]
+    assert [m for m, _ in cloud.calls] == ["PATCH"]  # doc je već na serveru
+
+
+def test_changed_youtube_link_is_sent(tmp_path):
+    settings, ref = only_ok(tmp_path)
+    cloud = Cloud()
+    publish_confirmed(settings, cloud, None)
+    write_izvor(ref, youtube="https://youtu.be/abcdefghijk")
+    assert pending(settings, cloud)["za_azuriranje"] == 1
+    publish_confirmed(settings, cloud, None)
+    assert cloud.bodies[-1]["youtube"] == "https://youtu.be/abcdefghijk"

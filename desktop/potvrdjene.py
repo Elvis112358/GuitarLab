@@ -7,7 +7,7 @@ import unicodedata
 
 from desktop.izvor import read_izvor
 from desktop.library import SongRef, _read, list_songs, split_title
-from desktop.objava import ObjavaError, publish, published, song_payload
+from desktop.objava import ObjavaError, publish, published, song_payload, update_settings, version_meta
 from desktop.settings import Settings
 
 MJERNE = frozenset({"jos uvek seca me sve na tebe"})  # normalizovani nazivi pjesama samo za mjerenje (CLAUDE.md)
@@ -35,19 +35,22 @@ def confirmed_songs(settings: Settings) -> list[SongRef]:
 
 
 def _state(ref: SongRef, oblak) -> tuple[str, dict | None]:
-    """nova | za_azuriranje | bez_izmjena | bez_linka; ObjavaError ako pjesma nema analize."""
+    """nova | za_azuriranje (doc) | postavke (doc isti, a vidljivost, link ili taktovi ne) | bez_izmjena | bez_linka;
+    ObjavaError ako pjesma nema analize."""
     if not read_izvor(ref).get("youtube"):
         return "bez_linka", None
     st = published(ref, oblak)
     if st is None:
         return "nova", None
-    h = doc_hash(song_payload(ref)["doc"])
-    return ("bez_izmjena" if st.get("doc_hash") == h else "za_azuriranje"), st
+    p = song_payload(ref)
+    if st.get("doc_hash") != doc_hash(p["doc"]):
+        return "za_azuriranje", st
+    return ("bez_izmjena" if st.get("meta_hash") == doc_hash(version_meta(p, True, True)) else "postavke"), st
 
 
 def pending(settings: Settings, oblak) -> dict:
     out = {"nove": 0, "za_azuriranje": 0, "bez_linka": 0}
-    key = {"nova": "nove", "za_azuriranje": "za_azuriranje", "bez_linka": "bez_linka"}
+    key = {"nova": "nove", "za_azuriranje": "za_azuriranje", "postavke": "za_azuriranje", "bez_linka": "bez_linka"}
     for ref in confirmed_songs(settings):
         try:
             s, _ = _state(ref, oblak)
@@ -69,7 +72,10 @@ def publish_confirmed(settings: Settings, oblak, web_url: str | None) -> dict:
             if s in ("bez_linka", "bez_izmjena"):
                 out[s].append(ref.folder)
                 continue
-            publish(oblak, ref, True, True, web_url)
+            if s == "postavke":
+                update_settings(oblak, ref, True, True)
+            else:
+                publish(oblak, ref, True, True, web_url)
             out["objavljeno" if s == "nova" else "azurirano"].append(ref.folder)
         except OblakError as e:
             if e.status == 409:
