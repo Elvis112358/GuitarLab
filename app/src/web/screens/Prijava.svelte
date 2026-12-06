@@ -54,6 +54,7 @@
   {:else}
     <p class="muted">Nalog treba za objavu verzija, saradnju, prijedloge i glasanje. Čitanje akorada radi i bez prijave.</p>
     <div bind:this={slot} class="gis"></div>
+    <p class="muted"><a href="/privatnost.html">Šta čuvamo o tebi (privatnost)</a></p>
   {/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
 </section>

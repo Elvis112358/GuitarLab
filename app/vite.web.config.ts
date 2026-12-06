@@ -12,7 +12,7 @@ export default defineConfig({
   plugins: [svelte()],
   root: `${root}web`,
   envDir: root,
-  publicDir: false,
+  publicDir: `${root}web/public`,  // statične stranice (privatnost.html) idu u dist-web kakve jesu
   resolve: { alias: { "/src": `${root}src` } },
   server: { port: 5174, strictPort: true, fs: { allow: [root] } },
   build: { outDir: `${root}dist-web`, emptyOutDir: true },

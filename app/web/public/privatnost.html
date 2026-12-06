@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="bs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GuitarLab: privatnost</title>
+  <style>
+    body { margin: 0; background: #121819; color: #F2EADB; font: 16px/1.6 system-ui, sans-serif; }
+    main { max-width: 720px; margin: 0 auto; padding: 32px 20px 64px; }
+    h1 { font-size: 30px; letter-spacing: .06em; text-transform: uppercase; margin: 0 0 4px; }
+    h2 { font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: #A3AFAB; margin: 32px 0 8px; }
+    p, li { color: #F2EADB; }
+    .muted { color: #A3AFAB; }
+    a { color: #FF8A3D; }
+  </style>
+</head>
+<body>
+<main>
+  <p><a href="/">← GuitarLab</a></p>
+  <h1>Privatnost</h1>
+  <p class="muted">Važi od 6. decembra 2026.</p>
+
+  <p>GuitarLab je aplikacija za gitariste: akordi s tekstom, Zajednica, prijedlozi i saradnja. Čitanje akorada radi
+  bez naloga; nalog treba samo za objavu, prijedloge, komentare, glasove i kolekcije.</p>
+
+  <h2>Šta čuvamo</h2>
+  <ul>
+    <li><strong>Nalog:</strong> pri prijavi Googleom dobijamo samo tvoj Google ID, email i ime. Lozinku nikad ne vidimo.</li>
+    <li><strong>Ono što objaviš ili napišeš:</strong> verzije pjesama (akordi, tekst, taktovi, tonalitet, tempo, YouTube
+      link ako ga dodaš), revizije, prijedlozi, komentari, glasovi, kolekcije, kolaboratori i obavještenja.</li>
+    <li><strong>Ispravke za učenje modela:</strong> kad ispraviš akorde ili vremena u programu, šalje se ispravka s
+      „otiskom“ zvuka (12 brojeva po trenutku i bas), iz kojeg se pjesma ne može vratiti. To možeš isključiti u
+      postavkama naloga.</li>
+    <li><strong>Tehnički zapisi:</strong> server bilježi zahtjeve (vrijeme, adresa, putanja) radi rada i sigurnosti;
+      hosting ih čuva kratko.</li>
+  </ul>
+
+  <h2>Šta ne čuvamo</h2>
+  <ul>
+    <li><strong>Audio:</strong> mp3, wav i izdvojene trake nikad ne idu na server ni drugim korisnicima. Ostaju na tvom
+      računaru.</li>
+    <li>Nema reklama, praćenja ni kolačića za analitiku. Podatke ne prodajemo i ne dijelimo radi oglašavanja.</li>
+  </ul>
+
+  <h2>U pregledniku</h2>
+  <p>Preglednik čuva token prijave (localStorage), da ostaneš prijavljen, i port programa na računaru ako ga povežeš.
+  Odjava briše token.</p>
+
+  <h2>Ko vidi tvoje podatke</h2>
+  <p>Javne verzije, komentari i tvoje ime uz njih vide svi. Privatne verzije vidiš ti i kolaboratori koje pozoveš.
+  Email ne prikazujemo drugim korisnicima (vidi ga samo administrator pri pregledu ispravki); kolaboratora pozivaš
+  po emailu koji već znaš. Server i baza su na Railwayu (Evropska unija), web na Cloudflare Pages.</p>
+
+  <h2>Brisanje</h2>
+  <p>Za brisanje naloga i svih podataka ili za pitanja otvori zahtjev na
+  <a href="https://github.com/Elvis112358/GuitarLab/issues">GitHubu</a> (bez ličnih podataka u tekstu), pa ti se
+  javljamo. Pristup aplikaciji možeš opozvati i u Google nalogu (Sigurnost → Aplikacije trećih strana).</p>
+</main>
+</body>
+</html>
