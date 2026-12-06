@@ -15,6 +15,13 @@ export interface NoteWin { now: Note[]; next: Note[] }
 
 export const noteName = (p: number): string => NAMES[((p % 12) + 12) % 12];
 
+/** Koliko pragova crtati: 15 kao na platnu, a više ako analiza stavi note iznad (engine ide do max_fret, 17). */
+export function neckFrets(layers: Note[][], min = 15): number {
+  let max = min;
+  for (const ns of layers) for (const n of ns) if (n.fret > max) max = n.fret;
+  return max;
+}
+
 export function chordTones(label: string): { root: number; tones: number[] } | null {
   const c = parseChord(label);
   if (!c) return null;

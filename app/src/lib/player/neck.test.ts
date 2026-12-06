@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { chordHint, chordTones, neckAria, neckMarks, noteHint, noteName, noteWindow } from "./neck";
+import { chordHint, chordTones, neckAria, neckFrets, neckMarks, noteHint, noteName, noteWindow } from "./neck";
 
 const note = (s: number, e: number, gp: number, str: number, fret: number) => ({ s, e, p: gp, gp, str, fret });
 
@@ -64,4 +64,11 @@ test("opisi", () => {
   expect(neckAria("bas", null, { now: [], next: [note(1, 2, 69, 4, 10), note(2, 3, 61, 4, 2)] }))
     .toBe("Vrat gitare, bas: pauza, slijede A i C#");
   expect(neckAria("bas", null, { now: [], next: [] })).toBe("Vrat gitare, bas: nema tona");
+});
+
+test("neckFrets: najmanje 15 pragova, a više kad analiza ima visoke note (engine ide do 17.)", () => {
+  expect(neckFrets([[], []])).toBe(15);
+  expect(neckFrets([[note(0, 1, 64, 5, 12)], [note(0, 1, 40, 0, 3)]])).toBe(15);
+  expect(neckFrets([[note(0, 1, 81, 5, 17)], []])).toBe(17);
+  expect(neckFrets([[], [note(0, 1, 80, 5, 16)]])).toBe(16);
 });

@@ -41,7 +41,7 @@ Faza 4 je vrat gitare, tab i fokus mod odgodila („Šta nije u ovoj fazi“), a
 Uzimaju se i kad akordi dolaze iz provjerenog nacrta (`ground_truth`). Bez `analysis.json` sve tri liste su prazne. `PlayerData` u `app/src/lib/types.ts` dobija ista polja.
 
 ### Vrat gitare (`Fretboard.svelte`, SVG)
-Izgled kao na platnu (`Main`): 6 žica, niska E dolje i visoka e gore, nazivi žica lijevo, pragovi 0–15, oznake na 3, 5, 7, 9, 12 (dvostruka) i 15, drvo #3A2318.
+Izgled kao na platnu (`Main`): 6 žica, niska E dolje i visoka e gore, nazivi žica lijevo, pragovi 0–15 (do 17. ako analiza ima note iznad 15. praga, jer engine ide do `max_fret` 17; izmjena nakon završnog pregleda), oznake na 3, 5, 7, 9, 12 (dvostruka), 15 i 17, drvo #3A2318.
 - **Akordi:** hvat trenutnog akorda iz `shapeFor` (isti kao dijagram na kartici), puni krugovi, korijen kao kvadrat, × za žicu koja ne svira. Ostali tonovi akorda na vratu (0–15) su obrisi. Tonovi akorda se računaju iz oznake: korijen i vrsta (dur, mol, 7, m7, maj7; nepoznata vrsta → samo dur ili mol trozvuk prema oznaci). Akord bez hvata u `shapeFor` prikazuje samo obrise tonova, a korijene kao kvadrat. `N` i `X` ostavljaju vrat prazan.
 - **Melodija** (narandžasta #FF8A3D) i **Bas** (cijan #4FC3D9): puni krug s nazivom tona za svaku notu koja sada zvuči, obrisi s brojem 1 i 2 za sljedeće dvije note. U pauzi između nota nema punog kruga, a sljedeće note su i dalje označene.
 - Sloj bez podataka (prazna lista) pokazuje natpis „Analiza nema melodiju za ovu pjesmu“ (odnosno bas), uz dugme Analiziraj ako `analysis.json` ne postoji.

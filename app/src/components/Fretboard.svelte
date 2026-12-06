@@ -1,20 +1,21 @@
 <script lang="ts">
-  // Vrat gitare (0–15. prag) s jednim slojem: hvat akorda i tonovi akorda, ili note melodije/basa koje sada zvuče
+  // Vrat gitare (0–15. prag, više kad analiza ima visoke note) s jednim slojem: hvat akorda i tonovi akorda, ili note melodije/basa koje sada zvuče
   // i sljedeće dvije. Mjere kao na platnu (Main): niska E dolje, visoka e gore. Pozicije nota dolaze iz analize.
   import type { Layer } from "../lib/types";
   import { neckAria, neckMarks, noteName, type NoteWin } from "../lib/player/neck";
   import { layerDef } from "../lib/player/layers";
   import { shapeFor } from "../lib/player/shapes";
 
-  let { layer, chord, win }: { layer: Layer; chord: string | null; win: NoteWin } = $props();
+  let { layer, chord, win, frets = 15 }: { layer: Layer; chord: string | null; win: NoteWin; frets?: number } = $props();
 
-  const FRETS = 15, X0 = 52, W = 1136;
+  const X0 = 52, W = 1136;
+  const FRETS = $derived(frets);
   const OPEN = [40, 45, 50, 55, 59, 64];
   const NAMES = ["E", "A", "D", "G", "B", "e"];
   const fretX = (f: number) => X0 + (W * (1 - 2 ** (-f / 12))) / (1 - 2 ** (-FRETS / 12));
   const noteX = (f: number) => (f === 0 ? 30 : (fretX(f - 1) + fretX(f)) / 2);
   const strY = (s: number) => 196 - 34 * s;
-  const DOTS = [3, 5, 7, 9, 15];
+  const DOTS = $derived([3, 5, 7, 9, 15, 17].filter((f) => f <= FRETS));
 
   const marks = $derived(layer === "akordi" && chord ? neckMarks(chord, FRETS) : []);
   const barre = $derived.by(() => {
@@ -37,7 +38,7 @@
   {#each Array.from({ length: FRETS }, (_, i) => i + 1) as f}
     <line x1={fretX(f)} x2={fretX(f)} y1="14" y2="208" stroke="#8F9996" stroke-width="2" />
   {/each}
-  {#each [1, 3, 5, 7, 9, 12, 15] as f}
+  {#each [1, 3, 5, 7, 9, 12, 15, 17].filter((f) => f <= FRETS) as f}
     <text x={noteX(f)} y="224" text-anchor="middle" font-size="13" fill="var(--muted)">{f}</text>
   {/each}
   {#each NAMES as n, s}

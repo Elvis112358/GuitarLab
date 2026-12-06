@@ -21,7 +21,7 @@
   import Tab from "../components/Tab.svelte";
   import Fokus from "../components/Fokus.svelte";
   import { downbeatPhase } from "../lib/player/beats";
-  import { noteWindow } from "../lib/player/neck";
+  import { neckFrets, noteWindow } from "../lib/player/neck";
   import { layerEmpty, layerNotes } from "../lib/player/layers";
   import { loadView, saveView } from "../lib/player/view";
 
@@ -59,6 +59,8 @@
   $effect(() => saveView(view));
   const notes = $derived(data ? layerNotes(view.layer, data) : []);
   const win = $derived(noteWindow(notes, time));
+  // isti broj pragova za sve slojeve pjesme, da se vrat ne mijenja pri prebacivanju
+  const frets = $derived(data ? neckFrets([data.notes, data.bass]) : 15);
   const empty = $derived(data ? layerEmpty(view.layer, data) : null);
   let focus = $state(false);
   const phase = $derived(data ? downbeatPhase(data.beats, chords.map((c) => c.s)) : 0);
@@ -211,7 +213,7 @@
             {#if !data.analiza}<button class="btn" type="button" onclick={() => job("analiza")}>Analiziraj</button>{/if}
           </div>
         {:else}
-          <Fretboard layer={view.layer} chord={nn.now?.c ?? null} {win} />
+          <Fretboard layer={view.layer} chord={nn.now?.c ?? null} {win} frets={frets} />
         {/if}
       {/if}
     </section>
