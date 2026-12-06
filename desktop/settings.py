@@ -27,6 +27,12 @@ DEFAULT = {
     ],
     "default_source": "moje",
 }
+# korisnička verzija: samo svoje pjesme (trake i analiza u istom folderu kao mp3)
+USER_DEFAULT = {
+    "sources": [{"key": "moje", "name": "Moje pjesme", "training": "~/Documents/GuitarLab",
+                 "work": "~/Documents/GuitarLab", "gt": "ground_truth"}],
+    "default_source": "moje",
+}
 _SOURCE_KEYS = {"key", "name", "training", "work", "gt"}
 
 
@@ -35,11 +41,11 @@ def _path(value: str, root: Path) -> Path:
     return p if p.is_absolute() else Path(root) / p
 
 
-def load_settings(path: Path, root: Path) -> Settings:
+def load_settings(path: Path, root: Path, default: dict = DEFAULT) -> Settings:
     """guitarlab.json; bez njega podrazumijevani izvori. Relativne putanje su u odnosu na root, ~ je home."""
     import json
 
-    raw = json.loads(Path(path).read_text(encoding="utf-8")) if Path(path).exists() else DEFAULT
+    raw = json.loads(Path(path).read_text(encoding="utf-8")) if Path(path).exists() else default
     extra = set(raw) - {"sources", "default_source"}
     if extra:
         raise ValueError(f"Nepoznat ključ u podešavanjima: {sorted(extra)}")

@@ -14,7 +14,9 @@ from desktop.library import (STEMS, SongRef, audio_file, list_songs, resolve, sa
                              unique_folder)
 from desktop.player import SERVED_STEMS, player_data
 from desktop.review import make_router
+from desktop.runtime import NeedModels, Runtime, detect
 from desktop.settings import Settings
+from desktop.sistem import Sistem, SistemError
 from engine.config import AnalysisConfig
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -36,10 +38,27 @@ class AppFiles(StaticFiles):
         return r
 
 
+def launch_detached(argv: list[str]) -> None:
+    """Pokrene instalaciju nove verzije odvojeno od programa (program se odmah zatim gasi)."""
+    import subprocess
+    import sys
+
+    flags = {}
+    if sys.platform == "win32":
+        flags["creationflags"] = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+    else:
+        flags["start_new_session"] = True
+    subprocess.Popen(argv, close_fds=True, **flags)
+
+
 def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int = 47800,
                dist: Path | None = None, *, max_upload: int = MAX_UPLOAD,
-               jobs: JobQueue | None = None) -> FastAPI:
-    jobs = jobs or JobQueue(ROOT)
+               jobs: JobQueue | None = None, runtime: Runtime | None = None, launcher=launch_detached) -> FastAPI:
+    rt = runtime or detect(ROOT)
+    if jobs is None:
+        from desktop.jobs import make_commands
+        jobs = JobQueue(ROOT, commands=make_commands(rt), path_dirs=rt.path_dirs)
+    sistem = Sistem(rt, jobs)
 
     @asynccontextmanager
     async def lifespan(app):
@@ -50,6 +69,9 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
     app.state.jobs = jobs
     app.state.settings = settings
     app.state.cfg = cfg or AnalysisConfig()
+    app.state.runtime = rt
+    app.state.sistem = sistem
+    app.state.shutdown = lambda: None  # __main__ postavi gašenje servera (poslije pokretanja instalacije)
 
     @app.exception_handler(StarletteHTTPException)
     async def _http_error(request, exc):  # greške uvijek kao {"error": ...}
@@ -62,6 +84,32 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
 
     @app.post("/api/ping")
     def ping_post():
+        return {"ok": True}
+
+    @app.get("/api/info")
+    def info(osvjezi: int = 0):
+        if osvjezi:
+            sistem.refresh()
+        return sistem.info()
+
+    def system_action(fn):
+        try:
+            return fn()
+        except SistemError as e:
+            raise HTTPException(e.status, str(e))
+
+    @app.post("/api/modeli/preuzmi")
+    def models_download():
+        return system_action(lambda: sistem.start_models().to_dict())
+
+    @app.post("/api/program/preuzmi")
+    def program_download():
+        return system_action(lambda: sistem.start_program().to_dict())
+
+    @app.post("/api/program/instaliraj")
+    def program_install():
+        system_action(lambda: sistem.install(launcher))
+        app.state.shutdown()
         return {"ok": True}
 
     def song(song_id: str) -> SongRef:
@@ -91,6 +139,8 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
         ref = song(song_id)
         try:
             return jobs.submit(str(body.get("vrsta")), ref).to_dict()
+        except NeedModels as e:
+            raise HTTPException(409, str(e))
         except (ValueError, FileNotFoundError) as e:
             raise HTTPException(400, str(e))
 
@@ -157,7 +207,8 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
     def player(song_id: str):
         return player_data(song(song_id))
 
-    app.include_router(make_router(app.state))
+    if not rt.korisnik:  # pregled akorada i ground truth su samo Elvisovi
+        app.include_router(make_router(app.state))
 
     dist = DIST if dist is None else Path(dist)
     if (dist / "index.html").exists():

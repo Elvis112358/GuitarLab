@@ -1,6 +1,7 @@
 """Trake za gitariste: gitara iz modela za gitaru (becruily MelBand-RoFormer), ostalo iz Demucsa.
 
   .venv-sep\\Scripts\\python -m tools.razdvoji "<pjesma>" ["<pjesma>" ...] [--training training/batch2] [--work work/batch2]
+      [--models <folder s modelima>]   (bez becruily fajlova u tom folderu gitaru daje Demucs: korisnička verzija)
 
 1. htdemucs_6s razdvoji cijelu pjesmu. Iz njegove gitarske trake se vidi koliko gitare ima (udio energije).
 2. Ako je gitara glavni instrument (udio ≥ GUITAR_MAIN, Elvis 2026-12-05), becruily iz cijele pjesme izdvoji
@@ -77,6 +78,11 @@ def _audio(folder: Path) -> Path:
     if not found:
         raise FileNotFoundError(f"Nema audio fajla (mp3 ili wav) u {folder}")
     return found[0]
+
+
+def has_guitar_model() -> bool:
+    """becruily je samo kod Elvisa (nema licencu za korisnike); bez njega gitaru daje Demucs."""
+    return (MODELS / GUITAR_CKPT).is_file() and (MODELS / GUITAR_YAML).is_file()
 
 
 def _separator(out: Path, local: tuple[str, str] | None = None):
@@ -162,7 +168,7 @@ def separate_song(song: str, training: Path, work: Path, progress=None) -> tuple
     full, sr = _step(progress, "demucs6s", lambda: _read(_run(sep_dir / "demucs6s", audio)))
     share = guitar_share(full)
     info = {"guitar_share": round(share, 4), "threshold": GUITAR_MAIN}
-    if share >= GUITAR_MAIN:
+    if share >= GUITAR_MAIN and has_guitar_model():
         g = _step(progress, "becruily_guitar", lambda: _run(sep_dir / "becruily_guitar", audio, (GUITAR_CKPT, GUITAR_YAML)))
         rest, _ = _step(progress, "becruily_demucs6s", lambda: _read(_run(sep_dir / "becruily_demucs6s", g["other"])))
         guitar, sr = sf.read(str(g["guitar"]), dtype="float32")
@@ -172,6 +178,8 @@ def separate_song(song: str, training: Path, work: Path, progress=None) -> tuple
         n = min(len(a) for a in full.values())
         stems = {k: a[:n] for k, a in full.items()}
         info["guitar_model"] = "htdemucs_6s"
+        if share >= GUITAR_MAIN:
+            info["becruily"] = "nema modela"
     out = work / song / OUT_DIR
 
     def save():
@@ -188,14 +196,18 @@ def separate_song(song: str, training: Path, work: Path, progress=None) -> tuple
 
 
 def main(argv=None) -> int:
+    global MODELS
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(prog="python -m tools.razdvoji", description="Trake za gitariste")
     ap.add_argument("songs", nargs="+")
     ap.add_argument("--training", type=Path, default=Path("training"))
     ap.add_argument("--work", type=Path, default=Path("work"))
+    ap.add_argument("--models", type=Path, help=f"folder s modelima (zadano {MODELS})")
     ap.add_argument("--progress", action="store_true", help="JSON redovi napretka na stdout")
     a = ap.parse_args(argv)
+    if a.models:
+        MODELS = a.models
     report = (lambda korak, gotovo: print(json.dumps({"korak": korak, "gotovo": gotovo}), flush=True))         if a.progress else None
     failed = 0
     for song in a.songs:

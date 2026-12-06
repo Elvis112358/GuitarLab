@@ -17,9 +17,11 @@ from pathlib import Path
 from desktop.child import PARENT_ENV
 from desktop.envs import kill_tree, popen_kwargs, venv_python, watched
 from desktop.library import MARKER, STEMS, SongRef, stems_ready
+from desktop.runtime import NeedModels, Runtime
 
 KINDS = ("razdvajanje", "analiza", "priprema")
-LANE = {"razdvajanje": "teski", "analiza": "teski", "priprema": "laki"}
+SYSTEM_KINDS = ("modeli", "program")  # preuzimanja korisničke verzije, nisu vezana za pjesmu
+LANE = {"razdvajanje": "teski", "analiza": "teski", "priprema": "laki", "modeli": "laki", "program": "laki"}
 
 
 def commands_for(kind: str, ref: SongRef, root: Path) -> list[tuple[str, list[str]]]:
@@ -35,6 +37,34 @@ def commands_for(kind: str, ref: SongRef, root: Path) -> list[tuple[str, list[st
         return [("priprema", [sys.executable, "-m", "desktop.priprema", ref.folder, "--training", str(src.training),
                               "--work", str(src.work), "--gt", str(src.gt)])]
     raise ValueError(f"Nepoznata vrsta posla: {kind}")
+
+
+def make_commands(rt: Runtime):
+    """Komande poslova za način rada. Admin: kao commands_for. Korisnik: jedan Python, modeli iz manifesta,
+    parametri akorada iz preuzetog engine fajla; bez pripreme pregleda (to je samo za Elvisa)."""
+    if not rt.korisnik:
+        return commands_for
+
+    def commands(kind: str, ref: SongRef, root: Path) -> list[tuple[str, list[str]]]:
+        from desktop.modeli import engine_config
+
+        src = ref.source
+        py = str(rt.sep_python())
+        split = ("razdvajanje", [py, "-m", "tools.razdvoji", ref.folder, "--training", str(src.training),
+                                 "--work", str(src.work), "--models", str(rt.models), "--progress"])
+        if kind == "priprema":
+            raise ValueError("Pregled akorada nije dio korisničke verzije")
+        if kind not in ("razdvajanje", "analiza"):
+            raise ValueError(f"Nepoznata vrsta posla: {kind}")
+        cfg = engine_config(rt.models)
+        if cfg is None:
+            raise NeedModels("Prvo preuzmi modele za analizu")
+        if kind == "razdvajanje":
+            return [split]
+        chords = ("akordi", [py, "-m", "engine", "analyze-stems", str(ref.work_dir / STEMS), "--config", str(cfg)])
+        return [chords] if stems_ready(ref.work_dir) else [split, chords]
+
+    return commands
 
 
 def cleanup_unfinished(work_dir: Path) -> None:
@@ -78,8 +108,9 @@ class Job:
 
 
 class JobQueue:
-    def __init__(self, root: Path, commands=commands_for, popen=subprocess.Popen):
+    def __init__(self, root: Path, commands=commands_for, popen=subprocess.Popen, path_dirs=()):
         self.root, self.commands, self.popen = Path(root), commands, popen
+        self.path_dirs = tuple(str(p) for p in path_dirs)  # npr. ffmpeg iz instalacije
         self.jobs: list[Job] = []
         self.waiting = {lane: deque() for lane in ("teski", "laki")}
         self.cond = threading.Condition()
@@ -96,6 +127,21 @@ class JobQueue:
                 if j.song_id == ref.id and j.kind == kind and j.state in ("ceka", "radi"):
                     return j
             job = Job(ref.id, kind, self.commands(kind, ref, self.root), ref.work_dir)
+            self.jobs.append(job)
+            self.waiting[job.lane].append(job)
+            self.cond.notify_all()
+            return job
+
+    def submit_system(self, kind: str, commands: list[tuple[str, list[str]]], work_dir: Path) -> Job:
+        """Posao programa (preuzimanje modela ili nove verzije); ID „sistem:<vrsta>“, jedan u isto vrijeme."""
+        if kind not in SYSTEM_KINDS:
+            raise ValueError(f"Nepoznata vrsta posla: {kind}")
+        key = f"sistem:{kind}"
+        with self.cond:
+            for j in self.jobs:
+                if j.song_id == key and j.state in ("ceka", "radi"):
+                    return j
+            job = Job(key, kind, commands, Path(work_dir))
             self.jobs.append(job)
             self.waiting[job.lane].append(job)
             self.cond.notify_all()
@@ -158,6 +204,8 @@ class JobQueue:
 
     def _run(self, job: Job) -> None:
         env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"}
+        if self.path_dirs:
+            env["PATH"] = os.pathsep.join([*self.path_dirs, env.get("PATH", "")])
         for name, argv in job.commands:
             job.command, job.step, job.progress = name, name, 0.0
             err: list[str] = []
