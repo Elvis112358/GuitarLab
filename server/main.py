@@ -8,6 +8,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from server.auth import google_verifier
 from server.config import ServerSettings
 from server.db import Base, make_sessionmaker
+from server.youtube import youtube_verifier
 
 
 class BodyLimit:
@@ -36,14 +37,16 @@ class BodyLimit:
         return await self.app(scope, limited, send)
 
 
-def create_app(settings: ServerSettings, verify_google=google_verifier, create_tables: bool = True) -> FastAPI:
-    from server.routes import auth, collab, community, ispravke, versions
+def create_app(settings: ServerSettings, verify_google=google_verifier, create_tables: bool = True,
+               verify_youtube=youtube_verifier) -> FastAPI:
+    from server.routes import auth, collab, community, ispravke, izvoz, versions
 
     engine, sessions = make_sessionmaker(settings.db_url)
     if create_tables:  # razvoj i testovi; na hostingu tabele pravi alembic upgrade head
         Base.metadata.create_all(engine)
     app = FastAPI(title="GuitarLab server", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.settings, app.state.sessions, app.state.verify_google = settings, sessions, verify_google
+    app.state.verify_youtube = verify_youtube
 
     @app.exception_handler(StarletteHTTPException)
     async def _http_error(request, exc):
@@ -58,7 +61,7 @@ def create_app(settings: ServerSettings, verify_google=google_verifier, create_t
     def ping():
         return {"app": "guitarlab-server"}
 
-    for module in (auth, versions, collab, community, ispravke):
+    for module in (auth, versions, collab, community, ispravke, izvoz):
         app.include_router(module.router)
     if settings.web_origin:
         app.add_middleware(CORSMiddleware, allow_origins=[settings.web_origin], allow_credentials=False,

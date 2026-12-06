@@ -50,6 +50,35 @@ def _chords_per_bar(chords: list[dict], starts: list[float]) -> list[list[str]]:
     return out
 
 
+def bar_chord_slots(chords: list[dict], starts: list[float]) -> list[list[tuple[list[int], bool]]]:
+    """Za svaku oznaku iz _chords_per_bar: indeksi akorada trake (bez X) koji je čine (spojeni isti susjedi) i da li
+    prvi od njih počinje u tom taktu (False: zvuči od prije)."""
+    real = [c for c in sorted(chords, key=lambda c: float(c["s"])) if c["c"] != "X"]
+    out = []
+    for i, s in enumerate(starts):
+        e = starts[i + 1] if i + 1 < len(starts) else float("inf")
+        inside = [(k, c, True) for k, c in enumerate(real) if s - TOL <= float(c["s"]) < e - TOL]
+        if not inside or float(inside[0][1]["s"]) > s + TOL:
+            sounding = [(k, c) for k, c in enumerate(real) if float(c["s"]) <= s + TOL < float(c["e"])]
+            inside = [(k, c, False) for k, c in sounding[-1:]] + inside
+        slots: list[tuple[list[int], bool]] = []
+        last = None
+        for k, c, starts_here in inside:
+            if last is not None and last == c["c"]:
+                slots[-1][0].append(k)
+                continue
+            slots.append(([k], starts_here))
+            last = c["c"]
+        out.append(slots[:MAX_PER_BAR])
+    return out
+
+
+def bar_chord_refs(chords: list[dict], starts: list[float]) -> list[list[int | None]]:
+    """Za svaku oznaku iz _chords_per_bar: indeks akorda trake (bez X) koji u tom taktu počinje; None za akord koji
+    zvuči od prije (njegova promjena nije samo ovaj takt)."""
+    return [[ks[0] if here else None for ks, here in bar] for bar in bar_chord_slots(chords, starts)]
+
+
 def _parts(starts: list[float], sections: list[dict] | None) -> list[tuple[str, bool, int]]:
     """(naziv, instrumental, ključ dijela) po taktu."""
     if not sections:
@@ -137,20 +166,30 @@ def _read(path: Path) -> dict | None:
         return None
 
 
-def song_payload(ref: SongRef) -> dict:
-    """Podaci verzije za server (bez audija): iz nacrta pregleda ako postoji, inače iz analize."""
+def song_source(ref: SongRef) -> dict:
+    """Akordi s vremenima i dobe od kojih se pravi doc: nacrt pregleda ako postoji (draft=True), inače analiza."""
     an = _read(ref.work_dir / "analysis.json") or {}
     draft = song_draft(ref)
     if draft:
-        doc, beat_map, warn = build_doc(draft["chords"], draft.get("beat_grid") or an.get("beats") or [],
-                                        an.get("key"), draft.get("sections"), draft.get("lines"))
-    elif an.get("chords"):
-        doc, beat_map, warn = build_doc(an["chords"], an.get("beats") or [], an.get("key"))
-    else:
-        raise ObjavaError("Pjesma još nema akorda: pokreni analizu")
+        return {"chords": draft["chords"], "beats": draft.get("beat_grid") or an.get("beats") or [],
+                "key": an.get("key"), "sections": draft.get("sections"), "lines": draft.get("lines"), "draft": True,
+                "tempo": an.get("tempo")}
+    if an.get("chords"):
+        return {"chords": an["chords"], "beats": an.get("beats") or [], "key": an.get("key"), "sections": None,
+                "lines": None, "draft": False, "tempo": an.get("tempo")}
+    raise ObjavaError("Pjesma još nema akorda: pokreni analizu")
+
+
+def song_payload(ref: SongRef) -> dict:
+    """Podaci verzije za server (bez audija): iz nacrta pregleda ako postoji, inače iz analize."""
+    src = song_source(ref)
+    doc, beat_map, warn = build_doc(src["chords"], src["beats"], src["key"], src["sections"], src["lines"])
     artist, title = split_title(ref.folder)
-    tempo = an.get("tempo")
+    tempo = src["tempo"]
+    from desktop.izvor import read_izvor
+
     return {"naziv": title[:200], "izvodjac": (artist or "Nepoznat izvođač")[:200], "doc": doc,
+            "youtube": read_izvor(ref).get("youtube"),
             "tonalitet": doc["tonalitet"], "bpm": round(float(tempo), 2) if isinstance(tempo, (int, float))
             and 20 <= tempo <= 400 else None, "beat_map": beat_map, "upozorenja": warn}
 
@@ -168,25 +207,37 @@ def published(ref: SongRef, oblak) -> dict | None:
     return st
 
 
-def _remember(ref: SongRef, oblak, vid: int, rev: int, javno: bool, tekst_javno: bool) -> None:
+def _remember(ref: SongRef, oblak, vid: int, rev: int, javno: bool, tekst_javno: bool, doc_h: str | None,
+              meta_h: str | None) -> None:
     from desktop.preuzimanje import replace_file
 
     ref.work_dir.mkdir(parents=True, exist_ok=True)
     tmp = ref.work_dir / (STATE + ".tmp")
     tmp.write_text(json.dumps({"server": oblak.server, "email": oblak.status().get("email"), "version_id": vid,
-                               "revizija": rev, "javno": javno, "tekst_javno": tekst_javno}), encoding="utf-8")
+                               "revizija": rev, "javno": javno, "tekst_javno": tekst_javno,
+                               "doc_hash": doc_h, "meta_hash": meta_h}), encoding="utf-8")
     replace_file(tmp, ref.work_dir / STATE)
+
+
+def version_meta(p: dict, javno: bool, tekst_javno: bool) -> dict:
+    """Postavke verzije (PATCH): vidljivost, tonalitet, tempo, taktovi i YouTube link."""
+    return {"javno": javno, "tekst_javno": tekst_javno, "tonalitet": p["tonalitet"], "bpm": p["bpm"],
+            "beat_map": p["beat_map"], "youtube": p["youtube"]}
 
 
 def publish(oblak, ref: SongRef, javno: bool, tekst_javno: bool, web_url: str | None) -> dict:
     """Prva objava pravi verziju, sljedeća novu reviziju; novija revizija na serveru → OblakError 409.
 
-    Stanje se pamti odmah poslije primljene revizije, prije ostalih izmjena, da prekid ne zaključa pjesmu."""
+    Revizija se pamti odmah poslije PUT-a (da prekid ne zaključa pjesmu), ali postavke (meta_hash) tek kad PATCH
+    prođe: ako padne, pjesma i dalje čeka objavu potvrđenih (tada ide samo update_settings)."""
     from desktop.oblak import OblakError
+    from desktop.potvrdjene import doc_hash
 
     p = song_payload(ref)
-    meta = {"javno": javno, "tekst_javno": tekst_javno, "tonalitet": p["tonalitet"], "bpm": p["bpm"],
-            "beat_map": p["beat_map"]}
+    if not p["youtube"]:
+        raise ObjavaError("Dodaj YouTube link snimka: po njemu se zna koja je tačno verzija pjesme")
+    meta = version_meta(p, javno, tekst_javno)
+    doc_h = doc_hash(p["doc"])
     st = published(ref, oblak)
     if st:
         vid = st["version_id"]
@@ -201,12 +252,26 @@ def publish(oblak, ref: SongRef, javno: bool, tekst_javno: bool, web_url: str | 
                 raise
             st = None  # verzija je obrisana na serveru: nova objava
         else:
-            _remember(ref, oblak, vid, rev, st.get("javno", javno), st.get("tekst_javno", tekst_javno))
+            _remember(ref, oblak, vid, rev, st.get("javno", javno), st.get("tekst_javno", tekst_javno), doc_h,
+                      st.get("meta_hash"))
             oblak.request("PATCH", f"/api/versions/{vid}", meta)
     if not st:
         r = oblak.request("POST", "/api/versions", {"naziv": p["naziv"], "izvodjac": p["izvodjac"],
                                                      "doc": p["doc"], **meta})
         vid, rev = r["id"], r["revizija"]
-    _remember(ref, oblak, vid, rev, javno, tekst_javno)
+    _remember(ref, oblak, vid, rev, javno, tekst_javno, doc_h, doc_hash(meta))
     return {"version_id": vid, "revizija": rev, "javno": javno, "tekst_javno": tekst_javno,
             "url": f"{web_url.rstrip('/')}/#/verzija/{vid}" if web_url else None, "upozorenja": p["upozorenja"]}
+
+
+def update_settings(oblak, ref: SongRef, javno: bool, tekst_javno: bool) -> None:
+    """Samo postavke objavljene verzije (vidljivost, link, taktovi), bez nove revizije: doc je već na serveru."""
+    from desktop.potvrdjene import doc_hash
+
+    st = published(ref, oblak)
+    if st is None:
+        raise ObjavaError("Pjesma još nije objavljena")
+    p = song_payload(ref)
+    meta = version_meta(p, javno, tekst_javno)
+    oblak.request("PATCH", f"/api/versions/{st['version_id']}", meta)
+    _remember(ref, oblak, st["version_id"], st["revizija"], javno, tekst_javno, st.get("doc_hash"), doc_hash(meta))

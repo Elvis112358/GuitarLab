@@ -234,6 +234,22 @@ def test_chord_route_changes_label(server):
         chart.write_text(before, encoding="utf-8")
 
 
+def test_chord_route_can_leave_unconfirmed(server):
+    c, p = server
+    chart = p.training / SONG / "akordi.txt"
+    before = chart.read_text(encoding="utf-8")
+    try:
+        data = _song_data(c)
+        real = [ch for ch in data["chords"] if ch["c"] != "X"]
+        new = next(lab for lab in ("C#m", "G#", "D#m") if lab not in {ch["c"] for ch in real[:3]})
+        status, body = _post(c, "chord", {"data": data, "k": 1, "label": new, "potvrdi": False})
+        assert status == 200, body
+        changed = [ch for ch in body["chords"] if ch["c"] != "X"][1]
+        assert status == 200 and changed["c"] == new and changed["confirmed"] is False
+    finally:
+        chart.write_text(before, encoding="utf-8")
+
+
 def test_transpose_route_changes_text_not_track(server):
     c, p = server
     chart = p.training / SONG / "akordi.txt"
@@ -291,3 +307,4 @@ def test_slow_review_post_does_not_block_server(server, monkeypatch):
     waited = time.perf_counter() - start
     t.join()
     assert waited < 0.8
+

@@ -42,6 +42,8 @@ export interface Verzija {
   tonalitet: string | null;
   bpm: number | null;
   youtube: string | null;
+  youtube_id?: string | null;
+  youtube_naslov?: string | null;
   revizija: number;
   glasova: number;
   moj_glas: boolean;

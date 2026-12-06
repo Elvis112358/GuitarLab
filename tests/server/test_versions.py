@@ -5,7 +5,7 @@ from tests.server.helpers import doc, new_version
 
 def test_create_and_read_version(client):
     h = auth(client)
-    vid = new_version(client, h, bpm=120.5, youtube="https://www.youtube.com/watch?v=abc", tonalitet="Am",
+    vid = new_version(client, h, bpm=120.5, youtube="https://www.youtube.com/watch?v=dQw4w9WgXcQ", tonalitet="Am",
                       beat_map={"taktovi": [0.5, 2.5, 4.5], "chroma": [[0.1] * 12] * 3})
     v = client.get(f"/api/versions/{vid}", headers=h).json()
     assert v["song"]["naziv"] == "Godine prolaze" and v["uloga"] == "vlasnik" and v["revizija"] == 1

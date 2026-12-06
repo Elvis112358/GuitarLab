@@ -10,7 +10,7 @@ from desktop.runtime import Runtime
 from server.main import create_app as server_app
 from tests.desktop.conftest import make_client
 from tests.desktop.test_oblak import SRV, bridge, program_token
-from tests.server.conftest import fake_google
+from tests.server.conftest import fake_google, fake_youtube
 from tests.server.conftest import settings as server_settings
 
 WEB = "https://guitarlab.example"
@@ -18,7 +18,7 @@ WEB = "https://guitarlab.example"
 
 @pytest.fixture
 def srv():
-    with TestClient(server_app(server_settings(), verify_google=fake_google)) as c:
+    with TestClient(server_app(server_settings(), verify_google=fake_google, verify_youtube=fake_youtube)) as c:
         yield c
 
 

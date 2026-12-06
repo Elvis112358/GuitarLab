@@ -2,7 +2,7 @@
   // Verzija pjesme: akordi i tekst po dijelovima i taktovima, dijagrami, glas.
   // Kolaborator predlaže akorde za takt; vlasnik usvaja/odbija, mijenja vidljivost i poziva kolaboratore.
   import ChordDiagram from "../../components/ChordDiagram.svelte";
-  import { barExists, hasLyrics, parseChords, usedChords } from "../doc";
+  import { barExists, hasLyrics, parseChords, usedChords, youtubeLabel } from "../doc";
   import { message, refreshCounts, server, session } from "../state.svelte";
   import type { Osoba, Prijedlog, Verzija } from "../types";
 
@@ -175,6 +175,9 @@
         · revizija {v.revizija}{v.javno ? "" : " · privatno"}
         · <a href="#/pjesma/{v.song.id}">sve verzije</a>
       </p>
+      {#if v.youtube}
+        <p class="muted">Snimak: <a href={v.youtube} target="_blank" rel="noopener noreferrer">{youtubeLabel(v)}</a></p>
+      {/if}
     </div>
     <div class="actions">
       {#if !session.user}

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { barExists, hasLyrics, parseChords, usedChords } from "./doc";
+import { barExists, hasLyrics, parseChords, usedChords, youtubeLabel } from "./doc";
 import type { VersionDoc } from "./types";
 
 const doc: VersionDoc = {
@@ -37,5 +37,14 @@ describe("barExists", () => {
     expect(barExists(d, { dio: 0, takt: 3 })).toBe(false);
     expect(barExists(d, { dio: 2, takt: 0 })).toBe(false);
     expect(barExists(undefined, { dio: 0, takt: 0 })).toBe(false);
+  });
+});
+
+describe("youtubeLabel", () => {
+  test("naslov videa kad ga server zna, inače sam link, a bez linka ništa", () => {
+    expect(youtubeLabel({ youtube: "https://youtu.be/dQw4w9WgXcQ", youtube_naslov: "Bajaga - Godine prolaze" }))
+      .toBe("Bajaga - Godine prolaze");
+    expect(youtubeLabel({ youtube: "https://youtu.be/dQw4w9WgXcQ", youtube_naslov: null })).toBe("https://youtu.be/dQw4w9WgXcQ");
+    expect(youtubeLabel({ youtube: null, youtube_naslov: null })).toBeNull();
   });
 });

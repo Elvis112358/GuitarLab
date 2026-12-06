@@ -13,9 +13,12 @@ from desktop.guard import GuardMiddleware
 from desktop.jobs import JobQueue
 from desktop.library import (STEMS, SongRef, audio_file, list_songs, resolve, safe_folder_name, song_state,
                              unique_folder)
+from desktop.izvor import read_izvor, video_id, write_izvor
 from desktop.objava import ObjavaError, publish, published
 from desktop.oblak import Oblak, OblakError
 from desktop.player import SERVED_STEMS, player_data
+from desktop import prijedlozi, zajednica
+from desktop.potvrdjene import pending, publish_confirmed
 from desktop.review import make_router
 from desktop.runtime import NeedModels, Runtime, detect
 from desktop.settings import Settings
@@ -243,6 +246,18 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
         return {"version_id": st["version_id"], "revizija": st["revizija"], "url": url,
                 "javno": st.get("javno", False), "tekst_javno": st.get("tekst_javno", True)}
 
+    @app.get("/api/songs/{song_id}/youtube")
+    def get_youtube(song_id: str):
+        return {"youtube": read_izvor(song(song_id)).get("youtube")}
+
+    @app.post("/api/songs/{song_id}/youtube")
+    def set_youtube(song_id: str, body: dict):
+        link = body.get("youtube")
+        if set(body) != {"youtube"} or not isinstance(link, str) or len(link) > 300 or not video_id(link.strip()):
+            raise HTTPException(400, "youtube mora biti link na YouTube video (youtube.com ili youtu.be)")
+        write_izvor(song(song_id), youtube=link.strip())
+        return {"youtube": link.strip()}
+
     @app.post("/api/songs/{song_id}/objavi")
     def publish_song(song_id: str, body: dict):
         if set(body) - {"javno", "tekst_javno"}:
@@ -264,6 +279,83 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
 
     if not rt.korisnik:  # pregled akorada i ground truth su samo Elvisovi
         app.include_router(make_router(app.state))
+
+        zdir = zajednica.state_dir(rt)
+
+        def admin_call(fn):
+            try:
+                return fn()
+            except OblakError as e:
+                if e.status == 404:  # server skriva admin rute od ostalih naloga
+                    raise HTTPException(403, "Povezani nalog nije admin na serveru") from None
+                raise HTTPException(e.status, str(e)) from None
+
+        @app.post("/api/zajednica/povuci")
+        def community_pull():
+            if not oblak.status().get("prijavljen"):
+                raise HTTPException(409, "Poveži nalog (gore desno) pa povuci izmjene")
+            return admin_call(lambda: zajednica.pull(oblak, zdir))
+
+        @app.get("/api/zajednica")
+        def community_list():
+            return {"stavke": zajednica.items(app.state.settings, oblak, zdir),
+                    "prijavljen": bool(oblak.status().get("prijavljen"))}
+
+        @app.post("/api/zajednica/{vid}/uvezi")
+        def community_import(vid: int):
+            try:
+                ref = zajednica.import_version(app.state.settings, zdir, oblak.server, vid)
+            except KeyError:
+                raise HTTPException(404, "Te verzije nema u povučenim izmjenama") from None
+            except ValueError as e:
+                raise HTTPException(422, str(e)) from None
+            return {"song_id": ref.id, "folder": str(ref.dir)}
+
+        @app.post("/api/zajednica/{vid}/odbaci")
+        def community_dismiss(vid: int):
+            if not oblak.server:
+                raise HTTPException(409, "Program nema server")
+            zajednica.dismiss(zdir, oblak.server, vid)
+            return {"ok": True}
+
+        def linked(song_id: str) -> tuple[SongRef, dict]:
+            ref = song(song_id)
+            try:
+                return ref, zajednica.linked_version(ref, oblak, zdir)
+            except KeyError:
+                raise HTTPException(404, "Nema povučene verzije sa servera za ovu pjesmu (Iz zajednice → Povuci)")
+
+        @app.get("/api/songs/{song_id}/zajednica/prijedlozi")
+        def community_proposals(song_id: str):
+            ref, v = linked(song_id)
+            try:
+                out = prijedlozi.proposals(ref, v)
+            except ObjavaError as e:
+                raise HTTPException(409, str(e))
+            return {**out, "version_id": v["id"], "revizija": v.get("revizija"),
+                    "autor": (v.get("vlasnik") or {}).get("ime", "")}
+
+        @app.post("/api/songs/{song_id}/zajednica/osnova")
+        def community_base(song_id: str):
+            ref, v = linked(song_id)
+            try:
+                prijedlozi.set_base(ref, v)
+            except ValueError as e:
+                raise HTTPException(409, str(e))
+            return {"ok": True, "revizija": v.get("revizija")}
+
+        @app.get("/api/potvrdjene")
+        def confirmed_pending():
+            return {**pending(app.state.settings, oblak), "prijavljen": bool(oblak.status().get("prijavljen"))}
+
+        @app.post("/api/potvrdjene/objavi")
+        def confirmed_publish():
+            if not oblak.status().get("prijavljen"):
+                raise HTTPException(401, "Prvo se prijavi (poveži nalog)")
+            try:
+                return publish_confirmed(app.state.settings, oblak, rt.web_url)
+            except OblakError as e:
+                raise HTTPException(e.status, str(e))
 
     dist = DIST if dist is None else Path(dist)
     if (dist / "index.html").exists():

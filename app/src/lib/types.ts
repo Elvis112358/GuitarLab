@@ -136,3 +136,20 @@ export interface Objava {
   tekst_javno?: boolean;
   upozorenja?: string[];
 }
+
+// GET /api/potvrdjene i POST /api/potvrdjene/objavi (desktop/potvrdjene.py, samo admin)
+export interface PotvrdjeneStanje {
+  nove: number;
+  za_azuriranje: number;
+  bez_linka: number;
+  prijavljen: boolean;
+}
+
+export interface PotvrdjeneIzvjestaj {
+  objavljeno: string[];
+  azurirano: string[];
+  bez_izmjena: string[];
+  bez_linka: string[];
+  novija_na_serveru: string[];
+  greske: { pjesma: string; poruka: string }[];
+}

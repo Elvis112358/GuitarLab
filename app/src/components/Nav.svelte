@@ -1,6 +1,7 @@
 <script lang="ts">
   // Navigacija s platna (Nav.dc.html): Moja biblioteka i nalog na serveru (ako program ima adresu servera).
   import * as api from "../lib/api";
+  import { sistem } from "../lib/info.svelte";
   import { connectUrl, nalogLabel } from "../lib/nalog";
   import type { Nalog } from "../lib/types";
 
@@ -44,6 +45,9 @@
   <a class="logo" href="#/"><span class="lamp" aria-hidden="true"></span>GuitarLab</a>
   <nav aria-label="Glavni meni">
     <a href="#/" aria-current={current === "biblioteka" ? "page" : undefined}>Moja biblioteka</a>
+    {#if sistem.info?.nacin === "admin" && nalog?.server}
+      <a href="#/zajednica" aria-current={current === "zajednica" ? "page" : undefined}>Iz zajednice</a>
+    {/if}
   </nav>
   {#if nalog && label}
     <div class="nalog">

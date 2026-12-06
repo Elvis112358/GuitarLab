@@ -403,3 +403,14 @@ def test_change_chord_with_flat_name_is_confirmed(tmp_path):
     data, _ = change_chord(old, SONG, p, AnalysisConfig(), k, "Bb")
     c = _real(data)[k]
     assert c["c"] == "A#" and c["confirmed"] is True and c["flag"] is False
+
+
+def test_change_chord_can_stay_unconfirmed(tmp_path):
+    """Usvoji iz zajednice: akord se mijenja, ali ostaje nepotvrđen dok ga Elvis ne potvrdi (spec)."""
+    from tools.groundtruth import change_chord
+    p, _ = make_song(tmp_path)
+    old = build_candidate(SONG, p, AnalysisConfig())
+    k = 1
+    data, _ = change_chord(old, SONG, p, AnalysisConfig(), k, _other_label(old, k), confirm=False)
+    c = _real(data)[k]
+    assert c["confirmed"] is False and c["flag"] is True

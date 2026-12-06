@@ -1,12 +1,12 @@
 """Pjesme i verzije: /api/songs, /api/versions (+ doc, revizije, vraćanje), /api/my/versions."""
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from server.db import Collaborator, Revision, Song, User, Version, Vote, now
 from server.deps import current_user, get_db, optional_user, owned_version, role, visible_version
 from server.doc import DocError, song_key, strip_lyrics, validate_doc
-from server.routes.common import beat_map, bpm, flag, integer, only, person, text, voted, votes, youtube
+from server.routes.common import beat_map, bpm, checked_youtube, flag, integer, only, person, text, voted, votes
 
 router = APIRouter(prefix="/api")
 _CREATE = {"naziv", "izvodjac", "doc", "javno", "tekst_javno", "tonalitet", "bpm", "youtube", "beat_map"}
@@ -42,7 +42,8 @@ def version_json(db: Session, v: Version, user: User | None, r: str | None, with
     song = db.get(Song, v.song_id)
     out = {"id": v.id, "song": {"id": song.id, "naziv": song.naziv, "izvodjac": song.izvodjac},
            "vlasnik": person(db.get(User, v.owner_id)), "javno": v.javno, "tekst_javno": v.tekst_javno,
-           "tonalitet": v.tonalitet, "bpm": v.bpm, "youtube": v.youtube, "revizija": v.revizija,
+           "tonalitet": v.tonalitet, "bpm": v.bpm, "youtube": v.youtube, "youtube_id": v.youtube_id,
+           "youtube_naslov": v.youtube_naslov, "revizija": v.revizija,
            "glasova": votes(db, "verzija", v.id), "moj_glas": voted(db, user, "verzija", v.id), "uloga": r,
            "azurirano": v.updated.isoformat()}
     if with_doc:
@@ -53,10 +54,12 @@ def version_json(db: Session, v: Version, user: User | None, r: str | None, with
 
 
 @router.post("/versions", status_code=201)
-def create_version(body: dict, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def create_version(body: dict, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
     only(body, _CREATE)
     naziv, izvodjac = text(body, "naziv", 200), text(body, "izvodjac", 200)
     d = _doc(body.get("doc"))
+    key, b, bm = _key(body), bpm(body), beat_map(body)
+    yt, yt_id, yt_title = checked_youtube(request, body)  # mreža: poslije provjere ostalih polja, prije upisa
     k = song_key(izvodjac, naziv)
     song = db.scalar(select(Song).where(Song.kljuc == k))
     if song is None:
@@ -64,8 +67,8 @@ def create_version(body: dict, user: User = Depends(current_user), db: Session =
         db.add(song)
         db.flush()
     v = Version(song_id=song.id, owner_id=user.id, javno=flag(body, "javno", False),
-                tekst_javno=flag(body, "tekst_javno", True), tonalitet=_key(body), bpm=bpm(body),
-                youtube=youtube(body), beat_map=beat_map(body), revizija=1)
+                tekst_javno=flag(body, "tekst_javno", True), tonalitet=key, bpm=b,
+                youtube=yt, youtube_id=yt_id, youtube_naslov=yt_title, beat_map=bm, revizija=1)
     db.add(v)
     db.flush()
     db.add(Revision(version_id=v.id, broj=1, doc=d, author_id=user.id, poruka="Objava"))
@@ -80,7 +83,8 @@ def get_version(vid: int, user: User | None = Depends(optional_user), db: Sessio
 
 
 @router.patch("/versions/{vid}")
-def patch_version(vid: int, body: dict, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def patch_version(vid: int, body: dict, request: Request, user: User = Depends(current_user),
+                  db: Session = Depends(get_db)):
     v = owned_version(db, vid, user)
     only(body, _PATCH)
     if "javno" in body:
@@ -92,7 +96,9 @@ def patch_version(vid: int, body: dict, user: User = Depends(current_user), db: 
     if "bpm" in body:
         v.bpm = bpm(body)
     if "youtube" in body:
-        v.youtube = youtube(body)
+        if body["youtube"] is None:
+            raise HTTPException(400, "YouTube link snimka je obavezan")
+        v.youtube, v.youtube_id, v.youtube_naslov = checked_youtube(request, body)
     if "beat_map" in body:
         v.beat_map = beat_map(body)
     v.updated = now()

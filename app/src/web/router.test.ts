@@ -10,6 +10,8 @@ describe("web rute", () => {
     expect(parseWebHash("#/moje")).toEqual({ name: "moje" });
     expect(parseWebHash("#/prijedlozi")).toEqual({ name: "prijedlozi" });
     expect(parseWebHash("#/prijava")).toEqual({ name: "prijava" });
+    expect(parseWebHash("#/nalog")).toEqual({ name: "nalog" });
+    expect(webHref({ name: "nalog" })).toBe("#/nalog");
     expect(parseWebHash("#/obavjestenja")).toEqual({ name: "obavjestenja" });
     expect(parseWebHash("#/povezi-program?port=47800")).toEqual({ name: "povezi", port: 47800 });
     expect(parseWebHash("#/nesto")).toEqual({ name: "zajednica" });

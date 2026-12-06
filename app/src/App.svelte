@@ -3,6 +3,7 @@
   import Biblioteka from "./screens/Biblioteka.svelte";
   import Player from "./screens/Player.svelte";
   import Editor from "./screens/Editor.svelte";
+  import Zajednica from "./screens/Zajednica.svelte";
   import { guard, parseHash, type Route } from "./lib/router";
   import { isUser, loadInfo } from "./lib/info.svelte";
 
@@ -32,7 +33,9 @@
   {:else if route.name === "player"}
     {#key route.id}<Player id={route.id} />{/key}
   {:else if isUser()}
-    <Biblioteka /><!-- korisnička verzija nema editor akorada -->
+    <Biblioteka /><!-- korisnička verzija nema editor akorada ni Iz zajednice -->
+  {:else if route.name === "zajednica"}
+    <Zajednica />
   {:else}
     {#key route.id}<Editor id={route.id} />{/key}
   {/if}

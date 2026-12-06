@@ -292,11 +292,13 @@ def apply_chart_text(text: str, old: dict, song: str, p: Paths, cfg: AnalysisCon
     return data, summary
 
 
-def change_chord(old: dict, song: str, p: Paths, cfg: AnalysisConfig, k: int, label: str) -> tuple[dict, dict]:
+def change_chord(old: dict, song: str, p: Paths, cfg: AnalysisConfig, k: int, label: str,
+                 confirm: bool = True) -> tuple[dict, dict]:
     """Akord k na traci (bez X) dobija oznaku `label` kako se čuje na snimku (dupli klik na stranici).
 
     Upisuje se u akordi.txt u tonalitetu teksta, na svako mjesto gdje taj akord stoji; vrijeme ostaje,
-    a akord je potvrđen jer ga je izabrao čovjek."""
+    a akord je potvrđen jer ga je izabrao čovjek. Sa confirm=False (usvojen prijedlog zajednice) ostaje
+    označen i nepotvrđen dok ga Elvis ne potvrdi."""
     if not isinstance(label, str) or label in ("N", "X") or not is_chord_label(label):
         raise ValueError(f"Nepoznat akord: '{label}'")
     real = [c for c in old["chords"] if c["c"] != "X"]
@@ -309,6 +311,8 @@ def change_chord(old: dict, song: str, p: Paths, cfg: AnalysisConfig, k: int, la
         return copy.deepcopy(old), {"zadrzano": len(real), "izbrisano": 0, "dodano": 0, "promijenjeno": 0}
     new = transpose_label(label, -t)
     data, summary = apply_chart_text(rewrite_tokens(text, {tok: new for tok in cc.tokens}), old, song, p, cfg)
+    if not confirm:
+        return data, summary
     start, heard = real[k]["s"], transpose_label(new, t)  # oznaka kakvu traka piše (Bb -> A#)
     for c in data["chords"]:
         if c["c"] == heard and c["s"] <= start < c["e"]:

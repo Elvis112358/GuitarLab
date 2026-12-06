@@ -5,6 +5,8 @@ from urllib.parse import quote
 import pytest
 from fastapi.testclient import TestClient
 
+from desktop.izvor import write_izvor
+from desktop.library import SongRef
 from desktop.objava import ObjavaError, bar_starts, build_doc, song_payload
 from desktop.oblak import Oblak
 from desktop.runtime import Runtime
@@ -12,7 +14,7 @@ from desktop.settings import Settings, Source
 from server.main import create_app as server_app
 from tests.desktop.conftest import make_client
 from tests.desktop.test_oblak import SRV, bridge, program_token
-from tests.server.conftest import fake_google, login
+from tests.server.conftest import fake_google, fake_youtube, login
 from tests.server.conftest import settings as server_settings
 
 BEATS = [i * 0.5 for i in range(32)]  # 8 taktova po 2 s
@@ -94,7 +96,7 @@ def test_payload_from_analysis_has_no_audio_or_seconds_besides_beat_map(tmp_path
     p = song_payload(SongRef("moje:" + folder, src, folder))
     assert p["naziv"] == "Ljudi nije fer" and p["izvodjac"] == "Smak" and p["bpm"] == 120.0
     assert p["tonalitet"] == "Am" and p["beat_map"]["taktovi"][1] == 2
-    assert set(p) == {"naziv", "izvodjac", "doc", "tonalitet", "bpm", "beat_map", "upozorenja"}
+    assert set(p) == {"naziv", "izvodjac", "doc", "tonalitet", "bpm", "beat_map", "upozorenja", "youtube"}
     with pytest.raises(ObjavaError):
         src2, f2 = make_song(tmp_path / "b", analysis=False)
         song_payload(SongRef("moje:" + f2, src2, f2))
@@ -102,13 +104,14 @@ def test_payload_from_analysis_has_no_audio_or_seconds_besides_beat_map(tmp_path
 
 @pytest.fixture
 def srv():
-    with TestClient(server_app(server_settings(), verify_google=fake_google)) as c:
+    with TestClient(server_app(server_settings(), verify_google=fake_google, verify_youtube=fake_youtube)) as c:
         yield c
 
 
 @pytest.fixture
 def app(tmp_path, srv):
     src, folder = make_song(tmp_path)
+    write_izvor(SongRef("moje:" + folder, src, folder), youtube="https://youtu.be/dQw4w9WgXcQ")
     rt = Runtime("korisnik", tmp_path, tmp_path / "data", tmp_path / "models", tmp_path / "g.json",
                  server_url=SRV, web_url="https://w.example")
     oblak = Oblak(SRV, tmp_path / "data" / "nalog.json", bridge(srv))
@@ -205,6 +208,7 @@ def test_failure_after_new_revision_does_not_lock_the_song(tmp_path):
     from desktop.oblak import OblakError
     src, folder = make_song(tmp_path)
     ref, cloud = SongRef("moje:" + folder, src, folder), FlakyCloud()
+    write_izvor(ref, youtube="https://youtu.be/dQw4w9WgXcQ")
     cloud.fail_patch = False
     assert publish(cloud, ref, True, True, None)["revizija"] == 1
     cloud.fail_patch = True

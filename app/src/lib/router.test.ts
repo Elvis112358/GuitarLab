@@ -16,6 +16,10 @@ describe("router", () => {
     expect(parseHash("")).toEqual({ name: "biblioteka" });
     expect(href({ name: "biblioteka" })).toBe("#/");
   });
+  test("Iz zajednice ima svoju rutu", () => {
+    expect(parseHash("#/zajednica")).toEqual({ name: "zajednica" });
+    expect(href({ name: "zajednica" })).toBe("#/zajednica");
+  });
   test("broken percent encoding falls back to the library", () => {
     expect(parseHash("#/pjesma/%E0%A4%A")).toEqual({ name: "biblioteka" });
   });
