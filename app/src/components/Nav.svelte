@@ -3,12 +3,14 @@
   import * as api from "../lib/api";
   import { sistem } from "../lib/info.svelte";
   import { connectUrl, nalogLabel } from "../lib/nalog";
+  import OProgramu from "./OProgramu.svelte";
   import type { Nalog } from "../lib/types";
 
   let { current = "biblioteka" }: { current?: string } = $props();
 
   let nalog = $state<Nalog | null>(null);
   let waiting = $state(false);
+  let about = $state(false);
   let error = $state("");
   const label = $derived(nalog ? nalogLabel(nalog) : null);
 
@@ -49,6 +51,11 @@
       <a href="#/zajednica" aria-current={current === "zajednica" ? "page" : undefined}>Iz zajednice</a>
     {/if}
   </nav>
+  {#if sistem.info}
+    <button class="btn ver" type="button" onclick={() => (about = true)} aria-label="O programu, verzija {sistem.info.verzija}">
+      v{sistem.info.verzija}
+    </button>
+  {/if}
   {#if nalog && label}
     <div class="nalog">
       {#if nalog.prijavljen}
@@ -63,6 +70,7 @@
     </div>
   {/if}
 </header>
+<OProgramu open={about} onclose={() => (about = false)} />
 
 <style>
   header {
@@ -83,5 +91,6 @@
   .nalog { display: flex; align-items: center; gap: 12px; }
   .who { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
   .btn { min-height: 44px; }
+  .ver { color: var(--muted); font-variant-numeric: tabular-nums; }
   .error { color: var(--err); }
 </style>

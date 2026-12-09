@@ -1,5 +1,5 @@
 // Klijent lokalnog servera (desktop/server.py). Greška servera je uvijek {"error": "..."}.
-import type { Info, Job, Nalog, Objava, PlayerData, PotvrdjeneIzvjestaj, PotvrdjeneStanje, ReviewData, SongState } from "./types";
+import type { Info, Job, KodStanje, Nalog, Objava, PlayerData, PotvrdjeneIzvjestaj, PotvrdjeneStanje, ReviewData, SongState } from "./types";
 import type { PrijedloziZajednice, StavkaZajednice } from "./zajednica";
 
 export class ApiError extends Error {
@@ -44,6 +44,8 @@ export function upload(file: File): Promise<{ id: string; job: Job | null }> {
   });
 }
 
+export const kod = () => call<KodStanje>("/api/admin/kod");
+export const povuciKod = () => post<KodStanje>("/api/admin/kod/povuci", {});
 export const info = (refresh = false) => call<Info>(refresh ? "/api/info?osvjezi=1" : "/api/info");
 export const downloadModels = () => post<Job>("/api/modeli/preuzmi", {});
 export const downloadProgram = () => post<Job>("/api/program/preuzmi", {});

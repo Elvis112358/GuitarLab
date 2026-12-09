@@ -38,6 +38,17 @@ export interface Info {
   modeli: ModelsInfo | null;
   program: ProgramInfo | null;
   izmjene: Izmjena[];
+  kod?: KodStanje;  // samo admin
+}
+
+export interface KodStanje {
+  grana: string | null;
+  commit: string | null;
+  iza: number;
+  ispred: number;
+  cisto: boolean;
+  moze_povuci: boolean;
+  poruka: string | null;
 }
 
 export interface Izmjena {
