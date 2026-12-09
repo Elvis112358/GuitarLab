@@ -35,13 +35,13 @@ def stanje(repo: Path, fetch: bool = True) -> dict:
     out.update(grana=grana, commit=_git(repo, "rev-parse", "--short", "HEAD"), iza=iza, ispred=ispred,
                cisto=_git(repo, "status", "--porcelain", "--untracked-files=no") == "")
     if grana != "main":
-        out["poruka"] = f"Nisi na grani main (sada: {grana}), kod se ne povlači"
+        out["poruka"] = f"Na GitHubu je noviji kod, ali repo je na grani {grana}. Povlači se samo na grani main: kad se grana spoji, prebaci se na main (git checkout main)"
     elif not out["cisto"]:
-        out["poruka"] = "Repo ima lokalne izmjene, kod nije povučen"
+        out["poruka"] = "Na GitHubu je noviji kod, ali repo ima lokalne izmjene koje nisu commitane, pa se ne povlači"
     elif ispred:
-        out["poruka"] = f"Imaš {ispred} commit(a) koji nisu na GitHubu, kod se ne povlači"
+        out["poruka"] = f"Na GitHubu je noviji kod, a ovdje ima {ispred} commit(a) kojih nema na GitHubu; spoji ih ručno (git pull)"
     elif not fetched:
-        out["poruka"] = "GitHub nije dostupan, poređeno sa zadnjim poznatim stanjem"
+        out["poruka"] = "GitHub nije dostupan; kod se povlači kad bude"
     elif not counts:
         out["poruka"] = "Na GitHubu nema grane main"
     out["moze_povuci"] = out["poruka"] is None and iza > 0

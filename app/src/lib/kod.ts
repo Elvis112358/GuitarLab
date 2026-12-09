@@ -8,7 +8,9 @@ function izmjene(n: number): string {
   return `je ${n} novih izmjena`;
 }
 
+/** Traka samo kad na GitHubu ima novijeg koda (ili folder nije repo); grana i lokalni commitovi sami po sebi nisu problem. */
 export function kodPoruka(s: KodStanje): { tekst: string; dugme: boolean } | null {
+  if (s.grana !== null && s.iza <= 0) return null;
   if (s.moze_povuci) return { tekst: `Na GitHubu ${izmjene(s.iza)} koda`, dugme: true };
   if (s.poruka) return { tekst: s.poruka, dugme: false };
   return null;

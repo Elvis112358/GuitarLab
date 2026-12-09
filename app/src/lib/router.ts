@@ -24,3 +24,10 @@ export function href(r: Route): string {
 
 /** Ekran s nespremljenim izmjenama postavi `leave`; vraća false ako korisnik ostaje. */
 export const guard: { leave: (() => boolean) | null } = { leave: null };
+
+/** Nazad (-1) / naprijed (1) iz tastature (Alt+strelice) ili bočnih dugmadi miša; prozor programa nema dugmad preglednika. */
+export function historyMove(e: { type: string; altKey?: boolean; key?: string; button?: number }): -1 | 0 | 1 {
+  if (e.type === "keydown" && e.altKey) return e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
+  if (e.type === "mouseup") return e.button === 3 ? -1 : e.button === 4 ? 1 : 0;
+  return 0;
+}

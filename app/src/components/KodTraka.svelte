@@ -7,10 +7,15 @@
   let stanje = $state<KodStanje | null>(null);
   let busy = $state(false);
   let error = $state("");
+  let closed = $state("");  // zatvorena poruka; ista se više ne pokazuje dok program radi
   const poruka = $derived(stanje ? kodPoruka(stanje) : null);
 
+  // Provjera pri otvaranju i kad se prozor vrati u fokus (GitHub server pita najviše jednom u 10 min).
   $effect(() => {
-    api.kod().then((s) => (stanje = s)).catch(() => (stanje = null));
+    const load = () => api.kod().then((s) => (stanje = s)).catch(() => (stanje = null));
+    load();
+    addEventListener("focus", load);
+    return () => removeEventListener("focus", load);
   });
 
   async function waitAndReload() {
@@ -39,7 +44,7 @@
   }
 </script>
 
-{#if poruka}
+{#if poruka && (busy || poruka.tekst !== closed)}
   <div class="traka" role="status">
     <span class="material-symbols-rounded" aria-hidden="true">{poruka.dugme ? "cloud_download" : "info"}</span>
     <span>{busy ? "Povlačim kod… program će se ponovo pokrenuti" : poruka.tekst}</span>
@@ -47,6 +52,11 @@
       <button class="btn pri" type="button" disabled={busy} onclick={pull}>Povuci najnoviji kod</button>
     {/if}
     {#if error}<span class="error" role="alert">{error}</span>{/if}
+    {#if !busy}
+      <button class="btn close" type="button" aria-label="Zatvori obavještenje" onclick={() => (closed = poruka.tekst)}>
+        <span class="material-symbols-rounded" aria-hidden="true">close</span>
+      </button>
+    {/if}
   </div>
 {/if}
 
@@ -57,4 +67,5 @@
   }
   .btn { min-height: 44px; }
   .error { color: var(--err); }
+  .close { margin-left: auto; min-width: 44px; padding: 0; display: inline-grid; place-items: center; }
 </style>

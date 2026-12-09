@@ -34,3 +34,39 @@ def test_bring_window_to_front_route(tmp_path):
     shown = []
     app.state.show_window = lambda: shown.append(1)
     assert c.post("/api/prozor/naprijed", json={}).json() == {"ok": True} and shown == [1]
+
+
+class FakeWebview:
+    def __init__(self):
+        self.started = {}
+
+    def create_window(self, title, url, **kw):
+        return object()
+
+    def start(self, func=None, args=None, **kw):
+        self.started = kw
+
+
+def test_window_has_program_icon_and_keeps_storage(monkeypatch, tmp_path):
+    fake = FakeWebview()
+    monkeypatch.setitem(sys.modules, "webview", fake)
+    icon = tmp_path / "g.ico"
+    assert run_window("http://127.0.0.1:1/", "GuitarLab", icon=icon, storage=tmp_path / "wv") is True
+    assert fake.started["icon"] == str(icon)
+    assert fake.started["private_mode"] is False  # miks traka i izbor sloja vrata ostaju poslije zatvaranja
+    assert fake.started["storage_path"] == str(tmp_path / "wv")
+
+
+def test_identity_differs_per_program():
+    from desktop.prozor import identity
+    user, admin = identity(korisnik=True), identity(korisnik=False)
+    assert user.app_id != admin.app_id
+    assert user.icon.name == "guitarlab.ico" and admin.icon.name == "guitarlab-admin.ico"
+    assert user.icon.is_file() and admin.icon.is_file()
+    assert user.title == "GuitarLab" and admin.title == "GuitarLab Admin"
+
+
+def test_set_app_id_never_raises(monkeypatch):
+    from desktop import prozor
+    monkeypatch.setattr(prozor.sys, "platform", "linux")
+    prozor.set_app_id("GuitarLab.Admin")  # van Windowsa ne radi ništa

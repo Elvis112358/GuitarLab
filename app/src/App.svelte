@@ -5,7 +5,7 @@
   import Player from "./screens/Player.svelte";
   import Editor from "./screens/Editor.svelte";
   import Zajednica from "./screens/Zajednica.svelte";
-  import { guard, parseHash, type Route } from "./lib/router";
+  import { guard, historyMove, parseHash, type Route } from "./lib/router";
   import { isUser, loadInfo, sistem } from "./lib/info.svelte";
 
   loadInfo();
@@ -24,6 +24,22 @@
     };
     addEventListener("hashchange", update);
     return () => removeEventListener("hashchange", update);
+  });
+
+  // Prozor programa nema dugmad preglednika: Alt+strelice i bočna dugmad miša idu nazad/naprijed.
+  $effect(() => {
+    const move = (e: KeyboardEvent | MouseEvent) => {
+      const d = historyMove(e);
+      if (!d) return;
+      e.preventDefault();
+      history.go(d);
+    };
+    addEventListener("keydown", move);
+    addEventListener("mouseup", move);
+    return () => {
+      removeEventListener("keydown", move);
+      removeEventListener("mouseup", move);
+    };
   });
 </script>
 

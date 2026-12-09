@@ -23,4 +23,14 @@ describe("kodPoruka", () => {
     const poruka = "Repo ima lokalne izmjene, kod nije povučen";
     expect(kodPoruka({ ...base, iza: 2, cisto: false, poruka })).toEqual({ tekst: poruka, dugme: false });
   });
+
+  it("šuti kad na GitHubu nema ničeg novog, ma na kojoj grani bio", () => {
+    expect(kodPoruka({ ...base, grana: "faza10", poruka: "Na GitHubu je noviji kod, ali repo je na grani faza10" })).toBeNull();
+    expect(kodPoruka({ ...base, ispred: 15, poruka: "nije poslano" })).toBeNull();
+  });
+
+  it("javlja kad folder nije git repozitorij", () => {
+    const poruka = "Folder programa nije git repozitorij ili git nije instaliran";
+    expect(kodPoruka({ ...base, grana: null, poruka })).toEqual({ tekst: poruka, dugme: false });
+  });
 });

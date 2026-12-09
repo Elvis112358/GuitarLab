@@ -144,3 +144,16 @@ def test_console_pythonw_in_venv_is_replaced_by_gui_launcher(tmp_path):
     assert fix_venv_pythonw(repo) is True
     assert pe_is_gui(repo / ".venv" / "Scripts" / "pythonw.exe")
     assert fix_venv_pythonw(repo) is False  # već ispravan: ništa se ne mijenja
+
+
+def test_shortcuts_carry_program_identity_and_desktop_icon(tmp_path):
+    """Prečica i prozor imaju isti AppUserModelID, pa traka zadataka pokazuje ikonu programa, a ne Pythonovu."""
+    from desktop.prozor import identity
+    from tools.paket import iss_admin_text
+    user = iss_text("0.2.0", tmp_path / "GuitarLab", tmp_path / "izlaz")
+    admin = iss_admin_text("0.2.0", tmp_path, tmp_path / "admin.json", tmp_path / "izlaz")
+    for s, korisnik in ((user, True), (admin, False)):
+        icons = [line for line in s.splitlines() if line.startswith('Name: "{auto')]
+        assert len(icons) == 2
+        assert all(f'AppUserModelID: "{identity(korisnik).app_id}"' in line for line in icons)
+        assert "Flags: unchecked" not in s  # prečica na radnoj površini je uključena

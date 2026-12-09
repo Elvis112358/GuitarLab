@@ -120,8 +120,8 @@ def _run(args: list[str]) -> int:
     ap.add_argument("--admin-json", type=Path, help="admin instalacija: repo, server, web i port")
     a = ap.parse_args(args)
 
-    from desktop.prozor import bring_front, run_window, watch_window
-    from desktop.runtime import detect
+    from desktop.prozor import bring_front, identity, run_window, set_app_id, watch_window
+    from desktop.runtime import data_dir, detect
     from desktop.server import create_app, launch_detached
     from desktop.settings import DEFAULT, USER_DEFAULT, load_settings
     from engine.config import load_config
@@ -205,7 +205,10 @@ def _run(args: list[str]) -> int:
     if not server.started:
         fatal(f"GuitarLab se nije pokrenuo na portu {port}")
         return 1
-    if a.preglednik or not run_window(url, "GuitarLab" if rt.korisnik else "GuitarLab Admin", on_ready=on_window):
+    who = identity(rt.korisnik)
+    set_app_id(who.app_id)
+    storage = data_dir() / ("webview" if rt.korisnik else "webview-admin")
+    if a.preglednik or not run_window(url, who.title, on_ready=on_window, icon=who.icon, storage=storage):
         webbrowser.open(url)
         thread.join()
         return 0

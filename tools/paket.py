@@ -71,7 +71,8 @@ def program_json(version: str, notes: str, windows: Path | None, mac: Path | Non
 
 
 def iss_text(version: str, src: Path, outdir: Path) -> str:
-    icon = r'IconFilename: "{app}\desktop\ikone\guitarlab.ico"'
+    from desktop.prozor import identity
+    icon = r'IconFilename: "{app}\desktop\ikone\guitarlab.ico"' + f'; AppUserModelID: "{identity(True).app_id}"'
     return rf"""; Inno Setup 6, napravio tools/paket.py (ne mijenjati ručno)
 #define Version "{version}"
 [Setup]
@@ -97,7 +98,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 
 [Tasks]
-Name: "desktopicon"; Description: "Prečica na radnoj površini"; Flags: unchecked
+Name: "desktopicon"; Description: "Prečica na radnoj površini"
 
 [InstallDelete]
 ; nova verzija ne smije zadržati stare fajlove koda (pjesme i modeli su u drugim folderima)
@@ -131,10 +132,11 @@ def admin_json(repo: Path, server_url: str, web_url: str) -> dict:
 
 def iss_admin_text(version: str, repo: Path, admin_file: Path, outdir: Path) -> str:
     """Mala instalacija: samo admin.json i ikona; prečica pokreće kod i .venv iz repoa (uvijek najnoviji kod)."""
+    from desktop.prozor import identity
     icon_src = Path(repo) / "desktop" / "ikone" / "guitarlab-admin.ico"
     start = (f'Filename: "{Path(repo) / ".venv" / "Scripts" / "pythonw.exe"}"; '
              rf'Parameters: "-m desktop --admin-json ""{{app}}\admin.json"""; WorkingDir: "{repo}"')
-    icon = r'IconFilename: "{app}\guitarlab-admin.ico"'
+    icon = r'IconFilename: "{app}\guitarlab-admin.ico"' + f'; AppUserModelID: "{identity(False).app_id}"'
     lnk = '"""{autoprograms}\\GuitarLab Admin.lnk"""'  # navodnici za Inno (put s razmakom)
     return rf"""; Inno Setup 6, napravio tools/paket.py --admin (ne mijenjati ručno)
 #define Version "{version}"
@@ -157,7 +159,7 @@ WizardStyle=modern
 UninstallDisplayName=GuitarLab Admin
 
 [Tasks]
-Name: "desktopicon"; Description: "Prečica na radnoj površini"; Flags: unchecked
+Name: "desktopicon"; Description: "Prečica na radnoj površini"
 
 [Files]
 Source: "{admin_file}"; DestDir: "{{app}}"; Flags: ignoreversion

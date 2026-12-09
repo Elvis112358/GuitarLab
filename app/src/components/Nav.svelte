@@ -34,6 +34,11 @@
     setTimeout(poll, 3000);
   }
 
+  function back() {
+    if (history.length > 1) history.back();
+    else location.hash = "#/";
+  }
+
   async function logout() {
     try {
       nalog = await api.odjava();
@@ -44,6 +49,11 @@
 </script>
 
 <header>
+  {#if current !== "biblioteka"}
+    <button class="btn back" type="button" onclick={back} aria-label="Nazad" title="Nazad (Alt+←)">
+      <span class="material-symbols-rounded" aria-hidden="true">arrow_back</span>
+    </button>
+  {/if}
   <a class="logo" href="#/"><span class="lamp" aria-hidden="true"></span>GuitarLab</a>
   <nav aria-label="Glavni meni">
     <a href="#/" aria-current={current === "biblioteka" ? "page" : undefined}>Moja biblioteka</a>
@@ -91,6 +101,7 @@
   .nalog { display: flex; align-items: center; gap: 12px; }
   .who { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
   .btn { min-height: 44px; }
+  .back { min-width: 44px; padding: 0; display: inline-grid; place-items: center; margin-right: -12px; }
   .ver { color: var(--muted); font-variant-numeric: tabular-nums; }
   .error { color: var(--err); }
 </style>

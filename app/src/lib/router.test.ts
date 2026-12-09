@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { href, parseHash } from "./router";
+import { href, parseHash, historyMove } from "./router";
 
 describe("router", () => {
   test("player route decodes the song id", () => {
@@ -22,5 +22,20 @@ describe("router", () => {
   });
   test("broken percent encoding falls back to the library", () => {
     expect(parseHash("#/pjesma/%E0%A4%A")).toEqual({ name: "biblioteka" });
+  });
+});
+
+describe("historyMove (Nazad/Naprijed u prozoru programa, gdje nema dugmadi preglednika)", () => {
+  test("Alt+strelice i bočna dugmad miša", () => {
+    expect(historyMove({ type: "keydown", altKey: true, key: "ArrowLeft" })).toBe(-1);
+    expect(historyMove({ type: "keydown", altKey: true, key: "ArrowRight" })).toBe(1);
+    expect(historyMove({ type: "mouseup", button: 3 })).toBe(-1);
+    expect(historyMove({ type: "mouseup", button: 4 })).toBe(1);
+  });
+
+  test("ostalo ne dira istoriju", () => {
+    expect(historyMove({ type: "keydown", altKey: false, key: "ArrowLeft" })).toBe(0);
+    expect(historyMove({ type: "keydown", altKey: true, key: "a" })).toBe(0);
+    expect(historyMove({ type: "mouseup", button: 0 })).toBe(0);
   });
 });
