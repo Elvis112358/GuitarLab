@@ -30,7 +30,7 @@ Važan razlog: i kad model griješi u akordima, korisnik ih ispravi po svom i od
 - **Ispravke:** u editoru, u novom pogledu **„Uz pjesmu“** (pristup B), pored pogleda Tekst i Precizno. Iz playera „Ispravi ovdje“ otvara editor na istom mjestu, a „Nazad u player“ vraća tamo gdje si stao.
 - **Vremena riječi** se pamte uz pjesmu i idu uz objavljenu verziju, da ih imaju web i ostali uređaji.
 - **Uredi tekst ide u pogled „Uz pjesmu“** (Elvis, isti dan): poseban ekran Uredi tekst se ne gradi. Zalijepi tekst, uvoz `.lrc`, poravnanje s vokalom, kucanje uz pjesmu i granice riječi su alati u pogledu „Uz pjesmu“ (tačka 5b).
-- **Boje:** riječ koja se pjeva i otpjevane riječi su narandžaste (#FF8A3D), buduće krem. **Akordi su krem**, a trenutni akord je krem pločica s tamnim slovima (kao izabrani dio u toku pjesme). Cijan ostaje samo za bas. (Prototip je imao cijan akorde; Elvis je izabrao krem.)
+- **Boje:** riječ koja se pjeva i otpjevane riječi su narandžaste (#FF8A3D), buduće krem. **Akordi su krem**, a trenutni akord je krem pločica s tamnim slovima (kao izabrani dio u toku pjesme). Cijan ostaje samo za bas. (Prototip je imao cijan akorde; Elvis je izabrao krem.) **Napomena (Elvis, isti dan):** trenutni akord možda bude cijan (#4FC3D9), radi upečatljivosti; isprobava se poslije. Zato je boja pločice trenutnog akorda jedna CSS varijabla (npr. `--chord-now`), u playeru i u Fokusu, pa se cijan isproba jednom izmjenom.
 
 ## Pristupi koje smo razmotrili
 **Gdje u playeru:**
