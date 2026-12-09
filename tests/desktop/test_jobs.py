@@ -208,6 +208,24 @@ def test_commands_for_real_kinds(lib):
         commands_for("nesto", q, root)
 
 
+def test_priprema_for_lyrics_only_aligns_words_first(lib):
+    s, root = lib
+    for venv in (".venv-sep", ".venv-tekst"):
+        (root / venv / "Scripts").mkdir(parents=True)
+        (root / venv / "Scripts" / "python.exe").write_text("")
+    q = resolve(s, f"batch2:{QUEEN}")
+    (q.dir / "akordi.txt").write_text("[Strofa]\nprvi red\ndrugi red\n", encoding="utf-8")
+    steps = commands_for("priprema", q, root)
+    assert [n for n, _ in steps] == ["trake", "rijeci", "priprema"]  # nema vokala: prvo DSP trake
+    assert steps[0][1][-1] == "--trake"
+    rij = steps[1][1]
+    assert rij[0] == str(root / ".venv-tekst" / "Scripts" / "python.exe")
+    assert rij[1:4] == ["-m", "tools.poravnaj_tekst", QUEEN]
+    (q.work_dir / "stems_model").mkdir(parents=True)
+    (q.work_dir / "stems_model" / "vocals.wav").write_text("")
+    assert [n for n, _ in commands_for("priprema", q, root)] == ["rijeci", "priprema"]
+
+
 def test_jobs_routes(lib):
     s, root = lib
     sid = f"training:{SMAK}"

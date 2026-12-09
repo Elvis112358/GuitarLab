@@ -135,6 +135,71 @@ def build_candidate(song: str, p: Paths, cfg: AnalysisConfig) -> dict:
     }
 
 
+RIJECI = "rijeci.json"   # vremena riječi (tools/poravnaj_tekst.py, .venv-tekst)
+TEKST = "tekst.txt"      # zalijepljeni tekst bez akorada, prije nego program upiše akorde u akordi.txt
+MODEL_WARNING = ("Akorde je predložio model iz teksta bez akorada: provjeri ih (Poslušaj, dupli klik za ispravku) "
+                 "prije potvrde.")
+
+
+def lyrics_only(song: str, p: Paths) -> bool:
+    """akordi.txt bez ijednog reda akorada ili taktova: samo zalijepljen tekst."""
+    from tools.tekst_akordi import has_chord_rows
+
+    _, chart_path, _ = song_paths(song, p)
+    return not has_chord_rows(chart_path.read_text(encoding="utf-8"))
+
+
+def chords_from_lyrics(song: str, p: Paths, cfg: AnalysisConfig) -> dict:
+    """Tekst bez akorada -> akordi.txt s akordima modela iznad riječi (spec faze 11).
+
+    Treba work/<pjesma>/rijeci.json za isti tekst. Zalijepljeni tekst ostaje u tekst.txt, a stari akordi.txt
+    ide u .arhiva. Vraća sažetak (nesigurni stihovi, instrumentali) za upozorenja kandidata.
+    """
+    from tools.tekst_akordi import place_chords
+    from tools.tekst_pjesme import lyrics_sha, read_lyrics
+
+    audio, chart_path, _ = song_paths(song, p)
+    original = chart_path.read_text(encoding="utf-8")
+    lyrics = read_lyrics(original)
+    if not lyrics.lines:
+        raise ValueError("akordi.txt nema nijednog stiha")
+    work = Path(p.work) / song
+    try:
+        words = read_json(work / RIJECI)
+    except FileNotFoundError:
+        raise FileNotFoundError("Nema vremena riječi (rijeci.json): pokreni Pripremi pregled ponovo") from None
+    if words.get("tekst_sha") != lyrics_sha(lyrics):
+        raise ValueError("Vremena riječi su za drugi tekst: pokreni Pripremi pregled ponovo")
+    stems = work / "stems"
+    if not all((stems / f"{n}.wav").exists() for n in REQUIRED):
+        analyze_song(audio, work, cfg)
+    st = load_stems(stems, cfg.sr)
+    beats = track_beats(st.mix, cfg.sr, cfg.hop, cfg.beats)
+    chroma, bchroma = compute_chroma(st, cfg.hop, cfg.chords)
+    recognized = recognize_chords(chroma, bchroma, beats, st.duration, cfg.chords)
+    placed = place_chords(lyrics, words["words"], recognized, list(beats.times), st.duration)
+    parse_chart(placed.text)  # izlaz mora biti ispravan akordi.txt prije nego što se išta upiše
+    (chart_path.parent / TEKST).write_text(original, encoding="utf-8")
+    _archive(chart_path, "akordi")
+    chart_path.write_text(placed.text, encoding="utf-8")
+    return {"nesigurni": [lyrics.lines[i] for i in placed.unsure], "instrumentala": len(placed.instrumental)}
+
+
+def build_candidate_any(song: str, p: Paths, cfg: AnalysisConfig) -> dict:
+    """Kandidat za pregled: akordi iz teksta kao do sada, a za tekst bez akorada prvo akordi modela iznad riječi."""
+    if not lyrics_only(song, p):
+        return build_candidate(song, p, cfg)
+    info = chords_from_lyrics(song, p, cfg)
+    data = build_candidate(song, p, cfg)
+    data["source"] = "model"
+    warn = [MODEL_WARNING]
+    if info["nesigurni"]:
+        warn.append("Ovi stihovi nisu nađeni u snimku i nemaju akorde; poslušaj gdje se pjevaju: "
+                    + " / ".join(info["nesigurni"]))
+    data["warnings"] = warn + data["warnings"]
+    return data
+
+
 MAX_CHART_TEXT = 200_000  # znakova; akordi.txt je par KB
 
 
@@ -260,6 +325,10 @@ def check_chart_text(text: str, old: dict) -> dict:
         m = _LINE.search(str(e))
         return {"error": str(e), "line": int(m.group(1)) if m else None}
     return {"changes": describe_changes(old, chart), "empty": placeholder_lines(text)}
+
+
+def archive_file(path: Path, prefix: str) -> None:
+    _archive(path, prefix)
 
 
 def _archive(path: Path, prefix: str) -> None:

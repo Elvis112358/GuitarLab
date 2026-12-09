@@ -36,7 +36,8 @@
   </div>
   <div class="actions">
     <a class="btn pri" href={href({ name: "player", id: song.id })}>Vježbaj</a>
-    {#if song.akordi !== "nema" && !isUser()}<a class="btn" href={href({ name: "editor", id: song.id })}>Uredi akorde</a>{/if}
+    {#if song.akordi !== "nema" && !isUser()}<a class="btn" href={href({ name: "editor", id: song.id })}>Uredi akorde</a>
+    {:else if !isUser()}<a class="btn" href={href({ name: "editor", id: song.id })}>Zalijepi tekst</a>{/if}
     {#if !busy && song.trake === "nema"}<button class="btn" type="button" onclick={() => onjob("razdvajanje")}>Razdvoji trake</button>{/if}
     {#if !busy && !song.key}<button class="btn" type="button" onclick={() => onjob("analiza")}>Analiziraj</button>{/if}
   </div>

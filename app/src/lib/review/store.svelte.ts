@@ -40,6 +40,8 @@ export class ReviewStore {
   selected = $state(-1);
   status: Status | null = $state(null);
   vocal: number[] = $state([]);
+  /** Pjesma nema akordi.txt: prvo se zalijepi tekst (faza 11). */
+  needsText = $state(false);
 
   constructor(id: string, api: ReviewApi) {
     this.id = id;
@@ -54,7 +56,10 @@ export class ReviewStore {
       this.selected = -1;
       this.state = "spremno";
     } catch (e) {
-      if (e instanceof ApiError && e.status === 409 && e.body.priprema) this.state = "priprema";
+      if (e instanceof ApiError && e.status === 409 && e.body.priprema) {
+        this.state = "priprema";
+        this.needsText = !!e.body.tekst;
+      }
       else {
         this.error = (e as Error).message;
         this.state = "greska";

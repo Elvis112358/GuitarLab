@@ -1,0 +1,85 @@
+"""Faza 11: poravnanje riječi (bez pravog Whisper modela: lažni poravnjivač)."""
+import json
+from types import SimpleNamespace as W
+
+import numpy as np
+
+from tools import poravnaj_tekst as pt
+from tools.tekst_pjesme import lyrics_sha, read_lyrics
+
+
+def _w(word, s, e, p=0.9):
+    return W(word=word, start=s, end=e, probability=p)
+
+
+def test_map_words_by_letters_with_split_and_punctuation():
+    lines = ["Ljudi, nije fer", "Čovek živi"]
+    ws = [_w(" Lju", 1.0, 1.2), _w("di", 1.2, 1.5, 0.4), _w(" nije", 1.6, 2.0), _w(" fer!", 2.0, 2.5),
+          _w(" Čovekživi", 3.0, 4.0)]
+    out = pt.map_words(ws, lines, offset=10.0)
+    assert [(w["line"], w["i"]) for w in out] == [(0, 0), (0, 1), (0, 2), (1, 0), (1, 1)]
+    assert out[0] == {"line": 0, "i": 0, "s": 11.0, "e": 11.5, "p": 0.4}  # spojeno iz dva dijela, min sigurnost
+    assert out[3]["s"] == 13.0 and out[4]["e"] == 14.0
+
+
+def _loud(seconds, quiet=()):
+    y = np.full(int(seconds * pt.SR), 0.3, dtype=np.float32)
+    for a, b in quiet:
+        y[int(a * pt.SR):int(b * pt.SR)] = 0.0
+    return y
+
+
+def test_suspicious_rules():
+    y = _loud(20, quiet=[(10, 20)])
+    db = pt.vocal_db(y)
+    ref = float(np.percentile(db, 90))
+    good = [{"s": 1.0, "e": 1.5, "p": 0.8}, {"s": 1.6, "e": 2.0, "p": 0.8}]
+    assert not pt.suspicious(good, db, ref)
+    assert pt.suspicious([], db, ref)
+    assert pt.suspicious([dict(w, e=w["s"]) for w in good], db, ref)          # bez trajanja
+    assert pt.suspicious([dict(w, p=0.01) for w in good], db, ref)            # bez sigurnosti
+    assert pt.suspicious([dict(w, s=w["s"] + 11, e=w["e"] + 11) for w in good], db, ref)  # tih vokal
+    assert pt.suspicious([good[0], {"s": 6.0, "e": 6.5, "p": 0.8}], db, ref)  # rupa > 3 s
+
+
+def test_realign_suspicious_uses_window_between_good_lines():
+    lines = ["prvi stih", "drugi stih", "treći stih"]
+    y = _loud(30)
+    words = [{"line": 0, "i": 0, "s": 1.0, "e": 1.5, "p": 0.9}, {"line": 0, "i": 1, "s": 1.6, "e": 2.0, "p": 0.9},
+             {"line": 1, "i": 0, "s": 25.0, "e": 25.0, "p": 0.0}, {"line": 1, "i": 1, "s": 25.0, "e": 25.0, "p": 0.0},
+             {"line": 2, "i": 0, "s": 20.0, "e": 20.5, "p": 0.9}, {"line": 2, "i": 1, "s": 20.6, "e": 21.0, "p": 0.9}]
+    calls = []
+
+    def fake(seg, lns):
+        calls.append((len(seg) / pt.SR, lns))
+        return [_w("drugi", 5.0, 5.5), _w("stih", 5.6, 6.0)]
+
+    out, again = pt.realign_suspicious(words, lines, y, fake)
+    assert calls == [(18.0, ["drugi stih"])] and again == [[1, 1, 2.0, 20.0]]
+    assert [w for w in out if w["line"] == 1] == [{"line": 1, "i": 0, "s": 7.0, "e": 7.5, "p": 0.9},
+                                                   {"line": 1, "i": 1, "s": 7.6, "e": 8.0, "p": 0.9}]
+
+
+def test_main_skips_when_word_times_are_current(tmp_path, capsys):
+    song = "Pjesma"
+    (tmp_path / "training" / song).mkdir(parents=True)
+    (tmp_path / "work" / song).mkdir(parents=True)
+    text = "prvi stih\ndrugi stih\n"
+    (tmp_path / "training" / song / "akordi.txt").write_text(text, encoding="utf-8")
+    out = tmp_path / "work" / song / "rijeci.json"
+    out.write_text(json.dumps({"tekst_sha": lyrics_sha(read_lyrics(text)), "model": "medium", "words": []}))
+    args = [song, "--training", str(tmp_path / "training"), "--work", str(tmp_path / "work"), "--progress"]
+    assert pt.main(args) == 0  # ne učitava Whisper: vremena su za isti tekst i model
+    assert '"rijeci"' in capsys.readouterr().out
+    (tmp_path / "training" / song / "akordi.txt").write_text(text + "treći\n", encoding="utf-8")
+    assert pt.main(args) == 1  # tekst se promijenio, a vokalne trake nema
+    assert "vokalne trake" in capsys.readouterr().err
+
+
+def test_vocal_path_prefers_model_stems(tmp_path):
+    (tmp_path / "stems").mkdir()
+    (tmp_path / "stems" / "vocals.wav").write_text("")
+    assert pt.vocal_path(tmp_path).parent.name == "stems"
+    (tmp_path / "stems_model").mkdir()
+    (tmp_path / "stems_model" / "vocals.wav").write_text("")
+    assert pt.vocal_path(tmp_path).parent.name == "stems_model"

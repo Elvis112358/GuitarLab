@@ -9,6 +9,7 @@
   import * as GL from "../lib/review/timeline";
   import { shiftOptions, textShift, toneShiftLabel, transposeLabel, type SectionReport } from "../lib/review/messages";
   import { mmss } from "../lib/player/format";
+  import { jobLabel } from "../lib/library/view";
   import type { ReviewData } from "../lib/types";
   import Timeline from "../components/editor/Timeline.svelte";
   import ConfirmPanel from "../components/editor/ConfirmPanel.svelte";
@@ -38,6 +39,8 @@
   let secOpen: { sec: number; name: string } | null = $state(null);
   let delOpen = $state(-1);
   let prepJob = $state("");
+  let pasted = $state("");
+  let pasteError = $state("");
   let timeline: Timeline | undefined = $state();
   let textView: TextView | undefined = $state();
 
@@ -93,6 +96,17 @@
   function setRate(r: 0.5 | 0.75 | 1) { rate = r; tr.setRate(r); }
   function listen(i: number) { store.selected = i; seek(Math.max(0, store.data!.chords[i].s - 1)); timeline?.reveal(i); play(); }
 
+  async function saveLyrics() {
+    pasteError = "";
+    try {
+      await api.reviewPost(id, "tekst", { text: pasted });
+      store.needsText = false;
+      await prepare();
+    } catch (e) {
+      pasteError = (e as Error).message;
+    }
+  }
+
   async function prepare() {
     try {
       const job = await api.startJob(id, "priprema");
@@ -101,6 +115,7 @@
         await new Promise((r) => setTimeout(r, 1000));
         const j = (await api.jobs()).find((x) => x.id === job.id);
         if (!j || j.state === "gotovo") break;
+        if (j.state === "radi") prepJob = `${jobLabel(j)}…`;
         if (j.state === "greska" || j.state === "otkazano") { prepJob = j.error ?? "Priprema nije uspjela."; return; }
       }
       prepJob = "";
@@ -274,8 +289,16 @@
   <p class="muted" role="status">Učitavam pregled…</p>
 {:else if store.state === "priprema"}
   <section class="panel box">
-    <p>Pregled ove pjesme još nije pripremljen: program treba poravnati akorde iz akordi.txt sa snimkom (oko minut).</p>
-    {#if prepJob}<p class="muted" role="status">{prepJob}</p>{:else}<button class="btn pri" type="button" onclick={prepare}>Pripremi pregled</button>{/if}
+    {#if store.needsText && !prepJob}
+      <p class="label">Zalijepi tekst pjesme</p>
+      <p class="muted hint">Samo tekst, stih po red, bez akorada (nazivi dijelova kao [Refren] su neobavezni). Program nađe kad se pjeva svaka riječ i stavi akorde koje prepozna iznad riječi; ti ih poslije provjeriš ovdje.</p>
+      <textarea class="lyrics" bind:value={pasted} wrap="off" spellcheck="false" aria-label="Tekst pjesme"></textarea>
+      {#if pasteError}<p class="err" role="alert">{pasteError}</p>{/if}
+      <button class="btn pri" type="button" disabled={!pasted.trim()} onclick={saveLyrics}>Spremi tekst i pripremi pregled</button>
+    {:else}
+      <p>Pregled ove pjesme još nije pripremljen: program poravna akordi.txt sa snimkom (oko minut). Ako akordi.txt ima samo tekst, prvo nađe kad se pjeva koja riječ i predloži akorde iznad riječi (nekoliko minuta).</p>
+      {#if prepJob}<p class="muted" role="status">{prepJob}</p>{:else}<button class="btn pri" type="button" onclick={prepare}>Pripremi pregled</button>{/if}
+    {/if}
   </section>
 {:else if store.state === "greska"}
   <p class="err" role="alert">{store.error}</p>
@@ -396,6 +419,10 @@
   kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-family: inherit; }
   .box { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
   .box p { margin: 0; font-size: 14px; }
+  .box .hint { font-size: 13px; }
+  .lyrics { width: 100%; height: 45vh; resize: vertical; box-sizing: border-box; padding: 10px 12px;
+    background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; font: 14px/1.5 var(--f-mono); }
+  .box .btn.pri { align-self: flex-start; }
   .dirty { color: var(--accent); text-transform: none; letter-spacing: 0; font-weight: 500; }
   .shift { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
   .row { display: flex; flex-wrap: wrap; gap: 8px; }

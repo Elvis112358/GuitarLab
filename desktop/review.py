@@ -12,10 +12,14 @@ from starlette.concurrency import run_in_threadpool
 from desktop.library import SongRef, resolve
 from desktop.priprema import KANDIDAT
 from engine.chart import read_chart
-from tools.groundtruth import (MAX_CHART_TEXT, apply_chart_text, boundary_proposal, change_chord, chart_lines,
-                               check_chart_text, editor_text, load_draft, reload_chart, save_ground_truth,
-                               solo_proposal, transpose_chart, vocal_suggestions)
+from tools.groundtruth import (MAX_CHART_TEXT, apply_chart_text, archive_file, boundary_proposal, change_chord,
+                               chart_lines, check_chart_text, editor_text, load_draft, reload_chart,
+                               save_ground_truth, solo_proposal, transpose_chart, vocal_suggestions)
 from tools.lyricfill import fill_lyrics
+from tools.tekst_akordi import has_chord_rows
+from tools.tekst_pjesme import read_lyrics
+
+BOM, CRLF = "\ufeff", "\r\n"
 
 
 def review_data(ref: SongRef) -> dict | None:
@@ -95,6 +99,10 @@ def make_router(app_state) -> APIRouter:
             ref = resolve(app_state.settings, song_id)
         except KeyError:
             raise HTTPException(404, "Nema te pjesme")
+        return ref
+
+    def with_chart(song_id: str) -> SongRef:
+        ref = song(song_id)
         if not (ref.dir / "akordi.txt").is_file():
             raise HTTPException(404, "Pjesma nema akordi.txt")
         return ref
@@ -102,6 +110,8 @@ def make_router(app_state) -> APIRouter:
     @router.get("")
     def get(song_id: str):
         ref = song(song_id)
+        if not (ref.dir / "akordi.txt").is_file():  # prvo zalijepi tekst (faza 11)
+            return JSONResponse({"error": "Pjesma nema teksta", "priprema": True, "tekst": True}, status_code=409)
         try:
             data = review_data(ref)
         except (ValueError, FileNotFoundError) as e:
@@ -119,6 +129,9 @@ def make_router(app_state) -> APIRouter:
             raise HTTPException(400, "Neispravan JSON")
         if not isinstance(body, dict):
             raise HTTPException(400, "Očekujem JSON objekat")
+        if route == "tekst":
+            return paste_lyrics(ref, body)
+        ref = with_chart(song_id)
         # Rute čitaju audio i znaju poravnavati iznova (desetine sekundi): van petlje događaja, da zvuk i poslovi rade dalje.
         return await run_in_threadpool(handle, ref, route, body)
 
@@ -137,5 +150,26 @@ def make_router(app_state) -> APIRouter:
             return handler()
         except (ValueError, FileNotFoundError, KeyError, TypeError) as e:
             raise HTTPException(400, str(e))
+
+    def paste_lyrics(ref: SongRef, body: dict) -> dict:
+        """Zalijepljen tekst bez akorada postaje akordi.txt; akorde poslije predloži model (Pripremi pregled).
+
+        Ne prepisuje akordi.txt koji već ima akorde ni pjesmu s ground truth: to se mijenja u editoru."""
+        text = _text(body, "text")
+        lyrics = read_lyrics(text)
+        if not lyrics.lines:
+            raise HTTPException(400, "Tekst nema nijednog stiha")
+        if has_chord_rows(text):
+            raise HTTPException(400, "Tekst već ima akorde: zalijepi samo tekst, bez redova akorada")
+        chart = ref.dir / "akordi.txt"
+        if (ref.source.gt / f"{ref.folder}.json").is_file():
+            raise HTTPException(409, "Pjesma već ima nacrt u ground_truth: tekst se mijenja u editoru")
+        if chart.is_file() and has_chord_rows(chart.read_text(encoding="utf-8")):
+            raise HTTPException(409, "akordi.txt već ima akorde: tekst se mijenja u editoru")
+        if chart.is_file():
+            archive_file(chart, "akordi")
+        chart.write_text(text.lstrip(BOM).replace(CRLF, "\n"), encoding="utf-8")
+        (ref.work_dir / KANDIDAT).unlink(missing_ok=True)
+        return {"stihova": len(lyrics.lines)}
 
     return router

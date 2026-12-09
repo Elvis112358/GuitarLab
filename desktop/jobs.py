@@ -18,6 +18,7 @@ from desktop.child import PARENT_ENV
 from desktop.envs import kill_tree, popen_kwargs, venv_python, watched
 from desktop.library import MARKER, STEMS, SongRef, stems_ready
 from desktop.runtime import NeedModels, Runtime
+from tools.poravnaj_tekst import STEM_DIRS
 
 KINDS = ("razdvajanje", "analiza", "priprema")
 SYSTEM_KINDS = ("modeli", "program")  # preuzimanja korisničke verzije, nisu vezana za pjesmu
@@ -35,9 +36,25 @@ def commands_for(kind: str, ref: SongRef, root: Path) -> list[tuple[str, list[st
         chords = ("akordi", [sys.executable, "-m", "engine", "analyze-stems", str(ref.work_dir / STEMS)])
         return [chords] if stems_ready(ref.work_dir) else [split, chords]
     if kind == "priprema":
-        return [("priprema", [sys.executable, "-m", "desktop.priprema", ref.folder, "--training", str(src.training),
-                              "--work", str(src.work), "--gt", str(src.gt)])]
+        prep = [sys.executable, "-m", "desktop.priprema", ref.folder, "--training", str(src.training),
+                "--work", str(src.work), "--gt", str(src.gt)]
+        steps = [("priprema", prep)]
+        if not lyrics_only_chart(ref.dir / "akordi.txt"):
+            return steps
+        words = ("rijeci", [str(venv_python(root, ".venv-tekst")), "-m", "tools.poravnaj_tekst", ref.folder,
+                            "--training", str(src.training), "--work", str(src.work), "--progress"])
+        if not any((ref.work_dir / d / "vocals.wav").is_file() for d in STEM_DIRS):
+            steps.insert(0, ("trake", prep + ["--trake"]))
+            return [steps[0], words, steps[1]]
+        return [words] + steps
     raise ValueError(f"Nepoznata vrsta posla: {kind}")
+
+
+def lyrics_only_chart(path: Path) -> bool:
+    """akordi.txt bez ijednog reda akorada: akorde predlaže model iznad riječi (faza 11)."""
+    from tools.tekst_akordi import has_chord_rows
+
+    return path.is_file() and not has_chord_rows(path.read_text(encoding="utf-8"))
 
 
 def make_commands(rt: Runtime):

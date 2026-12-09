@@ -45,11 +45,30 @@ def test_review_409_before_priprema(tmp_path):
         assert r.status_code == 409 and r.json()["priprema"] is True
 
 
-def test_review_404_without_chart(tmp_path):
+def test_review_without_chart_asks_for_lyrics(tmp_path):
     p, _ = make_song(tmp_path, chart=False)
     s = Settings([Source("training", "Trening", p.training, p.work, p.gt)], None)
     with make_client(s, dist=tmp_path / "nema") as c:
-        assert c.get(BASE).status_code == 404
+        r = c.get(BASE)
+        assert r.status_code == 409 and r.json()["tekst"] is True
+        assert _post(c, "realign", {"data": {}})[0] == 404  # ostale rute i dalje traže akordi.txt
+        assert _post(c, "tekst", {"text": "Bm   F#\nprvi red\n"})[0] == 400  # s akordima: ne ovdje
+        assert _post(c, "tekst", {"text": "\n[Dio]\n"})[0] == 400
+        code, body = _post(c, "tekst", {"text": "﻿[Strofa]\r\nprvi red\r\ndrugi red\r\n"})
+        assert code == 200 and body == {"stihova": 2}
+        chart = p.training / SONG / "akordi.txt"
+        assert chart.read_text(encoding="utf-8") == "[Strofa]\nprvi red\ndrugi red\n"
+        r = c.get(BASE)
+        assert r.status_code == 409 and "tekst" not in r.json()  # sad treba Pripremi pregled
+        code, _ = _post(c, "tekst", {"text": "novi red\n"})  # tekst bez akorada se smije zamijeniti
+        assert code == 200 and list((p.training / SONG / ".arhiva").glob("akordi-*.txt"))
+
+
+def test_paste_lyrics_never_overwrites_chords(server):
+    c, p = server
+    before = (p.training / SONG / "akordi.txt").read_text(encoding="utf-8")
+    assert _post(c, "tekst", {"text": "samo tekst\n"})[0] == 409
+    assert (p.training / SONG / "akordi.txt").read_text(encoding="utf-8") == before
 
 
 def test_review_get(server):
