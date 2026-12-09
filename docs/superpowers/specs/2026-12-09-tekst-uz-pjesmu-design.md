@@ -154,6 +154,24 @@ Traka alata iznad teksta: **Zalijepi tekst**, **Uvezi .lrc**, **Kucaj uz pjesmu*
   - vremena idu u `rijeci.json`;
   - stanje stiha (`poravnato`, `provjeri`, `kucnuto`) je polje uz riječi u `rijeci.json` (npr. `izvor: "whisper" | "kucanje" | "lrc" | "rucno"` po riječi).
 
+### 5c. Objašnjenja i vodič (Elvis, 2026-12-09)
+- **Ikona ⓘ** (Material Symbols `info`, prigušena) stoji uz svaku kontrolu čija upotreba nije očigledna:
+  - **„Uz pjesmu“:** pogled, panel akorda, panel riječi;
+  - **„Tekst“:** polje za tekst, Poravnaj s vokalom, Kucaj uz pjesmu, Uvezi .lrc;
+  - **Kucanje:** Šta kucaš, tekst s akordima, razmaknica, paleta, Poravnaj na dobu, doba u taktu, Poništi zadnji, Završi kucanje;
+  - **Granice riječi:** vokalna traka, ranije / kasnije, Poravnaj ponovo ovaj stih, Stanje teksta;
+  - **Player:** Prati pjesmu, Ispravi ovdje.
+- **Ponašanje:**
+  - Objašnjenje se otvori na prelaz mišem i na fokus tastaturom (Tab), a zatvara se kad miš ili fokus odu.
+  - Ikona je pravo dugme s `aria-label` „Kako se koristi: …“ i `aria-describedby` na objašnjenje (`role="tooltip"`).
+  - Objašnjenje je krem kartica s tamnim tekstom i strelicom prema kontroli. Ima naslov (naziv kontrole) i jednu do tri rečenice: šta radi i kad se koristi, uz prečicu ako je ima.
+- **Vodič „Kako se koristi“:**
+  - Dugme u traci alata pokreće vodič koji prolazi kroz objašnjenja trenutnog alata, jedno po jedno („2 od 6“, Dalje / Preskoči / Završi).
+  - Pri prvom otvaranju kucanja vodič krene sam. Pamti se po korisniku i alatu (lokalno), pa se ne ponavlja.
+  - Promjena alata ili mete kucanja gasi vodič.
+- **Tekstovi** su u mockupima na platnu (ekrani „Uz pjesmu“, kucanje, granice riječi, editor i player) i služe kao polazište za implementaciju.
+- **Tablet i mobitel:** nemaju prelaz mišem, pa ⓘ otvara objašnjenje dodirom, a drugi dodir ga zatvara. Vodič na njima nije potreban jer ne uređuju.
+
 ### 6. Tablet, mobitel i web
 - **Tablet (vodoravno):** lijevo trenutni akord s hvatom i dva sljedeća, desno prozor teksta (2 prije, 5 poslije), reprodukcija dolje i dugme Fokus. Vrat je na dugme.
 - **Mobitel:** trenutni akord s hvatom i dva sljedeća, prozor teksta (1 prije, 4 poslije), reprodukcija dolje. Oznaka „?“ samo upozorava: „Ispravlja se na računaru“.
@@ -193,6 +211,7 @@ Traka alata iznad teksta: **Zalijepi tekst**, **Uvezi .lrc**, **Kucaj uz pjesmu*
   - brisanje vremena kad se tekst takta promijeni;
   - dobe ↔ sekunde preko `beat_map`.
 - **Korisnički program:** „Uredi akorde i tekst“ vidi se za vlastite pjesme, a admin dugmad ne.
+- **Objašnjenja:** ⓘ se otvara na hover i fokus i ima `aria-describedby`; vodič ide redom kroz objašnjenja alata, pamti da je viđen, a promjena alata ga gasi.
 
 ## Ostavljeno graditelju
 - Tačne veličine slova, broj redova prozora po širini ekrana i animacija skrolovanja (mockup je polazište).
