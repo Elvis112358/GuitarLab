@@ -7,7 +7,7 @@ from urllib.parse import quote
 
 import pytest
 
-from desktop import __version__
+from desktop import __version__, izmjene
 from desktop.jobs import JobQueue, make_commands
 from desktop.runtime import detect
 from desktop.settings import Settings, Source
@@ -68,13 +68,15 @@ def user(tmp_path, site):
 
 def test_admin_info(client):
     info = client.get("/api/info").json()
-    assert info == {"nacin": "admin", "verzija": __version__, "modeli": None, "program": None}
+    assert info == {"nacin": "admin", "verzija": __version__, "modeli": None, "program": None, "izmjene": izmjene()}
+    assert info["izmjene"][0]["verzija"] == __version__
 
 
 def test_user_info_before_models(user):
     c, rt, _ = user
     info = c.get("/api/info").json()
     assert info["nacin"] == "korisnik" and info["verzija"] == __version__
+    assert info["izmjene"] == izmjene()
     m = info["modeli"]
     assert not m["spremno"] and m["dostupna"] == "2026.12.06" and m["za_preuzimanje"] > 0 and m["posao"] is None
     assert info["program"]["verzija"] == "9.0.0" and info["program"]["napomene"] == "Nova verzija."

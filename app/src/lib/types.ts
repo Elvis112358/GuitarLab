@@ -37,6 +37,13 @@ export interface Info {
   verzija: string;
   modeli: ModelsInfo | null;
   program: ProgramInfo | null;
+  izmjene: Izmjena[];
+}
+
+export interface Izmjena {
+  verzija: string;
+  datum: string;
+  novo: string[];
 }
 
 export interface SongState {

@@ -9,7 +9,7 @@ import threading
 import time
 from pathlib import Path
 
-from desktop import __version__
+from desktop import __version__, izmjene
 from desktop.azuriranje import check, install_command
 from desktop.jobs import JobQueue
 from desktop.modeli import ManifestError, fetch_manifest, parse_manifest, status
@@ -76,7 +76,7 @@ class Sistem:
 
     def info(self) -> dict:
         if not self.rt.korisnik:
-            return {"nacin": "admin", "verzija": __version__, "modeli": None, "program": None}
+            return {"nacin": "admin", "verzija": __version__, "modeli": None, "program": None, "izmjene": izmjene()}
         with self.lock:
             m, prog = self.manifest, self.program
         modeli = {**status(self.rt.models, "korisnik", m, __version__), "posao": self._job("modeli")}
@@ -87,7 +87,8 @@ class Sistem:
             done = bool(path and path.is_file() and job and job["state"] == "gotovo")
             program = {"verzija": prog["verzija"], "napomene": prog["napomene"], "velicina": prog["fajl"]["size"],
                        "preuzeto": done, "posao": job}
-        return {"nacin": "korisnik", "verzija": __version__, "modeli": modeli, "program": program}
+        return {"nacin": "korisnik", "verzija": __version__, "modeli": modeli, "program": program,
+                "izmjene": izmjene()}
 
     def models_ready(self) -> bool:
         return status(self.rt.models, "korisnik", None, __version__)["spremno"]
