@@ -1,4 +1,4 @@
-"""python -m desktop [--port 47800] [--settings guitarlab.json] [--config cfg.json] [--no-browser] [--korisnik]
+"""python -m desktop [--port 47800|47801] [--admin-json admin.json] [--settings guitarlab.json] [--config cfg.json] [--no-browser] [--korisnik]
 
 Pokrene GuitarLab za računar na 127.0.0.1 i otvori ga u pregledniku. Ako program već radi, samo otvori preglednik.
 --korisnik (ili korisnik.json pored koda, u instalaciji): korisnička verzija, vidi desktop/runtime.py.
@@ -12,7 +12,6 @@ import urllib.request
 import webbrowser
 from pathlib import Path
 
-PORT = 47800
 
 
 def port_owner(port: int) -> str:
@@ -34,31 +33,38 @@ def main(argv=None) -> int:
     sys.stderr.reconfigure(encoding="utf-8")
     from desktop.server import ROOT
     ap = argparse.ArgumentParser(prog="python -m desktop", description="GuitarLab za računar")
-    ap.add_argument("--port", type=int, default=PORT)
+    ap.add_argument("--port", type=int, help="zadano 47800 (korisnik) ili 47801 (admin)")
     ap.add_argument("--settings", type=Path, help="zadano guitarlab.json (admin) ili u folderu podataka (korisnik)")
     ap.add_argument("--config", type=Path)
     ap.add_argument("--no-browser", action="store_true")
     ap.add_argument("--korisnik", action="store_true", help="korisnička verzija (modeli po manifestu, bez pregleda)")
+    ap.add_argument("--admin-json", type=Path, help="admin instalacija: repo, server, web i port")
     a = ap.parse_args(argv)
-    url = f"http://127.0.0.1:{a.port}/"
-    owner = port_owner(a.port)
+
+    from desktop.runtime import detect
+    from desktop.settings import DEFAULT, USER_DEFAULT, load_settings
+    from engine.config import load_config
+    try:
+        rt = detect(ROOT, force_user=a.korisnik, admin_json=a.admin_json)
+    except ValueError as e:
+        print(f"Greška: {e}", file=sys.stderr)
+        return 1
+    port = a.port or rt.port
+    url = f"http://127.0.0.1:{port}/"
+    owner = port_owner(port)
     if owner == "nas":
         print(f"GuitarLab već radi: {url}")
         if not a.no_browser:
             webbrowser.open(url)
         return 0
     if owner == "drugi":
-        print(f"Port {a.port} je zauzet drugim programom; pokreni s --port <broj>", file=sys.stderr)
+        print(f"Port {port} je zauzet drugim programom; pokreni s --port <broj>", file=sys.stderr)
         return 1
 
     import uvicorn
 
-    from desktop.runtime import detect
     from desktop.server import create_app
-    from desktop.settings import DEFAULT, USER_DEFAULT, load_settings
-    from engine.config import load_config
     try:
-        rt = detect(ROOT, force_user=a.korisnik)
         if rt.korisnik:
             settings = load_settings(a.settings or rt.settings_path, rt.data, default=USER_DEFAULT)
         else:
@@ -67,8 +73,8 @@ def main(argv=None) -> int:
     except (ValueError, FileNotFoundError) as e:
         print(f"Greška: {e}", file=sys.stderr)
         return 1
-    app = create_app(settings, cfg, a.port, runtime=rt)
-    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=a.port, log_level="warning"))
+    app = create_app(settings, cfg, port, runtime=rt)
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
     app.state.shutdown = lambda: setattr(server, "should_exit", True)  # poslije pokretanja nove instalacije
     app.state.sistem.refresh()  # manifest modela i nova verzija programa, u pozadini
     if not a.no_browser:

@@ -1,5 +1,5 @@
 @echo off
-rem GuitarLab za racunar: izgradi frontend kad treba i pokreni program (127.0.0.1:47800).
+rem GuitarLab za racunar: izgradi frontend kad treba i pokreni program (127.0.0.1:47801).
 cd /d "%~dp0"
 rem Nalog i objava idu na produkciju; za lokalni test servera postavi GUITARLAB_SERVER i GUITARLAB_WEB prije pokretanja.
 if not defined GUITARLAB_SERVER set "GUITARLAB_SERVER=https://guitarlab-production.up.railway.app"
