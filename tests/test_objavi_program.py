@@ -1,4 +1,5 @@
 """Objava korisničke verzije na GitHub Releases: koje gh komande, kojim redom, i provjera verzija prije ijedne."""
+import hashlib
 import json
 
 import pytest
@@ -12,7 +13,9 @@ def _files(tmp_path, version="0.2.0", program_version=None):
     setup = tmp_path / f"GuitarLab-{version}-setup.exe"
     setup.write_bytes(b"MZ")
     prog = tmp_path / "program.json"
-    prog.write_text(json.dumps({"verzija": program_version or version, "napomene": ""}), encoding="utf-8")
+    url = f"https://github.com/{REPO}/releases/download/v{version}/{setup.name}"
+    prog.write_text(json.dumps({"verzija": program_version or version, "napomene": "", "windows": {
+        "url": url, "sha256": hashlib.sha256(b"MZ").hexdigest(), "size": 2}}), encoding="utf-8")
     return setup, prog
 
 

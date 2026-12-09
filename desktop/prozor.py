@@ -21,9 +21,24 @@ def run_window(url: str, title: str, on_ready: Callable[[object], None] | None =
     return True
 
 
+def watch_window(window) -> None:
+    """Pamti je li prozor minimiziran (restore() bi i uvećan prozor vratio na normalnu veličinu)."""
+    window._gl_minimized = False
+
+    def state(minimized: bool):
+        return lambda *_: setattr(window, "_gl_minimized", minimized)
+    window.events.minimized += state(True)
+    window.events.restored += state(False)
+    window.events.maximized += state(False)
+
+
 def bring_front(window) -> None:
     """Postojeći prozor naprijed (drugo pokretanje programa)."""
-    window.restore()
-    window.show()
-    window.on_top = True  # Windows ne da prozoru da sam sebe stavi naprijed; ovo je uobičajeni zaobilazak
-    window.on_top = False
+    try:
+        if getattr(window, "_gl_minimized", False):
+            window.restore()
+        window.show()
+        window.on_top = True  # Windows ne da prozoru da sam sebe stavi naprijed; ovo je uobičajeni zaobilazak
+        window.on_top = False
+    except Exception as e:  # prozor se zatvara: drugo pokretanje samo ne dobije prozor naprijed
+        print(f"Prozor nije doveden naprijed: {e}", flush=True)

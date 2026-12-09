@@ -8,6 +8,7 @@ Bez --objavi samo ispiše komande (suha proba). Izdanja: kanal (prerelease; stal
 program.json), modeli-<verzija> (prerelease) i v<verzija> (latest, instalacija). Svaku objavu Elvis odobrava.
 """
 import argparse
+import hashlib
 import json
 import re
 import subprocess
@@ -27,17 +28,33 @@ def _notes(version: str) -> str:
     return f"GuitarLab {version}"
 
 
-def check_versions(version: str, setup: Path, program_json_path: Path) -> None:
-    prog = json.loads(Path(program_json_path).read_text(encoding="utf-8")).get("verzija")
+def check_versions(version: str, setup: Path, program_json_path: Path, repo: str) -> None:
+    """Prije ijedne komande: iste verzije, a program.json opisuje baš ovu instalaciju na adresi izdanja
+    (inače svi instalirani programi pri ažuriranju dobiju pogrešan sha256 ili 404)."""
+    data = json.loads(Path(program_json_path).read_text(encoding="utf-8"))
     m = re.fullmatch(r"GuitarLab-(.+)-setup\.exe", Path(setup).name)
-    found = {"program": version, "program.json": prog, "instalacija": m.group(1) if m else Path(setup).name}
+    found = {"program": version, "program.json": data.get("verzija"), "instalacija": m.group(1) if m else Path(setup).name}
     if len(set(found.values())) != 1:
         raise ValueError("Različite verzije: " + ", ".join(f"{k} {v}" for k, v in found.items()))
+    win = data.get("windows") or {}
+    url = f"https://github.com/{repo}/releases/download/v{version}/{Path(setup).name}"
+    if win.get("url") != url:
+        raise ValueError(f"URL u program.json ({win.get('url')}) nije {url}; napravi instalaciju s --izdanja-url")
+    if win.get("sha256") != _sha256(setup) or win.get("size") != Path(setup).stat().st_size:
+        raise ValueError("sha256 ili veličina u program.json ne odgovara instalaciji (napravljena ponovo poslije?)")
+
+
+def _sha256(p: Path) -> str:
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
 
 
 def commands(version: str, setup: Path, program_json_path: Path, repo: str, models_dir: Path | None,
              model: str | None) -> list[list[str]]:
-    check_versions(version, setup, program_json_path)
+    check_versions(version, setup, program_json_path, repo)
     r = ["--repo", repo]
     out = []
     if models_dir is not None:

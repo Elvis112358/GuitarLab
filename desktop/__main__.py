@@ -15,6 +15,7 @@ import urllib.request
 import webbrowser
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parent.parent
 
 
 def port_owner(port: int) -> str:
@@ -60,18 +61,54 @@ def isolate_env(env=os.environ) -> None:
     env["PYTHONNOUSERSITE"] = "1"
 
 
+def instance_lock(port: int):
+    """Samo jedan proces po portu se pokreće (admin zna graditi frontend desetine sekundi prije nego zauzme port).
+    Vrati ručku zaključavanja ili None ako ga drugi proces već drži. Van Windowsa nema zaključavanja."""
+    if sys.platform != "win32":
+        return True
+    import ctypes
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateMutexW.restype = ctypes.c_void_p
+    handle = k32.CreateMutexW(None, False, f"Local\\GuitarLab-{port}")
+    if not handle:
+        return True  # bez zaključavanja radi kao ranije
+    if ctypes.get_last_error() == 183:  # ERROR_ALREADY_EXISTS
+        k32.CloseHandle(ctypes.c_void_p(handle))
+        return None
+    return handle
+
+
+def release_lock(handle) -> None:
+    if sys.platform == "win32" and handle not in (None, True):
+        import ctypes
+        ctypes.WinDLL("kernel32").CloseHandle(ctypes.c_void_p(handle))
+
+
 def main(argv=None) -> int:
-    from desktop.logovi import fatal, setup_headless
+    from desktop import logovi
     from desktop.runtime import MARKER, data_dir
-    from desktop.server import ROOT
     args = sys.argv[1:] if argv is None else argv
     user = "--korisnik" in args or (ROOT / MARKER).is_file()
     if user:
         isolate_env()
-    setup_headless(data_dir(), "guitarlab.log" if user else "guitarlab-admin.log")  # pythonw: nema konzole
+    try:
+        logovi.setup_headless(data_dir(), "guitarlab.log" if user else "guitarlab-admin.log")  # pythonw: nema konzole
+    except OSError:
+        pass  # bez loga, ali poruka o grešci i dalje radi
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
+    try:
+        return _run(args)
+    except Exception:  # svaka greška pri pokretanju ide u log i u poruku na ekranu, i kod uvoza (npr. paket koji fali)
+        import traceback
+        logovi.fatal("GuitarLab se ne može pokrenuti:\n\n" + traceback.format_exc())
+        return 1
+
+
+def _run(args: list[str]) -> int:
+    from desktop import logovi
+    fatal = logovi.fatal
     ap = argparse.ArgumentParser(prog="python -m desktop", description="GuitarLab za računar")
     ap.add_argument("--port", type=int, help="zadano 47800 (korisnik) ili 47801 (admin)")
     ap.add_argument("--settings", type=Path, help="zadano guitarlab.json (admin) ili u folderu podataka (korisnik)")
@@ -81,9 +118,11 @@ def main(argv=None) -> int:
     ap.add_argument("--cekaj-port", action="store_true", help="sačekaj da stari program oslobodi port (restart)")
     ap.add_argument("--korisnik", action="store_true", help="korisnička verzija (modeli po manifestu, bez pregleda)")
     ap.add_argument("--admin-json", type=Path, help="admin instalacija: repo, server, web i port")
-    a = ap.parse_args(argv)
+    a = ap.parse_args(args)
 
+    from desktop.prozor import bring_front, run_window, watch_window
     from desktop.runtime import detect
+    from desktop.server import create_app, launch_detached
     from desktop.settings import DEFAULT, USER_DEFAULT, load_settings
     from engine.config import load_config
     try:
@@ -93,8 +132,17 @@ def main(argv=None) -> int:
         return 1
     port = a.port or rt.port
     url = f"http://127.0.0.1:{port}/"
-    if a.cekaj_port:
+    lock = instance_lock(port)
+    if a.cekaj_port:  # restart: stari proces još drži port i zaključavanje
+        end = time.monotonic() + 20
         wait_port_free(port, timeout=20)
+        while lock is None and time.monotonic() < end:
+            time.sleep(0.2)
+            lock = instance_lock(port)
+    elif lock is None:  # drugi proces se upravo pokreće (npr. gradi frontend): sačekaj ga i pokaži njegov prozor
+        end = time.monotonic() + 300
+        while port_owner(port) != "nas" and time.monotonic() < end:
+            time.sleep(0.5)
     owner = port_owner(port)
     if owner == "nas":
         print(f"GuitarLab već radi: {url}")
@@ -116,8 +164,6 @@ def main(argv=None) -> int:
 
     import uvicorn
 
-    from desktop.prozor import bring_front, run_window
-    from desktop.server import create_app, launch_detached
     try:
         if rt.korisnik:
             settings = load_settings(a.settings or rt.settings_path, rt.data, default=USER_DEFAULT)
@@ -143,6 +189,7 @@ def main(argv=None) -> int:
 
     def on_window(w):
         window["w"] = w
+        watch_window(w)
         app.state.show_window = lambda: bring_front(w)
 
     app.state.shutdown, app.state.restart = shutdown, restart

@@ -17,7 +17,10 @@ def setup_headless(data: Path, name: str = "guitarlab.log") -> Path | None:
     logs.mkdir(parents=True, exist_ok=True)
     log = logs / name
     if log.is_file() and log.stat().st_size > MAX_LOG:
-        log.replace(log.with_name(log.stem + ".1" + log.suffix))
+        try:
+            log.replace(log.with_name(log.stem + ".1" + log.suffix))
+        except OSError:
+            pass  # drugi proces (drugo pokretanje, restart) još piše u log: rotira se drugi put
     stream = open(log, "a", encoding="utf-8", buffering=1)  # noqa: SIM115 (otvoren dok program radi)
     if sys.stdout is None:
         sys.stdout = stream
