@@ -1,5 +1,14 @@
 [
  {
+  "verzija": "0.2.0",
+  "datum": "2026-12-09",
+  "novo": [
+   "Vlastiti prozor programa, bez crnog prozora konzole",
+   "O programu: verzija i šta je novo",
+   "Može raditi istovremeno s admin programom (drugi port)"
+  ]
+ },
+ {
   "verzija": "0.1.0",
   "datum": "2026-12-06",
   "novo": [

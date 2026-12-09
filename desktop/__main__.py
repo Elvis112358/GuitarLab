@@ -6,6 +6,7 @@ Pokrene GuitarLab za računar na 127.0.0.1 i otvori ga u pregledniku. Ako progra
 import argparse
 import json
 import logging
+import os
 import socket
 import sys
 import threading
@@ -52,12 +53,21 @@ def bring_running_to_front(port: int) -> bool:
         return False
 
 
+def isolate_env(env=os.environ) -> None:
+    """Korisnička verzija: poslovi nasljeđuju samo Python iz instalacije (ne PYTHONPATH ni korisnikove pakete)."""
+    env.pop("PYTHONPATH", None)
+    env.pop("PYTHONHOME", None)
+    env["PYTHONNOUSERSITE"] = "1"
+
+
 def main(argv=None) -> int:
     from desktop.logovi import fatal, setup_headless
     from desktop.runtime import MARKER, data_dir
     from desktop.server import ROOT
     args = sys.argv[1:] if argv is None else argv
     user = "--korisnik" in args or (ROOT / MARKER).is_file()
+    if user:
+        isolate_env()
     setup_headless(data_dir(), "guitarlab.log" if user else "guitarlab-admin.log")  # pythonw: nema konzole
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):

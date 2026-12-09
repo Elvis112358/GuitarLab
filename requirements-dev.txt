@@ -2,3 +2,4 @@
 pytest
 -r requirements-desktop.txt
 -r requirements-server.txt
+pillow  # tools/ikone.py
