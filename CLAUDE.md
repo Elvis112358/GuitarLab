@@ -113,4 +113,19 @@ Dizajn je gotov (prva verzija). Redom, svaka faza s vlastitim detaljnim planom p
 6d. sinhronizacija zajednice i treninga (urađeno 2026-12-06 na grani `zajednica-sync`; spec `docs/superpowers/specs/2026-12-06-zajednica-trening-sync-design.md`): YouTube link obavezan i provjeren (oEmbed), admin izvoz `/api/admin/izvoz`, web stranica Nalog s prekidačem za trening, u programu „Objavi potvrđene“ (bez Sinana), ekran „Iz zajednice“ (povuci, uvezi u `training/` s `izvor.json`, odbaci) i prijedlozi zajednice po taktu u editoru,
 7. vrat gitare, tab i fokus mod u playeru (urađeno 2026-12-06 na grani `faza7-vrat-fokus`; odlučeno 2026-12-06; faza 4 ih je odgodila, a nijedna kasnija faza nije preuzela): sva tri sloja (Akordi, Melodija, Bas) iz `analysis.json`, tab koji teče, Fokus s dobom u taktu; spec `docs/superpowers/specs/2026-12-06-faza7-vrat-tab-fokus-design.md`. Drugi tonalitet, kapodaster i PDF izvoz još nemaju fazu,
 8. Tvoj snimak (beat_map + DTW).
+9. **Sve što je dizajnirano ili planirano, a nije implementirano** (skupljeno 2026-12-09, da se ne zaboravi; svaka stavka dobija vlastiti plan prije kodiranja, a redoslijed odlučuje Elvis). Faze 3 (agent za trening) i 8 (Tvoj snimak) ostaju otvorene i nisu dio ove liste.
+   - **Objava programa:** prvo izdanje na GitHub Releases (`kanal`, `modeli-<verzija>`, `v<verzija>`; zasad nema nijednog) i odluka o ffmpeg licenci (LGPL build).
+   - **Drugi tonalitet (− / +) i kapodaster u playeru**, s pravilom „Melodija i Bas samo u originalnom tonalitetu“.
+   - **Izvoz u PDF pjesmaricu:** akordi iznad teksta, dijagrami hvatova, opcioni tab, lakši hvatovi, kapodaster; u drugom tonalitetu samo akordi i tekst.
+   - **Web: kolekcije i komentari** (server ih već ima: `/collections`, `/comments`; web ekrana nema), komentar → prijedlog.
+   - **Mobitel i tablet player** po odluci od 2026-12-05 (web trenutno nema zvuk ni player).
+   - **Uredi tekst:** uvoz `.lrc`, kucanje uz pjesmu, povlačenje granica riječi, poravnanje teksta s vokalom riječ po riječ (`stable-ts` / WhisperX), bojenje teksta riječ po riječ u playeru i Fokusu.
+   - **Oznaka nesigurnih akorada** u playeru (isprekidani okvir i „?“) i panel „Nesigurni akordi“ u editoru (Poslušaj / Potvrdi / Sljedeći).
+   - **Sitnice iz faze 7:** dim/aug/sus2/sus4/6 u `QUALITIES`; `desktop/player.py` `_notes` da jedna loša nota ne ruši player; sortiranje nota po `s`; LayerSwitch 44 px; puni player se ne crta ispod Fokusa; poruka za prazan sloj uz sakriven vrat; boje Fokusa i „bas ton“ iz teme.
+   - **Takt 3/4 i 6/8** (brojač doba pretpostavlja 4/4); prva doba iz modela (madmom downbeat).
+   - **Melodija i bas kao Guitar Pro:** GP referenca (DTW), mjera nota u `eval.py`, basic-pitch, učenje žice i praga, sigurnost po noti, notni prikaz (alphaTab); plan u `docs/trening-modela/README.md`.
+   - **Izvoz u Guitar Pro (.gp5) i MusicXML.**
+   - **Alati za vježbu, neodlučeni:** metronom i odbrojavanje, postepeno ubrzavanje u petlji, lakši hvatovi i prijedlog kapodastera, vrijeme u dobama.
+   - **Trening podaci:** potvrditi preostalih 8 pjesama u `training/` i batch2 (12 GP nacrta), dorađen tajming Smaka; mjera vremena poravnanja u `eval.py`.
+   - **Kasnije:** sviranje uz ocjenu (mikrofon), štimer, zvanični ugrađeni YouTube player, analiza u pregledniku.
 Kasnije: alati za vježbu, izvoz (Guitar Pro, MusicXML), Demucs 6s + basic-pitch za pravu gitarsku traku. Tablet i mobitel samo čitaju i sviraju već obrađene pjesme (rezultati s naloga); analiza radi u programu na računaru.
