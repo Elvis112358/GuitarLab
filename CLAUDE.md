@@ -144,7 +144,10 @@ Dizajn je gotov (prva verzija). Redom, svaka faza s vlastitim detaljnim planom p
      - u programu: „Zalijepi tekst“ u biblioteci, pa „Pripremi pregled“ s koracima trake → vremena riječi → priprema;
      - tekst se čuva u `tekst.txt`, kandidat ima `source: "model"`;
      - nalazi su u `docs/trening-modela/tekst-poravnanje.md`.
-   - **B. Vrat: slojevi Vokal i Lead gitara umjesto Melodije** (dva odvojena sloja; Bas i Akordi ostaju). Lead gitara kroz cijelu pjesmu, polifono (basic-pitch na gitarskoj traci), nesigurne note prigušene. Raspored na vratu po mjeri ruke: Viterbi preko položaja ruke (pomak, raspon prstiju, istovremene note na različitim žicama), mjereno prema Elvisovim GP fajlovima.
+   - **B. Vrat: slojevi Vokal i Lead gitara umjesto Melodije** (dva odvojena sloja; Bas i Akordi ostaju). Lead gitara kroz cijelu pjesmu, polifono (basic-pitch na gitarskoj traci), nesigurne note prigušene. Raspored na vratu po mjeri ruke: Viterbi preko položaja ruke (pomak, raspon prstiju, istovremene note na različitim žicama), mjereno prema Elvisovim GP fajlovima. Spec `docs/superpowers/specs/2026-12-09-faza11b-vokal-lead-vrat-design.md`, plan `docs/superpowers/plans/2026-12-09-faza11b-vokal-lead-vrat.md`, grana `faza11b-vrat`. Odlučeno 2026-12-09 (Elvis):
+     - poravnanje GP-a sa snimkom (chroma DTW, kvalitet po taktu) ulazi u ovu fazu;
+     - basic-pitch radi bez TensorFlowa (ONNX u `.venv-sep`); rezerva je puni TensorFlow samo za admin;
+     - poravnate GP note ostaju u `work/` i nikad ne idu u git.
    - **C. Više traka:** glavni i prateći vokal, bolji klavir/klavijature (BS-RoFormer SW), akustična i električna gitara (prvo proba s mjerenjem). Lead i ritam gitara nemaju javni model.
    - Model v4.1 (bas glasa i za kvintu akorda) Elvis je odbio 2026-12-09; v4 ostaje (`docs/trening-modela/README.md`).
 
