@@ -288,7 +288,7 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
 
     @app.get("/api/songs/{song_id}/player")
     def player(song_id: str):
-        return player_data(song(song_id))
+        return player_data(song(song_id), admin=not rt.korisnik)
 
     if not rt.korisnik:  # pregled akorada i ground truth su samo Elvisovi
         app.include_router(make_router(app.state))

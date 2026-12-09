@@ -11,7 +11,8 @@ export function loadView(storage: Storage = localStorage): NeckView {
   try {
     const v = JSON.parse(storage.getItem(KEY) ?? "null");
     if (!v || typeof v !== "object") return { ...DEFAULT };
-    const layer = LAYERS.some((l) => l.id === v.layer) ? (v.layer as Layer) : DEFAULT.layer;
+    const saved = v.layer === "melodija" ? "vokal" : v.layer; // sloj Melodija je od faze 11 B Vokal
+    const layer = LAYERS.some((l) => l.id === saved) ? (saved as Layer) : DEFAULT.layer;
     return { layer, hidden: v.hidden === true };
   } catch {
     return { ...DEFAULT };

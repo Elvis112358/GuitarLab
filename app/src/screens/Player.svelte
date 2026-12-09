@@ -23,7 +23,7 @@
   import Fokus from "../components/Fokus.svelte";
   import { downbeatPhase } from "../lib/player/beats";
   import { neckFrets, noteWindow } from "../lib/player/neck";
-  import { layerEmpty, layerNotes } from "../lib/player/layers";
+  import { layerEmpty, layerNotes, layerThreshold, visibleLayers } from "../lib/player/layers";
   import { loadView, saveView } from "../lib/player/view";
 
   let { id }: { id: string } = $props();
@@ -58,11 +58,13 @@
 
   let view = $state(loadView());
   $effect(() => saveView(view));
-  const notes = $derived(data ? layerNotes(view.layer, data) : []);
+  let gpTrack = $state(0); // admin sloj GP (referenca): koja GP traka
+  const notes = $derived(data ? layerNotes(view.layer, data, gpTrack) : []);
   const win = $derived(noteWindow(notes, time));
+  const dimBelow = $derived(data ? layerThreshold(view.layer, data) : 0);
   // isti broj pragova za sve slojeve pjesme, da se vrat ne mijenja pri prebacivanju
-  const frets = $derived(data ? neckFrets([data.notes, data.bass]) : 15);
-  const empty = $derived(data ? layerEmpty(view.layer, data) : null);
+  const frets = $derived(data ? neckFrets([data.notes, data.lead ?? [], data.bass, ...(data.gp ?? []).map((t) => t.notes)]) : 15);
+  const empty = $derived(data ? layerEmpty(view.layer, data, gpTrack) : null);
   let focus = $state(false);
   const phase = $derived(data ? downbeatPhase(data.beats, chords.map((c) => c.s)) : 0);
   function stop() {
@@ -208,7 +210,12 @@
     <section class="neck" aria-label="Vrat gitare">
       <div class="neckbar">
         <h2 class="label">Vrat gitare</h2>
-        <LayerSwitch layer={view.layer} onchange={(l) => (view = { ...view, layer: l })} />
+        <LayerSwitch layer={view.layer} onchange={(l) => (view = { ...view, layer: l })} layers={visibleLayers(data)} />
+        {#if view.layer === "gp" && data.gp?.length}
+          <select class="gp-track" aria-label="GP traka" bind:value={gpTrack}>
+            {#each data.gp as t, i}<option value={i}>{t.naziv} ({t.uloga})</option>{/each}
+          </select>
+        {/if}
         <button class="btn" type="button" aria-expanded={!view.hidden} onclick={() => (view = { ...view, hidden: !view.hidden })}>
           <span class="icon" aria-hidden="true">{view.hidden ? "visibility" : "visibility_off"}</span>{view.hidden ? "Prikaži vrat" : "Sakrij vrat"}
         </button>
@@ -220,16 +227,16 @@
             {#if !data.analiza}<button class="btn" type="button" onclick={() => job("analiza")}>Analiziraj</button>{/if}
           </div>
         {:else}
-          <Fretboard layer={view.layer} chord={nn.now?.c ?? null} {win} frets={frets} />
+          <Fretboard layer={view.layer} chord={nn.now?.c ?? null} {win} frets={frets} {dimBelow} />
         {/if}
       {/if}
     </section>
-    {#if !empty}<Tab layer={view.layer} {chords} {notes} beats={data.beats} {time} onseek={seek} />{/if}
+    {#if !empty}<Tab layer={view.layer} {chords} {notes} beats={data.beats} {time} onseek={seek} {dimBelow} />{/if}
     <SongFlow sections={data.sections} {time} onseek={seek} />
   </div>
   {#if focus}
     <Fokus {data} {chords} layer={view.layer} onlayer={(l) => (view = { ...view, layer: l })} {time} {duration} {playing} {rate}
-      {loopA} {loopB} {phase} {active} ontoggle={toggle} onstop={stop} onseek={seek} />
+      {loopA} {loopB} {phase} {active} ontoggle={toggle} onstop={stop} onseek={seek} {gpTrack} />
   {/if}
 {:else}
   <p class="muted" role="status">Učitavam pjesmu…</p>
@@ -261,6 +268,8 @@
   .neckbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
   .neckbar .label { margin-right: auto; }
   .neckbar .btn { display: inline-flex; align-items: center; gap: 8px; }
+  .gp-track { min-height: 40px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px;
+    background: var(--panel); color: var(--text); font: 500 14px var(--f-body); }
   .empty-layer { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
   .empty-layer p { margin: 0; }
 </style>

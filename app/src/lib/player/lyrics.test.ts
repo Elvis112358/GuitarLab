@@ -7,7 +7,8 @@ const ch = (c: string, s: number, e: number, sec: number): Chord => ({ c, s, e, 
 function data(chords: Chord[]): PlayerData {
   return {
     id: "x", title: "", artist: "", key: null, tempo: null, transpose: 0, chords, sections: [], audio: "", stems: [],
-    guitar_model: null, chords_source: "ground_truth", akordi: "potvrdjeno", notes: [], bass: [], beats: [], analiza: false,
+    guitar_model: null, chords_source: "ground_truth", akordi: "potvrdjeno", notes: [], lead: [], bass: [], beats: [],
+    analiza: false, nesigurno: { vokal: 0, lead: 0 },
     lines: [
       { name: "Strofa", lines: [{ chords: [[0, "Am"], [6, "C"]], lyric: "Ja te volim" }, { chords: [[0, "G"]], lyric: "jako" }] },
       { name: "Refren", lines: [{ chords: [[0, "F"], [3, "E"]], lyric: "" }] },

@@ -113,9 +113,13 @@ export interface Note {
   gp: number;
   str: number;
   fret: number;
+  c?: number; // sigurnost 0–1 (faza 11 B); nema = sigurna
 }
 
-export type Layer = "akordi" | "melodija" | "bas";
+// Vokal (pyin na vokalu), Lead gitara (basic-pitch na gitarskoj traci), Bas; GP je admin referenca.
+export type Layer = "akordi" | "vokal" | "lead" | "bas" | "gp";
+
+export interface GpTrackData { naziv: string; uloga: string; notes: Note[] }
 
 export interface PlayerData {
   id: string;
@@ -133,9 +137,12 @@ export interface PlayerData {
   chords_source: "ground_truth" | "analiza" | null;
   akordi: SongState["akordi"];
   notes: Note[];
+  lead: Note[];
   bass: Note[];
   beats: number[];
-  analiza: boolean; // postoji analysis.json (melodija, bas, udarci)
+  analiza: boolean; // postoji analysis.json (vokal, lead gitara, bas, udarci)
+  nesigurno: { vokal: number; lead: number }; // granice prigušivanja po sloju
+  gp?: GpTrackData[]; // samo admin: GP poravnat sa snimkom
 }
 
 export interface ReviewData {

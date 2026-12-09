@@ -137,8 +137,9 @@ def test_player_sends_notes_bass_beats(lib):
         "notes": [{"s": 0.1, "e": 0.4, "p": 62, "str": 3, "fret": 7, "gp": 62}, {"s": 0.5, "e": 0.6, "p": 30}],
         "bass": [{"s": 0.0, "e": 0.5, "p": 38, "str": 1, "fret": 5, "gp": 50}]}), encoding="utf-8")
     d = c.get(url(f"batch2:{QUEEN}", "player")).json()
-    assert d["notes"] == [{"s": 0.1, "e": 0.4, "p": 62, "gp": 62, "str": 3, "fret": 7}]  # nota bez žice/praga ispada
-    assert d["bass"] == [{"s": 0.0, "e": 0.5, "p": 38, "gp": 50, "str": 1, "fret": 5}]  # stvarni ton i ton na gitari
+    # nota bez žice/praga ispada; stari analysis.json nema c, pa je nota sigurna (c = 1)
+    assert d["notes"] == [{"s": 0.1, "e": 0.4, "p": 62, "gp": 62, "str": 3, "fret": 7, "c": 1.0}]
+    assert d["bass"] == [{"s": 0.0, "e": 0.5, "p": 38, "gp": 50, "str": 1, "fret": 5, "c": 1.0}]  # stvarni i gitarski ton
     assert d["beats"] == [0.5, 1.0, 1.5] and d["analiza"] is True
 
 
@@ -166,3 +167,74 @@ def test_player_beats_prefer_draft_grid(lib):
     (ref.work_dir / "analysis.json").write_text(json.dumps({"beats": [9.0], "notes": [], "bass": []}), encoding="utf-8")
     d = c.get(url(f"training:{SMAK}", "player")).json()
     assert d["beats"] == [0.0, 0.5] and d["analiza"] is True  # isti izvor kao objava (desktop/objava.song_source)
+
+
+LEAD = {"s": 0.2, "e": 0.5, "p": 64, "gp": 64, "str": 5, "fret": 0, "c": 0.4}
+
+
+def _analysis(ref, **extra):
+    ref.work_dir.mkdir(parents=True, exist_ok=True)
+    an = {"chords": [], "beats": [], "notes": [], "bass": [], **extra}
+    (ref.work_dir / "analysis.json").write_text(json.dumps(an), encoding="utf-8")
+
+
+def _gp(ref, uspjelo=True):
+    gp = {"verzija": 1, "pomak": 0, "uspjelo": uspjelo, "taktovi": [], "trake": [
+        {"idx": 3, "naziv": "Bass", "uloga": "bas", "stim": [28, 33, 38, 43], "notes": [{"s": 0, "e": 1, "p": 40,
+                                                                                       "str": 0, "fret": 12}]},
+        {"idx": 2, "naziv": "Solo", "uloga": "lead", "stim": [40, 45, 50, 55, 59, 64], "notes": [
+            {"s": 0.0, "e": 0.5, "p": 64, "str": 5, "fret": 0}, {"s": 1.0, "e": 1.5, "p": 66, "str": 5, "fret": 2,
+                                                                "ok": False}]}]}
+    (ref.work_dir / "gp_poravnat.json").write_text(json.dumps(gp), encoding="utf-8")
+
+
+def test_player_data_lead_and_confidence(lib):
+    c, s, _ = lib
+    ref = resolve(s, f"batch2:{QUEEN}")
+    _analysis(ref, lead=[LEAD], notes=[{**LEAD, "c": 0.9}], nesigurno={"vokal": 0.3, "lead": 0.5})
+    d = c.get(url(f"batch2:{QUEEN}", "player")).json()
+    assert d["lead"] == [LEAD]
+    assert d["notes"][0]["c"] == 0.9
+    assert d["nesigurno"] == {"vokal": 0.3, "lead": 0.5}
+
+
+def test_old_analysis_without_lead(lib):
+    c, s, _ = lib
+    _analysis(resolve(s, f"batch2:{QUEEN}"))
+    d = c.get(url(f"batch2:{QUEEN}", "player")).json()
+    assert d["lead"] == [] and d["nesigurno"] == {"vokal": 0.0, "lead": 0.0}
+    assert "gp" not in d
+
+
+def test_gp_only_for_admin(lib):
+    from desktop.player import player_data
+
+    _, s, _ = lib
+    ref = resolve(s, f"batch2:{QUEEN}")
+    _analysis(ref)
+    _gp(ref)
+    assert "gp" not in player_data(ref)
+    gp = player_data(ref, admin=True)["gp"]
+    assert [t["naziv"] for t in gp] == ["Solo", "Bass"]  # lead prvi
+    assert gp[0]["uloga"] == "lead"
+    _gp(ref, uspjelo=False)
+    assert "gp" not in player_data(ref, admin=True)
+
+
+def test_gp_skips_bad_bars(lib):
+    from desktop.player import player_data
+
+    _, s, _ = lib
+    ref = resolve(s, f"batch2:{QUEEN}")
+    _analysis(ref)
+    _gp(ref)
+    [solo, _] = player_data(ref, admin=True)["gp"]
+    assert solo["notes"] == [{"s": 0.0, "e": 0.5, "p": 64, "gp": 64, "str": 5, "fret": 0, "c": 1.0}]
+
+
+def test_player_route_sends_gp_in_admin(lib):
+    c, s, _ = lib
+    ref = resolve(s, f"batch2:{QUEEN}")
+    _analysis(ref)
+    _gp(ref)
+    assert [t["naziv"] for t in c.get(url(f"batch2:{QUEEN}", "player")).json()["gp"]] == ["Solo", "Bass"]
