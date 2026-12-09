@@ -3,7 +3,7 @@ import copy
 import pytest
 
 from engine.config import AnalysisConfig
-from engine.fretboard import assign_positions, fold_bass
+from engine.fretboard import assign_positions_greedy as assign_positions, fold_bass
 from engine.notes import contour, pitch_track, segment_notes
 from engine.stems import load_stems
 

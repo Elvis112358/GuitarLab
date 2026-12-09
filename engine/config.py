@@ -57,8 +57,22 @@ class FretParams:
     bass_pref: int = 2
     open_penalty: float = 0.6
     open_penalty_above: int = 4
-    pref_weight: float = 0.5
+    pref_weight: float = 0.5        # samo stari pohlepni raspored (assign_positions_greedy)
     bass_min_midi: int = 28
+    # raspored Viterbijem preko položaja ruke (faza 11 B)
+    span: int = 4                   # najveći raspon pritisnutih pragova u hvatu
+    span_high: int = 5              # isto, kad je hvat od span_high_from praga naviše
+    span_high_from: int = 12
+    chord_window: float = 0.03      # note čiji su počeci ovoliko blizu zvuče zajedno (jedan hvat)
+    shift_weight: float = 1.0       # trošak pomaka ruke po pragu
+    shift_rest: float = 0.5         # pauza (s) poslije koje se ruka premješta jeftinije
+    rest_factor: float = 0.3
+    stretch_weight: float = 0.3     # trošak raspona hvata
+    skip_weight: float = 0.5        # trošak preskočene žice unutar hvata
+    hold_pref_weight: float = 0.1   # slaba sklonost položaju pref (samo da prekine neriješeno)
+    lead_pref: int = 7
+    lead_max_fret: int = 22
+    max_options: int = 40           # najviše hvatova po događaju
 
 
 @dataclass
@@ -150,6 +164,14 @@ def _validate(cfg: "AnalysisConfig") -> None:
     f = cfg.fret
     _check(len(f.tuning) > 0, "fret.tuning", "ne smije biti prazan")
     _check(f.max_fret > 0, "fret.max_fret", "mora biti veći od 0")
+    _check(f.span > 0, "fret.span", "mora biti veći od 0")
+    _check(f.span_high >= f.span, "fret.span_high", "ne smije biti manji od fret.span")
+    _check(f.chord_window >= 0, "fret.chord_window", "ne smije biti manji od 0")
+    _check(f.max_options > 0, "fret.max_options", "mora biti veći od 0")
+    _check(f.lead_max_fret >= f.max_fret, "fret.lead_max_fret", "ne smije biti manji od fret.max_fret")
+    for name in ("shift_weight", "shift_rest", "rest_factor", "stretch_weight", "skip_weight", "hold_pref_weight",
+                 "open_penalty"):
+        _check(getattr(f, name) >= 0, f"fret.{name}", "ne smije biti manji od 0")
 
 
 def _apply(obj, d: dict, prefix: str) -> None:

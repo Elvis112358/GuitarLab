@@ -20,8 +20,16 @@ def test_analyze_stems_matches_golden(synth_stems, golden):
     res = analyze_stems(synth_stems[0], AnalysisConfig())
     engine = res.pop("engine")
     assert set(res) == set(golden)
-    for key in ("key", "notes", "bass", "contour"):
+    for key in ("key", "contour"):
         assert res[key] == golden[key], key
+    # note i bas isti kao zlatni; žica i prag su novi raspored (Viterbi, faza 11 B), zato se porede bez njih
+    pos = ("str", "fret", "gp")
+    def strip(notes):
+        return [{k: v for k, v in n.items() if k not in pos} for n in notes]
+
+    for key in ("notes", "bass"):
+        assert strip(res[key]) == strip(golden[key]), key
+        assert all("fret" in n for n in res[key]) or not golden[key]
     assert [c["c"] for c in res["chords"]] == [c["c"] for c in golden["chords"]]
     np.testing.assert_allclose([[c["s"], c["e"]] for c in res["chords"]],
                                [[c["s"], c["e"]] for c in golden["chords"]], atol=1e-3)
