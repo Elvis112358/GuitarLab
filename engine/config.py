@@ -69,8 +69,8 @@ class FretParams:
     rest_factor: float = 0.3
     stretch_weight: float = 0.3     # trošak raspona hvata
     skip_weight: float = 0.5        # trošak preskočene žice unutar hvata
-    hold_pref_weight: float = 0.1   # slaba sklonost položaju pref (samo da prekine neriješeno)
-    lead_pref: int = 7
+    hold_pref_weight: float = 0.2   # sklonost položaju pref (lead: niske pozicije; mjereno na GP trakama)
+    lead_pref: int = 1              # GP gitare: 1 → 85,8 % iste žice i praga (7 → 61,5 %)
     lead_max_fret: int = 22
     max_options: int = 40           # najviše hvatova po događaju
 

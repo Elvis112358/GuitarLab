@@ -44,3 +44,68 @@ Takt je dobar kad je sličnost ≥ 0,6. Pjesma je uspjela kad je dobrih taktova 
   - Ipak poželim ima 41 %. GP pokriva 179 od 268 s, a dio koji pokriva se slabo poklapa.
 - **Johnny je uspio** (89 %), iako je bila sumnja da je GP druga verzija. Poravnanje tonova kaže da GP odgovara snimku, pa je razlika u akordima vjerovatno do modela. Treba provjeriti na uho (admin sloj GP).
 - **Đurđevdan i Hanka** (potvrđeni na uho) imaju 96 % dobrih taktova.
+
+
+## Raspored na vratu prema GP trakama (2026-12-09)
+`python -m tools.mjeri_note --vrat`. GP note s vremenima iz GP-a (bez zvuka) idu kroz stari pohlepni raspored i novi Viterbi, oba sa istom sklonošću položaju i sa štimom trake. Bas je u GP-u tab za bas gitaru, pa se za njega mjere samo skokovi ruke i hvatovi preko raspona.
+
+Tri pokušaja podešavanja (gitarske trake, sve note zajedno):
+
+| Postavka | Ista žica i prag | Isti položaj ±1 |
+|---|---|---|
+| Stari pohlepni, sklonost 7. pragu (dosadašnji program) | 40 % | 42 % |
+| Viterbi, `lead_pref` 7, `hold_pref_weight` 0,1 | 61,5 % | 58,0 % |
+| Viterbi, `lead_pref` 3 | 81,3 % | 79,4 % |
+| **Viterbi, `lead_pref` 1, `hold_pref_weight` 0,2 (usvojeno)** | **85,8 %** | **84,3 %** |
+
+Manja kazna za praznu žicu (`open_penalty` 0,2 ili 0) i manji trošak pomaka nisu pomogli. Gitaristi u ovim GP fajlovima uglavnom sviraju nisko na vratu, a sklonost 7. pragu je to kvarila.
+
+Po trakama, s istom sklonošću (1), stari pohlepni → Viterbi:
+
+| Pjesma | Traka | Uloga | Nota | Ista žica i prag (staro → novo) | Isti položaj ±1 | Skok prosjek | Skok max | Preko raspona |
+|---|---|---|---|---|---|---|---|---|
+| Atomsko Sklonište - Johnny | Gitara | gitara | 1106 | 53 % → 53 % | 6 % → 6 % | 0.0 → 0.0 | 2 → 3 | 1 → 0 |
+| Atomsko Sklonište - Johnny | Bass | bas | 488 | – | – | 0.0 → 0.0 | 0 → 0 | 0 → 0 |
+| Bijelo Dugme - Ipak poželim neko pismo | Gitara | gitara | 590 | 61 % → 49 % | 72 % → 67 % | 0.2 → 0.2 | 8 → 8 | 17 → 0 |
+| Bijelo Dugme - Ipak poželim neko pismo | Bas | bas | 233 | – | – | 0.0 → 0.0 | 1 → 4 | 0 → 0 |
+| Bijelo Dugme - Đurđevdan | Bas | bas | 146 | – | – | 0.1 → 0.1 | 2 → 2 | 0 → 0 |
+| Gibonni - Libar | Acoustic Rhythm | gitara | 2465 | 53 % → 85 % | 42 % → 84 % | 0.0 → 0.2 | 2 → 3 | 150 → 0 |
+| Gibonni - Libar | Acoustic Guitar | gitara | 1073 | 71 % → 99 % | 33 % → 98 % | 0.2 → 0.1 | 8 → 6 | 0 → 0 |
+| Gibonni - Libar | Solo Guitar | lead | 183 | 34 % → 39 % | 28 % → 32 % | 1.0 → 0.8 | 12 → 12 | 0 → 0 |
+| Gibonni - Libar | Guitar Fills | lead | 163 | 96 % → 96 % | 100 % → 100 % | 0.0 → 0.0 | 1 → 1 | 0 → 0 |
+| Gibonni - Libar | Bass | bas | 550 | – | – | 0.1 → 0.1 | 2 → 4 | 0 → 0 |
+| Hanka Paldum - Voljela sam voljela | Staza 4 | gitara | 975 | 46 % → 100 % | 18 % → 100 % | 0.3 → 0.1 | 4 → 2 | 169 → 0 |
+| Hanka Paldum - Voljela sam voljela | Staza 6 | bas | 248 | – | – | 0.1 → 0.1 | 2 → 2 | 0 → 0 |
+| Haris Džinović - Dajte vina hoću lom |  | gitara | 415 | 85 % → 88 % | 83 % → 86 % | 0.6 → 0.5 | 6 → 7 | 4 → 0 |
+| Haris Džinović - Dajte vina hoću lom |  | gitara | 708 | 78 % → 81 % | 87 % → 88 % | 0.3 → 0.4 | 6 → 7 | 10 → 0 |
+| Haris Džinović - Dajte vina hoću lom |  | gitara | 2893 | 90 % → 100 % | 99 % → 100 % | 0.0 → 0.1 | 2 → 2 | 4 → 0 |
+| Parni Valjak - Sve još miriše na nju | Track 1 | gitara | 555 | 56 % → 67 % | 50 % → 58 % | 1.1 → 0.3 | 8 → 4 | 27 → 0 |
+| Parni Valjak - Sve još miriše na nju | Track 2 | gitara | 520 | 95 % → 96 % | 93 % → 93 % | 0.0 → 0.0 | 1 → 0 | 0 → 0 |
+| Parni Valjak - Sve još miriše na nju | Track 6 | gitara | 46 | 100 % → 100 % | 100 % → 100 % | 0.0 → 0.0 | 0 → 0 | 0 → 0 |
+| Pink Floyd - Wish You Were Here | Acoustic Guitar | gitara | 2018 | 99 % → 99 % | 100 % → 100 % | 0.0 → 0.0 | 1 → 1 | 0 → 0 |
+| Pink Floyd - Wish You Were Here | Acoustic 12 String | gitara | 738 | 100 % → 100 % | 100 % → 100 % | 0.0 → 0.0 | 1 → 1 | 0 → 0 |
+| Pink Floyd - Wish You Were Here | Lead Guitar 1 | lead | 169 | 52 % → 49 % | 65 % → 63 % | 0.5 → 0.4 | 4 → 7 | 1 → 0 |
+| Pink Floyd - Wish You Were Here | Bass | bas | 340 | – | – | 0.0 → 0.0 | 1 → 1 | 0 → 0 |
+| Queen - You Don't Fool Me | Rhy. Guitar | gitara | 1068 | 93 % → 93 % | 100 % → 100 % | 0.0 → 0.0 | 0 → 0 | 0 → 0 |
+| Queen - You Don't Fool Me | Clean Lead | lead | 70 | 53 % → 74 % | 79 % → 97 % | 0.5 → 0.5 | 6 → 8 | 0 → 0 |
+| Queen - You Don't Fool Me | Dist. Lead | lead | 351 | 41 % → 44 % | 38 % → 43 % | 0.6 → 0.4 | 11 → 11 | 1 → 0 |
+| Queen - You Don't Fool Me | Bass | bas | 829 | – | – | 0.0 → 0.0 | 1 → 1 | 0 → 0 |
+| Smak - Profesor | Gitara | gitara | 1080 | 44 % → 47 % | 43 % → 46 % | 0.2 → 0.1 | 10 → 10 | 0 → 0 |
+| Smak - Profesor | Bas | bas | 659 | – | – | 0.0 → 0.0 | 1 → 2 | 0 → 0 |
+| Toma Zdravković - Ispod palme | Gitara | gitara | 1294 | 97 % → 99 % | 100 % → 100 % | 0.0 → 0.0 | 1 → 1 | 0 → 0 |
+| Valentino - Oka tvoja dva | Akusticna gitara | gitara | 460 | 43 % → 56 % | 57 % → 55 % | 0.0 → 0.0 | 1 → 1 | 0 → 0 |
+| Valentino - Oka tvoja dva | Akusticna gitara | gitara | 1606 | 100 % → 100 % | 100 % → 100 % | 0.0 → 0.0 | 0 → 0 | 0 → 0 |
+
+Gitare ukupno, ista_pozicija: 76 % → 86 %
+
+Gitare ukupno, isti_polozaj: 71 % → 84 %
+
+Šta se vidi:
+- **Hvat preko raspona prstiju:** novi raspored ga nikad ne traži. Stari ga je tražio do 169 puta po traci (Hanka, Libar).
+- **Ritam i akustične trake** su skoro kao u GP-u: Hanka 100 %, Haris 100 %, Libar akustična 99 %, Pink Floyd 99–100 %.
+- **Solo dionice su slabije:**
+  - Libar „Solo Guitar“ 39 %;
+  - Queen „Dist. Lead“ 44 %;
+  - Pink Floyd „Lead Guitar 1“ 49 %;
+  - Smak 47 %.
+  Solisti sviraju više na vratu i biraju žicu po zvuku, a sklonost niskim pozicijama to ne zna. Pomoći bi mogla različita sklonost za solo dijelove ili učenje iz GP-a (kasniji korak).
