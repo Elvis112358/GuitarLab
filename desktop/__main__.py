@@ -102,14 +102,12 @@ def main(argv=None) -> int:
             try:
                 build(ROOT / "app")
             except RuntimeError as e:
-                fatal(f"Prikaz programa nije izgrađen, koristim zadnji izgrađeni.
-
-{e}")
+                fatal(f"Prikaz programa nije izgrađen, koristim zadnji izgrađeni.\n\n{e}")
 
     import uvicorn
 
     from desktop.prozor import bring_front, run_window
-    from desktop.server import create_app
+    from desktop.server import create_app, launch_detached
     try:
         if rt.korisnik:
             settings = load_settings(a.settings or rt.settings_path, rt.data, default=USER_DEFAULT)
@@ -122,7 +120,22 @@ def main(argv=None) -> int:
     app = create_app(settings, cfg, port, runtime=rt)
     logging.basicConfig(stream=sys.stderr, level=logging.WARNING)  # i bez konzole (log_config=None)
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning", log_config=None))
-    app.state.shutdown = lambda: setattr(server, "should_exit", True)  # poslije pokretanja nove instalacije
+    window = {}
+
+    def shutdown():  # poslije pokretanja nove instalacije ili povlačenja koda: gasi server i zatvara prozor
+        server.should_exit = True
+        if "w" in window:
+            window["w"].destroy()
+
+    def restart():  # novi proces čeka da ovaj oslobodi port
+        launch_detached([sys.executable, "-m", "desktop", *[x for x in args if x != "--cekaj-port"], "--cekaj-port"])
+        shutdown()
+
+    def on_window(w):
+        window["w"] = w
+        app.state.show_window = lambda: bring_front(w)
+
+    app.state.shutdown, app.state.restart = shutdown, restart
     app.state.sistem.refresh()  # manifest modela i nova verzija programa, u pozadini
     print(f"GuitarLab: {url}  (Ctrl+C za kraj)", flush=True)
     if a.no_browser:
@@ -135,8 +148,7 @@ def main(argv=None) -> int:
     if not server.started:
         fatal(f"GuitarLab se nije pokrenuo na portu {port}")
         return 1
-    if a.preglednik or not run_window(url, "GuitarLab" if rt.korisnik else "GuitarLab Admin",
-                                      on_ready=lambda w: setattr(app.state, "show_window", lambda: bring_front(w))):
+    if a.preglednik or not run_window(url, "GuitarLab" if rt.korisnik else "GuitarLab Admin", on_ready=on_window):
         webbrowser.open(url)
         thread.join()
         return 0

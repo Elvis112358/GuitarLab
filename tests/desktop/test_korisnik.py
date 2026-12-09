@@ -68,6 +68,8 @@ def user(tmp_path, site):
 
 def test_admin_info(client):
     info = client.get("/api/info").json()
+    kod = info.pop("kod")  # admin: stanje repoa za „O programu“
+    assert {"grana", "commit", "iza", "ispred", "cisto", "moze_povuci", "poruka"} == set(kod)
     assert info == {"nacin": "admin", "verzija": __version__, "modeli": None, "program": None, "izmjene": izmjene()}
     assert info["izmjene"][0]["verzija"] == __version__
 

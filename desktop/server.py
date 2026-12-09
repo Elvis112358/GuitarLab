@@ -1,5 +1,6 @@
 """FastAPI aplikacija programa za računar."""
 import shutil
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -11,6 +12,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from desktop import __version__
 from desktop.guard import GuardMiddleware
 from desktop.jobs import JobQueue
+from desktop.kod import KodError, povuci, stanje
 from desktop.library import (STEMS, SongRef, audio_file, list_songs, resolve, safe_folder_name, song_state,
                              unique_folder)
 from desktop.izvor import read_izvor, video_id, write_izvor
@@ -107,7 +109,10 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
     def info(osvjezi: int = 0):
         if osvjezi:
             sistem.refresh()
-        return sistem.info()
+        data = sistem.info()
+        if not rt.korisnik and rt.repo is not None:
+            data["kod"] = stanje(rt.repo, fetch=False)  # commit i grana za „O programu“
+        return data
 
     def system_action(fn):
         try:
@@ -287,6 +292,27 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
 
     if not rt.korisnik:  # pregled akorada i ground truth su samo Elvisovi
         app.include_router(make_router(app.state))
+
+        if rt.repo is not None:
+            code_seen = {"t": 0.0}
+
+            @app.get("/api/admin/kod")
+            def code_status():  # GitHub se pita najviše jednom u 10 minuta
+                fetch = time.monotonic() - code_seen["t"] > 600 or not code_seen["t"]
+                if fetch:
+                    code_seen["t"] = time.monotonic()
+                return stanje(rt.repo, fetch=fetch)
+
+            @app.post("/api/admin/kod/povuci")
+            def code_pull():
+                try:
+                    out = povuci(rt.repo)
+                except KodError as e:
+                    raise HTTPException(e.status, str(e)) from None
+                restart = getattr(app.state, "restart", None)
+                if restart:
+                    restart()  # novi kod radi tek u novom procesu
+                return out
 
         zdir = zajednica.state_dir(rt)
 
