@@ -42,6 +42,7 @@ class NoteParams:
     max_gap: float = 0.06
     min_dur: float = 0.08
     follow_pitch: bool = True       # centar note prati medijan (melodija) ili ostaje prva visina (bas)
+    nesigurno: float = 0.5          # player prigušuje notu kojoj je sigurnost c ispod ovoga (samo melodija/vokal)
 
 
 def _bass_notes() -> NoteParams:
@@ -86,6 +87,21 @@ class VocalParams:
 
 
 @dataclass
+class GuitarNoteParams:
+    """Note gitare (sloj Lead gitara): basic-pitch na gitarskoj traci (tools/note_gitare.py), pa čišćenje (engine/lead.py)."""
+    onset_threshold: float = 0.5   # basic-pitch: prag početka note
+    frame_threshold: float = 0.3   # basic-pitch: prag okvira note
+    min_note_ms: float = 80.0      # basic-pitch: najkraća nota
+    fmin_midi: int = 40            # E2, najniža nota gitare
+    fmax_midi: int = 86            # D6, 22. prag visoke e žice
+    merge_gap: float = 0.03        # dvije note istog tona s manjim razmakom postaju jedna
+    min_amp: float = 0.1           # slabije note se odbacuju
+    max_poly: int = 6              # najviše toliko istovremenih nota (šest žica)
+    ref_percentile: float = 95.0   # sigurnost c = amplituda / ovaj percentil amplituda pjesme
+    nesigurno: float = 0.5         # player prigušuje notu kojoj je c ispod ovoga
+
+
+@dataclass
 class AnalysisConfig:
     sr: int = 22050
     hop: int = 512
@@ -96,6 +112,7 @@ class AnalysisConfig:
     bass: NoteParams = field(default_factory=_bass_notes)
     fret: FretParams = field(default_factory=FretParams)
     vocal: VocalParams = field(default_factory=VocalParams)
+    guitar: GuitarNoteParams = field(default_factory=GuitarNoteParams)
 
     @classmethod
     def from_dict(cls, d: dict) -> "AnalysisConfig":
@@ -172,6 +189,15 @@ def _validate(cfg: "AnalysisConfig") -> None:
     for name in ("shift_weight", "shift_rest", "rest_factor", "stretch_weight", "skip_weight", "hold_pref_weight",
                  "open_penalty"):
         _check(getattr(f, name) >= 0, f"fret.{name}", "ne smije biti manji od 0")
+    g = cfg.guitar
+    for name in ("onset_threshold", "frame_threshold", "nesigurno"):
+        _check(0 <= getattr(g, name) <= 1, f"guitar.{name}", "mora biti između 0 i 1")
+    _check(0 <= cfg.melody.nesigurno <= 1, "melody.nesigurno", "mora biti između 0 i 1")
+    _check(g.min_note_ms >= 0, "guitar.min_note_ms", "ne smije biti manji od 0")
+    _check(0 < g.fmin_midi < g.fmax_midi, "guitar.fmin_midi", "mora biti veći od 0 i manji od guitar.fmax_midi")
+    _check(g.merge_gap >= 0 and g.min_amp >= 0, "guitar.merge_gap", "merge_gap i min_amp ne smiju biti manji od 0")
+    _check(g.max_poly > 0, "guitar.max_poly", "mora biti veći od 0")
+    _check(0 < g.ref_percentile <= 100, "guitar.ref_percentile", "mora biti između 0 i 100")
 
 
 def _apply(obj, d: dict, prefix: str) -> None:
