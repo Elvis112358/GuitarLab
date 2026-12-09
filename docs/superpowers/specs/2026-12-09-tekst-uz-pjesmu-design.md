@@ -135,7 +135,7 @@ Traka alata iznad teksta: **Zalijepi tekst**, **Uvezi .lrc**, **Kucaj uz pjesmu*
     - Tačke dobe u taktu služe kao vodič.
     - **Backspace** poništava zadnji udarac. Brzina 75 % olakšava kucanje.
     - Kucnuti akord stane iznad riječi koja se pjeva u tom trenutku, po pravilu iz faze 11A (u pauzi ide na sljedeću riječ). Upisuje se kao i svaka izmjena u editoru: oznaka u `akordi.txt`, a vrijeme u traku akorada (isto kao pomjeranje akorda u pogledu Precizno).
-    - Zadržavanje razmaknice ili ponovni prolaz kroz dio nije potreban: dio se ponovo kuca tako da se klikne stih („Sviraj od ovog stiha“). Kucanje tada nastavlja od prvog akorda tog stiha i prepisuje stara vremena.
+    - Dio se ponovo kuca klikom na stih („Sviraj od ovog stiha“): kucanje nastavlja od prvog akorda tog stiha i prepisuje stara vremena.
     - „Završi kucanje“ vraća u pogled „Uz pjesmu“.
   - **Početak stihova** (kad nema modela za tekst):
     - pjesma svira, a stih koji čeka je istaknut („Kucni kad počne ovaj stih“);
