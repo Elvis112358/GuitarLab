@@ -5,6 +5,7 @@ Pokrene GuitarLab za računar na 127.0.0.1 i otvori ga u pregledniku. Ako progra
 """
 import argparse
 import json
+import logging
 import socket
 import sys
 import threading
@@ -29,9 +30,15 @@ def port_owner(port: int) -> str:
 
 
 def main(argv=None) -> int:
-    sys.stdout.reconfigure(encoding="utf-8")
-    sys.stderr.reconfigure(encoding="utf-8")
+    from desktop.logovi import fatal, setup_headless
+    from desktop.runtime import MARKER, data_dir
     from desktop.server import ROOT
+    args = sys.argv[1:] if argv is None else argv
+    user = "--korisnik" in args or (ROOT / MARKER).is_file()
+    setup_headless(data_dir(), "guitarlab.log" if user else "guitarlab-admin.log")  # pythonw: nema konzole
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(prog="python -m desktop", description="GuitarLab za računar")
     ap.add_argument("--port", type=int, help="zadano 47800 (korisnik) ili 47801 (admin)")
     ap.add_argument("--settings", type=Path, help="zadano guitarlab.json (admin) ili u folderu podataka (korisnik)")
@@ -47,7 +54,7 @@ def main(argv=None) -> int:
     try:
         rt = detect(ROOT, force_user=a.korisnik, admin_json=a.admin_json)
     except ValueError as e:
-        print(f"Greška: {e}", file=sys.stderr)
+        fatal(f"Greška: {e}")
         return 1
     port = a.port or rt.port
     url = f"http://127.0.0.1:{port}/"
@@ -58,7 +65,7 @@ def main(argv=None) -> int:
             webbrowser.open(url)
         return 0
     if owner == "drugi":
-        print(f"Port {port} je zauzet drugim programom; pokreni s --port <broj>", file=sys.stderr)
+        fatal(f"Port {port} je zauzet drugim programom; pokreni s --port <broj>")
         return 1
 
     import uvicorn
@@ -71,10 +78,11 @@ def main(argv=None) -> int:
             settings = load_settings(a.settings or rt.settings_path, ROOT, default=DEFAULT)
         cfg = load_config(a.config)
     except (ValueError, FileNotFoundError) as e:
-        print(f"Greška: {e}", file=sys.stderr)
+        fatal(f"Greška: {e}")
         return 1
     app = create_app(settings, cfg, port, runtime=rt)
-    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    logging.basicConfig(stream=sys.stderr, level=logging.WARNING)  # i bez konzole (log_config=None)
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning", log_config=None))
     app.state.shutdown = lambda: setattr(server, "should_exit", True)  # poslije pokretanja nove instalacije
     app.state.sistem.refresh()  # manifest modela i nova verzija programa, u pozadini
     if not a.no_browser:
