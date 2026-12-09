@@ -95,6 +95,17 @@ def main(argv=None) -> int:
         fatal(f"Port {port} je zauzet drugim programom; pokreni s --port <broj>")
         return 1
 
+    if not rt.korisnik and (ROOT / "app" / "package.json").is_file():
+        from desktop.frontend import build, needs_build
+        if needs_build(ROOT / "app"):
+            print("Gradim prikaz programa (npm run build)…", flush=True)
+            try:
+                build(ROOT / "app")
+            except RuntimeError as e:
+                fatal(f"Prikaz programa nije izgrađen, koristim zadnji izgrađeni.
+
+{e}")
+
     import uvicorn
 
     from desktop.prozor import bring_front, run_window
