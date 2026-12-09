@@ -95,6 +95,14 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
     def ping_post():
         return {"ok": True}
 
+    @app.post("/api/prozor/naprijed")
+    def window_front():  # drugo pokretanje programa dovodi postojeći prozor naprijed
+        show = getattr(app.state, "show_window", None)
+        if show is None:
+            return {"ok": False}
+        show()
+        return {"ok": True}
+
     @app.get("/api/info")
     def info(osvjezi: int = 0):
         if osvjezi:

@@ -9,6 +9,7 @@ import logging
 import socket
 import sys
 import threading
+import time
 import urllib.request
 import webbrowser
 from pathlib import Path
@@ -29,6 +30,28 @@ def port_owner(port: int) -> str:
         return "drugi"
 
 
+def wait_port_free(port: int, timeout: float) -> bool:
+    """Čekaj da niko ne sluša na portu (stari program se gasi poslije povlačenja koda)."""
+    end = time.monotonic() + timeout
+    while True:
+        if port_owner(port) == "slobodan":
+            return True
+        if time.monotonic() >= end:
+            return False
+        time.sleep(0.2)
+
+
+def bring_running_to_front(port: int) -> bool:
+    """Drugo pokretanje: zamoli program koji već radi da pokaže svoj prozor. False: nema prozora (preglednik)."""
+    req = urllib.request.Request(f"http://127.0.0.1:{port}/api/prozor/naprijed", data=b"{}", method="POST",
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=3) as r:
+            return bool(json.loads(r.read()).get("ok"))
+    except Exception:
+        return False
+
+
 def main(argv=None) -> int:
     from desktop.logovi import fatal, setup_headless
     from desktop.runtime import MARKER, data_dir
@@ -43,7 +66,9 @@ def main(argv=None) -> int:
     ap.add_argument("--port", type=int, help="zadano 47800 (korisnik) ili 47801 (admin)")
     ap.add_argument("--settings", type=Path, help="zadano guitarlab.json (admin) ili u folderu podataka (korisnik)")
     ap.add_argument("--config", type=Path)
-    ap.add_argument("--no-browser", action="store_true")
+    ap.add_argument("--no-browser", action="store_true", help="samo server, bez prozora i preglednika")
+    ap.add_argument("--preglednik", action="store_true", help="otvori u pregledniku umjesto u vlastitom prozoru")
+    ap.add_argument("--cekaj-port", action="store_true", help="sačekaj da stari program oslobodi port (restart)")
     ap.add_argument("--korisnik", action="store_true", help="korisnička verzija (modeli po manifestu, bez pregleda)")
     ap.add_argument("--admin-json", type=Path, help="admin instalacija: repo, server, web i port")
     a = ap.parse_args(argv)
@@ -58,10 +83,12 @@ def main(argv=None) -> int:
         return 1
     port = a.port or rt.port
     url = f"http://127.0.0.1:{port}/"
+    if a.cekaj_port:
+        wait_port_free(port, timeout=20)
     owner = port_owner(port)
     if owner == "nas":
         print(f"GuitarLab već radi: {url}")
-        if not a.no_browser:
+        if not a.no_browser and (a.preglednik or not bring_running_to_front(port)):
             webbrowser.open(url)
         return 0
     if owner == "drugi":
@@ -70,6 +97,7 @@ def main(argv=None) -> int:
 
     import uvicorn
 
+    from desktop.prozor import bring_front, run_window
     from desktop.server import create_app
     try:
         if rt.korisnik:
@@ -85,15 +113,24 @@ def main(argv=None) -> int:
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning", log_config=None))
     app.state.shutdown = lambda: setattr(server, "should_exit", True)  # poslije pokretanja nove instalacije
     app.state.sistem.refresh()  # manifest modela i nova verzija programa, u pozadini
-    if not a.no_browser:
-        def open_when_ready():
-            while not server.started and not server.should_exit:
-                threading.Event().wait(0.1)
-            if server.started:
-                webbrowser.open(url)
-        threading.Thread(target=open_when_ready, daemon=True).start()
     print(f"GuitarLab: {url}  (Ctrl+C za kraj)", flush=True)
-    server.run()
+    if a.no_browser:
+        server.run()
+        return 0
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    while not server.started and not server.should_exit and thread.is_alive():
+        threading.Event().wait(0.1)
+    if not server.started:
+        fatal(f"GuitarLab se nije pokrenuo na portu {port}")
+        return 1
+    if a.preglednik or not run_window(url, "GuitarLab" if rt.korisnik else "GuitarLab Admin",
+                                      on_ready=lambda w: setattr(app.state, "show_window", lambda: bring_front(w))):
+        webbrowser.open(url)
+        thread.join()
+        return 0
+    server.should_exit = True  # prozor zatvoren: program se gasi
+    thread.join(timeout=15)
     return 0
 
 
