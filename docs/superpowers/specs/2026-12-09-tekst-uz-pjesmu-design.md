@@ -126,11 +126,22 @@ Traka alata iznad teksta: **Zalijepi tekst**, **Uvezi .lrc**, **Kucaj uz pjesmu*
   - na kraju stoji poruka (npr. „41 riječ ima vrijeme, 2 su za provjeru“) i „Pogledaj uz pjesmu“;
   - kad nema modela za tekst (korisnik bez Whispera), ponude se Kucaj uz pjesmu i `.lrc`.
 - **Uvoz `.lrc`:** daje tekst i početak svakog stiha. Riječi u stihu se procijene ravnomjerno do sljedećeg stiha ili akorda, a stih dobija stanje „Iz kucanja“.
-- **Kucaj uz pjesmu:**
-  - pjesma svira, a stih koji čeka je istaknut („Kucni kad počne ovaj stih“);
-  - razmaknica (ili veliko dugme) označi početak stiha, Backspace vraća zadnji;
-  - kucnuti stihovi postaju narandžasti i dobijaju stanje „Iz kucanja“, a riječi u njima se procijene;
-  - „Završi kucanje“ vodi u Granice riječi. Brzina 75 % olakšava kucanje.
+- **Kucaj uz pjesmu** (Elvis, 2026-12-09: prvenstveno za akorde, ali može i za stihove): prekidač „Šta kucaš: **Akordi** | Početak stihova“, a zadano je Akordi.
+  - **Akordi:**
+    - Pjesma svira, a tekst s akordima iznad riječi je isti kao u pogledu „Uz pjesmu“. Sljedeći akord je istaknut narandžastim okvirom, kucnuti dobijaju kvačicu, a oni koji čekaju su prigušeni. Instrumentali su redovi taktova, isto.
+    - **Razmaknica** (ili veliko dugme „Razmaknica: F# počinje sada“): sljedeći akord u nizu počinje sada. Oznaka ostaje, mijenja se samo vrijeme.
+    - **Brojevi 1–7** su paleta akorada pjesme (svi akordi koji se u njoj javljaju, „+ novi“ dodaje drugi). Pritisak znači „ovaj akord počinje sada“ i zamjenjuje oznaku sljedećeg akorda, pa se oznaka i vrijeme isprave u jednom prolazu.
+    - **Poravnaj na dobu** je zadano uključeno: udarac se privuče na najbližu dobu ili pola dobe iz `beat_grid`, jer ljudsko kucanje uvijek malo kasni. Isključuje se za sinkope. Ispod dugmeta je poruka, npr. „E7 kucnut, pomjeren +0,07 s na najbližu dobu“.
+    - Tačke dobe u taktu služe kao vodič.
+    - **Backspace** poništava zadnji udarac. Brzina 75 % olakšava kucanje.
+    - Kucnuti akord stane iznad riječi koja se pjeva u tom trenutku, po pravilu iz faze 11A (u pauzi ide na sljedeću riječ). Upisuje se kao i svaka izmjena u editoru: oznaka u `akordi.txt`, a vrijeme u traku akorada (isto kao pomjeranje akorda u pogledu Precizno).
+    - Zadržavanje razmaknice ili ponovni prolaz kroz dio nije potreban: dio se ponovo kuca tako da se klikne stih („Sviraj od ovog stiha“). Kucanje tada nastavlja od prvog akorda tog stiha i prepisuje stara vremena.
+    - „Završi kucanje“ vraća u pogled „Uz pjesmu“.
+  - **Početak stihova** (kad nema modela za tekst):
+    - pjesma svira, a stih koji čeka je istaknut („Kucni kad počne ovaj stih“);
+    - razmaknica označi početak stiha, Backspace vraća zadnji;
+    - kucnuti stihovi postaju narandžasti i dobijaju stanje „Iz kucanja“, a riječi u njima se procijene;
+    - „Završi kucanje“ vodi u Granice riječi.
 - **Granice riječi:**
   - klik na stih otvara vokalnu traku tog stiha (oblik talasa) s riječima kao blokovima i oznakom gdje pjesma svira;
   - izabrana riječ dobija ivice koje se povlače, uz dugmad „ranije / kasnije“ za početak i kraj (0,05 s);
@@ -172,6 +183,7 @@ Traka alata iznad teksta: **Zalijepi tekst**, **Uvezi .lrc**, **Kucaj uz pjesmu*
   - koji je stih trenutni oko granica stihova (prije prve riječi, u pauzi između stihova);
   - koliko redova se vidi s vratom i bez njega;
   - klik skače na stih.
+- **Kucanje akorada:** razmaknica pomjera vrijeme sljedećeg akorda, broj iz palete mijenja i oznaku, privlačenje na dobu i pola dobe (i bez njega), Backspace, ponovno kucanje od izabranog stiha prepisuje stara vremena, akord stane iznad riječi koja se pjeva.
 - **Unos teksta:** `.lrc` (vrijeme stiha → procjena riječi), kucanje (početak stiha, Backspace), granice riječi (ranije / kasnije, nikad preko susjedne riječi).
 - **Pogled „Uz pjesmu“:**
   - promjena oznake, pomjeranje, brisanje i dodavanje akorda daju isti `akordi.txt` kao ista izmjena u pogledu Tekst;
