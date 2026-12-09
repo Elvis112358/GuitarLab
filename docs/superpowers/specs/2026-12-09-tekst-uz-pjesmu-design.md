@@ -1,6 +1,6 @@
 # Tekst uz pjesmu: pjevaj i sviraj uz akorde iznad riječi (dizajn)
 
-Datum: 2026-12-09. Mockupi su na platnu „GuitarLab: dizajn playera“ (https://claude.ai/artifact/GHKdCKYZfC1sGnsGAnpuuU), u redu „Tekst uz pjesmu“: Player na Play, editor u pogledu „Uz pjesmu“, Fokus, tablet i mobitel. Ovaj spec gradi na fazi 11A (`docs/superpowers/specs/2026-12-09-faza11-tekst-bez-akorada-design.md`), koja daje vremena riječi (`work/<pjesma>/rijeci.json`).
+Datum: 2026-12-09. Mockupi su na platnu „GuitarLab: dizajn playera“ (https://claude.ai/artifact/GHKdCKYZfC1sGnsGAnpuuU), u redu „Tekst uz pjesmu“: Player na Play, editor u pogledu „Uz pjesmu“, Fokus, tablet i mobitel. Ispod je red „Tekst u pogledu Uz pjesmu“: pjesma bez teksta (zalijepi, .lrc, poravnaj s vokalom), kucanje uz pjesmu i granice riječi. Ovaj spec gradi na fazi 11A (`docs/superpowers/specs/2026-12-09-faza11-tekst-bez-akorada-design.md`), koja daje vremena riječi (`work/<pjesma>/rijeci.json`).
 
 ## Namjera
 Poravnanje teksta s vokalom sad radi dovoljno dobro (`provjera_teksta.html` za Bajagu, varijanta „AKORDI v4 · medium · model · hr · fix“). Tek s tim ima smisla prikaz u kojem tekst teče uz pjesmu, a riječ koja se pjeva i akord koji svira svijetle. Elvis to vidi kao „najbolji sing along / play along video“.
@@ -14,7 +14,6 @@ Važan razlog: i kad model griješi u akordima, korisnik ih ispravi po svom i od
 4. Vremena riječi se pamte uz pjesmu i idu uz objavljenu verziju, pa web, tablet i mobitel boje riječ po riječ bez Whispera.
 
 ## Šta nije u ovom poslu
-- Uvoz `.lrc` i kucanje razmaknice uz pjesmu (ekran Uredi tekst), osim ispravki koje ima pogled „Uz pjesmu“.
 - Whisper u korisničkoj instalaciji. To se odlučuje u fazi 11A.
 - Transpozicija melodije i basa. Drugi tonalitet radi kao i do sada: akordi iznad teksta se transponuju, a tekst ostaje isti.
 - Mobitel i tablet player na webu kao cjelina (faza 9). Ovaj spec samo određuje kako se tamo prikazuje tekst.
@@ -30,6 +29,7 @@ Važan razlog: i kad model griješi u akordima, korisnik ih ispravi po svom i od
 - **Player:** prozor teksta u playeru (pristup A), **bez vremena lijevo**. Istaknuti su trenutni stih, riječ i akord. Vrat i tab ostaju ispod.
 - **Ispravke:** u editoru, u novom pogledu **„Uz pjesmu“** (pristup B), pored pogleda Tekst i Precizno. Iz playera „Ispravi ovdje“ otvara editor na istom mjestu, a „Nazad u player“ vraća tamo gdje si stao.
 - **Vremena riječi** se pamte uz pjesmu i idu uz objavljenu verziju, da ih imaju web i ostali uređaji.
+- **Uredi tekst ide u pogled „Uz pjesmu“** (Elvis, isti dan): poseban ekran Uredi tekst se ne gradi. Zalijepi tekst, uvoz `.lrc`, poravnanje s vokalom, kucanje uz pjesmu i granice riječi su alati u pogledu „Uz pjesmu“ (tačka 5b).
 - **Boje:** riječ koja se pjeva i otpjevane riječi su narandžaste (#FF8A3D), buduće krem. **Akordi su krem**, a trenutni akord je krem pločica s tamnim slovima (kao izabrani dio u toku pjesme). Cijan ostaje samo za bas. (Prototip je imao cijan akorde; Elvis je izabrao krem.)
 
 ## Pristupi koje smo razmotrili
@@ -118,6 +118,31 @@ Novi pogled stoji pored pogleda Tekst i Precizno i radi nad istim sadržajem. Š
 - **Nazad u player** vraća na isto vrijeme.
 - **Korisnički program:** editor je danas skriven korisniku (`!isUser()` u `Player.svelte`). Ovaj posao ga otvara za korisnikove vlastite pjesme, u načinu Uređivanje. Admin dijelovi ostaju samo u admin programu: Potvrdi za `ground_truth`, pogled Precizno s granicama teksta i „Pripremi pregled“. Ispravke korisnika idu na server kao podaci za trening, po postojećem pravilu i uz isti prekidač u postavkama.
 
+### 5b. Tekst pjesme u pogledu „Uz pjesmu“ (umjesto ekrana Uredi tekst)
+Traka alata iznad teksta: **Zalijepi tekst**, **Uvezi .lrc**, **Kucaj uz pjesmu**, **Granice riječi**. Sa strane je „Stanje teksta“, s brojem stihova po stanju: Poravnato, ? Provjeri, Iz kucanja, Čeka.
+- **Pjesma bez teksta:**
+  - polje za tekst: jedan stih po redu, prazan red odvaja dio, `[Refren]` nije obavezan;
+  - glavno dugme je „Poravnaj s vokalom“. To je tok faze 11A (izdvajanje vokala, vremena riječi, akordi iznad riječi), s napretkom u koracima;
+  - na kraju stoji poruka (npr. „41 riječ ima vrijeme, 2 su za provjeru“) i „Pogledaj uz pjesmu“;
+  - kad nema modela za tekst (korisnik bez Whispera), ponude se Kucaj uz pjesmu i `.lrc`.
+- **Uvoz `.lrc`:** daje tekst i početak svakog stiha. Riječi u stihu se procijene ravnomjerno do sljedećeg stiha ili akorda, a stih dobija stanje „Iz kucanja“.
+- **Kucaj uz pjesmu:**
+  - pjesma svira, a stih koji čeka je istaknut („Kucni kad počne ovaj stih“);
+  - razmaknica (ili veliko dugme) označi početak stiha, Backspace vraća zadnji;
+  - kucnuti stihovi postaju narandžasti i dobijaju stanje „Iz kucanja“, a riječi u njima se procijene;
+  - „Završi kucanje“ vodi u Granice riječi. Brzina 75 % olakšava kucanje.
+- **Granice riječi:**
+  - klik na stih otvara vokalnu traku tog stiha (oblik talasa) s riječima kao blokovima i oznakom gdje pjesma svira;
+  - izabrana riječ dobija ivice koje se povlače, uz dugmad „ranije / kasnije“ za početak i kraj (0,05 s);
+  - nesigurna riječ ima isprekidan okvir;
+  - uz to su Poslušaj stih i „Poravnaj ponovo ovaj stih“.
+  - Ručne izmjene nose `rucno: true` (tačka 5).
+- Klik na riječ u običnom pogledu (tačka 5) i dalje ispravlja jednu riječ, a Granice riječi služe za cijeli stih.
+- **Snimanje:**
+  - tekst ide u `tekst.txt` (admin, faza 11A) i `akordi.txt` kao do sada;
+  - vremena idu u `rijeci.json`;
+  - stanje stiha (`poravnato`, `provjeri`, `kucnuto`) je polje uz riječi u `rijeci.json` (npr. `izvor: "whisper" | "kucanje" | "lrc" | "rucno"` po riječi).
+
 ### 6. Tablet, mobitel i web
 - **Tablet (vodoravno):** lijevo trenutni akord s hvatom i dva sljedeća, desno prozor teksta (2 prije, 5 poslije), reprodukcija dolje i dugme Fokus. Vrat je na dugme.
 - **Mobitel:** trenutni akord s hvatom i dva sljedeća, prozor teksta (1 prije, 4 poslije), reprodukcija dolje. Oznaka „?“ samo upozorava: „Ispravlja se na računaru“.
@@ -147,6 +172,7 @@ Novi pogled stoji pored pogleda Tekst i Precizno i radi nad istim sadržajem. Š
   - koji je stih trenutni oko granica stihova (prije prve riječi, u pauzi između stihova);
   - koliko redova se vidi s vratom i bez njega;
   - klik skače na stih.
+- **Unos teksta:** `.lrc` (vrijeme stiha → procjena riječi), kucanje (početak stiha, Backspace), granice riječi (ranije / kasnije, nikad preko susjedne riječi).
 - **Pogled „Uz pjesmu“:**
   - promjena oznake, pomjeranje, brisanje i dodavanje akorda daju isti `akordi.txt` kao ista izmjena u pogledu Tekst;
   - ručno pomjereno vrijeme riječi preživi ponovno poravnanje.
