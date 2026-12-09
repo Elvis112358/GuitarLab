@@ -135,6 +135,7 @@ def iss_admin_text(version: str, repo: Path, admin_file: Path, outdir: Path) -> 
     start = (f'Filename: "{Path(repo) / ".venv" / "Scripts" / "pythonw.exe"}"; '
              rf'Parameters: "-m desktop --admin-json ""{{app}}\admin.json"""; WorkingDir: "{repo}"')
     icon = r'IconFilename: "{app}\guitarlab-admin.ico"'
+    lnk = '"""{autoprograms}\\GuitarLab Admin.lnk"""'  # navodnici za Inno (put s razmakom)
     return rf"""; Inno Setup 6, napravio tools/paket.py --admin (ne mijenjati ručno)
 #define Version "{version}"
 [Setup]
@@ -167,7 +168,9 @@ Name: "{{autoprograms}}\GuitarLab Admin"; {start}; {icon}
 Name: "{{autodesktop}}\GuitarLab Admin"; {start}; {icon}; Tasks: desktopicon
 
 [Run]
-{start}; Description: "Pokreni GuitarLab Admin"; Flags: postinstall nowait
+; venv pokretač pokrenut iz Setupa ne uspije pokrenuti Python ("Unable to create process"), a iz Explorera radi:
+; zato prečicu otvara explorer.exe
+Filename: "{{win}}\explorer.exe"; Parameters: {lnk}; Description: "Pokreni GuitarLab Admin"; Flags: postinstall nowait
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{{app}}"

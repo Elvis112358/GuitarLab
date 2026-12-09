@@ -82,6 +82,9 @@ def test_admin_installer_is_a_separate_program(tmp_path):
     assert "AppName=GuitarLab Admin" in s and r"{localappdata}\Programs\GuitarLab Admin" in s
     assert str(tmp_path / "repo" / ".venv" / "Scripts" / "pythonw.exe") in s and "--admin-json" in s
     assert f'WorkingDir: "{tmp_path / "repo"}"' in s and "OutputBaseFilename=GuitarLab-Admin-{#Version}-setup" in s
+    run = s.split("[Run]")[1].split("[UninstallDelete]")[0]
+    # venv pokretač iz Setupa ne pokrene Python; Explorer otvori prečicu kao kad je korisnik klikne
+    assert "explorer.exe" in run and "GuitarLab Admin.lnk" in run and "pythonw.exe" not in run
 
 
 def test_admin_json_starts_admin_on_its_port(tmp_path):
