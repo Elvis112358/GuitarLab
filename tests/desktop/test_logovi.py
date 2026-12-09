@@ -5,6 +5,7 @@ from desktop import logovi
 
 
 def test_headless_output_goes_to_log(tmp_path, monkeypatch):
+    monkeypatch.setattr(logovi, "_headless", False)  # setup_headless ga postavi; vraća se poslije testa
     monkeypatch.setattr(sys, "stdout", None)
     monkeypatch.setattr(sys, "stderr", None)
     log = logovi.setup_headless(tmp_path)
@@ -26,6 +27,7 @@ def test_with_console_nothing_changes(tmp_path):
 def test_big_log_is_rotated(tmp_path, monkeypatch):
     (tmp_path / "logs").mkdir()
     (tmp_path / "logs" / "guitarlab.log").write_bytes(b"x" * (6 * 1024 * 1024))
+    monkeypatch.setattr(logovi, "_headless", False)
     monkeypatch.setattr(sys, "stdout", None)
     monkeypatch.setattr(sys, "stderr", None)
     log = logovi.setup_headless(tmp_path)
@@ -47,3 +49,7 @@ def test_fatal_with_console_only_prints(monkeypatch, capsys):
     monkeypatch.setattr(logovi, "_headless", False)
     logovi.fatal("Greška: x")
     assert shown == [] and "Greška: x" in capsys.readouterr().err
+
+
+def test_headless_flag_does_not_leak_between_tests():
+    assert logovi._headless is False

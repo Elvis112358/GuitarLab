@@ -58,3 +58,10 @@ def make_library(root):
     return Settings([Source("training", "Trening", tr, wk, gt),
                      Source("batch2", "Batch 2", tr / "batch2", wk / "batch2", gt),
                      Source("moje", "Moje pjesme", root / "moje", root / "moje", gt)], "moje")
+
+
+@pytest.fixture(autouse=True)
+def _no_real_message_box(monkeypatch):
+    """Testovi nikad ne otvaraju pravu Windows poruku (desktop.logovi.fatal bez konzole)."""
+    from desktop import logovi
+    monkeypatch.setattr(logovi, "_message_box", lambda text: None)
