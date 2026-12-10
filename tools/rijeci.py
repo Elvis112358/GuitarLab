@@ -7,6 +7,7 @@ ne pišu. Samo standardna biblioteka: modul koristi i poravnanje u .venv-tekst.
 import json
 import math
 import os
+import re
 import shutil
 import time
 from datetime import datetime
@@ -64,13 +65,21 @@ def _stamp(now: datetime) -> str:
     return now.strftime("%Y%m%d-%H%M%S")
 
 
+def _ime(prefix: str) -> re.Pattern:
+    """Ime arhivskog fajla: <prefix>-GGGGMMDD-HHMMSS[-n].json; sve ostalo u folderu (npr. kopija iz Explorera) se preskače."""
+    return re.compile(rf"^{prefix}-(\d{{8}})-(\d{{6}})(?:-(\d+))?\.json$")
+
+
+def _red(m: re.Match) -> tuple[str, str, int]:
+    return m[1], m[2], int(m[3] or 1)
+
+
 def _novo_ime(folder: Path, prefix: str, now: datetime) -> Path:
-    base = f"{prefix}-{_stamp(now)}"
-    path, n = folder / f"{base}.json", 1
-    while path.exists():
-        n += 1
-        path = folder / f"{base}-{n}.json"
-    return path
+    """Novo ime za vrijeme `now`; u istoj sekundi redni broj ide iznad najvećeg postojećeg (i kad je stariji obrisan)."""
+    stamp, pat = _stamp(now), _ime(prefix)
+    used = [_red(m)[2] for p in folder.iterdir() if (m := pat.match(p.name)) and f"{m[1]}-{m[2]}" == stamp]         if folder.exists() else []
+    n = max(used) + 1 if used else 1
+    return folder / (f"{prefix}-{stamp}.json" if n == 1 else f"{prefix}-{stamp}-{n}.json")
 
 
 def _replace(src: Path, dst: Path, tries: int = 40, wait: float = 0.05) -> None:
@@ -85,9 +94,12 @@ def _replace(src: Path, dst: Path, tries: int = 40, wait: float = 0.05) -> None:
             time.sleep(wait)
 
 
-def _pisi(path: Path, data: dict) -> None:
+def _pisi(path: Path, data: dict, when: datetime | None = None) -> None:
+    """Sigurno pisanje; `when` postaje vrijeme izmjene fajla (po njemu se verzija kasnije imenuje u arhivi)."""
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    if when is not None:
+        os.utime(tmp, (when.timestamp(), when.timestamp()))
     _replace(tmp, path)
 
 
@@ -100,10 +112,11 @@ def _citaj(path: Path) -> object:
 
 def _dobre(folder: Path) -> list[Path]:
     """Arhivske dobre verzije, od najstarije do najnovije (vrijeme iz imena, pa redni broj iste sekunde)."""
-    def key(p: Path):
-        parts = p.stem.split("-")  # rijeci, GGGGMMDD, HHMMSS[, n]
-        return parts[1], parts[2], int(parts[3]) if len(parts) > 3 else 1
-    return sorted(folder.glob("rijeci-*.json"), key=key) if folder.exists() else []
+    if not folder.exists():
+        return []
+    pat = _ime("rijeci")
+    found = [(_red(m), p) for p in folder.iterdir() if (m := pat.match(p.name))]
+    return [p for _, p in sorted(found)]
 
 
 def _sacuvaj_osteceni(work_dir: Path, now: datetime) -> Path:
@@ -127,7 +140,8 @@ def _arhiviraj(work_dir: Path, now: datetime) -> None:
     old = _dobre(folder)
     if old and old[-1].read_bytes() == cur.read_bytes():
         return
-    shutil.copyfile(cur, _novo_ime(folder, "rijeci", now))
+    saved = datetime.fromtimestamp(cur.stat().st_mtime)  # verzija se imenuje po tome kad je spremljena
+    shutil.copyfile(cur, _novo_ime(folder, "rijeci", saved))
     for p in _dobre(folder)[:-ZADRZI]:
         p.unlink()
 
@@ -141,18 +155,23 @@ def spremi(work_dir: Path, data: dict, now: datetime | None = None) -> Path:
         raise NeispravnaVremena(f"Neispravna vremena za {len(bad)} riječi (npr. unos {bad[0]})")
     work_dir = Path(work_dir)
     work_dir.mkdir(parents=True, exist_ok=True)
-    _arhiviraj(work_dir, now or datetime.now())
+    now = now or datetime.now()
+    _arhiviraj(work_dir, now)
     path = work_dir / RIJECI
-    _pisi(path, data)
+    _pisi(path, data, now)
     return path
 
 
 PORUKA = "poruka.json"
 
 
+def _vrijeme(path: Path) -> datetime:
+    m = _ime("rijeci").match(path.name)
+    return datetime.strptime(m[1] + m[2], "%Y%m%d%H%M%S")
+
+
 def _verzija(path: Path) -> str:
-    parts = path.stem.split("-")
-    return datetime.strptime(parts[1] + parts[2], "%Y%m%d%H%M%S").isoformat()
+    return _vrijeme(path).isoformat()
 
 
 def _zadnja_dobra(work_dir: Path, tekst_sha: str) -> tuple[Path, dict] | None:
@@ -189,7 +208,7 @@ def ucitaj(work_dir: Path, tekst_sha: str, now: datetime | None = None) -> dict 
         if backup is None:
             _javi(work_dir, "nema", None)
             return None
-        _pisi(path, backup[1])
+        _pisi(path, backup[1], _vrijeme(backup[0]))  # vraćena verzija zadržava svoje vrijeme
         _javi(work_dir, "fajl", _verzija(backup[0]))
         return backup[1]
     bad = set(los_unosi(data["words"]))
@@ -219,7 +238,11 @@ def _sacuvaj_kopiju_ostecenog(work_dir: Path, now: datetime) -> None:
 
 
 def poruka(work_dir: Path) -> dict | None:
-    d = _citaj(Path(work_dir) / ARHIVA / PORUKA) if (Path(work_dir) / ARHIVA / PORUKA).exists() else None
+    """Poruka o zadnjoj popravci; nečitljiva poruka nikad ne ruši player."""
+    try:
+        d = json.loads((Path(work_dir) / ARHIVA / PORUKA).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
     return d if isinstance(d, dict) else None
 
 

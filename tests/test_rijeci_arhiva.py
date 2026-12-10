@@ -60,8 +60,8 @@ def test_spremi_pise_i_ne_arhivira_prvi_put(tmp_path):
 def test_spremi_arhivira_prethodnu(tmp_path):
     spremi(tmp_path, good(1), NOW)
     spremi(tmp_path, good(2), NOW + timedelta(minutes=1))
-    assert arch(tmp_path) == ["rijeci-20261210-184100.json"]
-    assert read(tmp_path / ARHIVA / "rijeci-20261210-184100.json") == good(1)
+    assert arch(tmp_path) == ["rijeci-20261210-184000.json"]  # vrijeme kad je good(1) spremljen
+    assert read(tmp_path / ARHIVA / "rijeci-20261210-184000.json") == good(1)
     assert read(tmp_path / RIJECI) == good(2)
 
 
@@ -76,7 +76,7 @@ def test_spremi_zadrzi_pet(tmp_path):
         spremi(tmp_path, good(k + 1), NOW + timedelta(minutes=k))
     names = arch(tmp_path)
     assert len(names) == 5
-    assert names[0] == "rijeci-20261210-184200.json"  # najstarije (184100) obrisano
+    assert names[0] == "rijeci-20261210-184100.json"  # najstarije (184000) obrisano
     assert read(tmp_path / ARHIVA / names[-1]) == good(6)
 
 
@@ -169,7 +169,7 @@ def test_ucitaj_ostecen_fajl_vraca_arhivu(tmp_path):
     assert ucitaj(tmp_path, "abc", LATER) == good(1)
     assert read(tmp_path / RIJECI) == good(1)
     assert (tmp_path / ARHIVA / "ostecen-20261210-204000.json").read_text(encoding="utf-8") == "{pola"
-    assert poruka(tmp_path) == {"vrsta": "fajl", "verzija": "2026-12-10T19:40:00", "vraceno": 0, "procjena": 0}
+    assert poruka(tmp_path) == {"vrsta": "fajl", "verzija": "2026-12-10T18:40:00", "vraceno": 0, "procjena": 0}
 
 
 def test_ucitaj_preskace_arhivu_drugog_teksta(tmp_path):
@@ -178,7 +178,7 @@ def test_ucitaj_preskace_arhivu_drugog_teksta(tmp_path):
     spremi(tmp_path, good(3), NOW + timedelta(hours=1, minutes=1))  # good(2, drugi) u arhivi, najnovija
     (tmp_path / RIJECI).write_text("[]", encoding="utf-8")
     assert ucitaj(tmp_path, "abc", LATER) == good(1)
-    assert poruka(tmp_path)["verzija"] == "2026-12-10T19:40:00"
+    assert poruka(tmp_path)["verzija"] == "2026-12-10T18:40:00"
 
 
 def test_ucitaj_lose_rijeci(tmp_path):
@@ -191,7 +191,7 @@ def test_ucitaj_lose_rijeci(tmp_path):
     assert out["words"] == [word(0), word(1), word(2)]
     assert out["model"] == "medium" and out["tekst_sha"] == "abc"
     assert read(tmp_path / RIJECI) == out
-    assert poruka(tmp_path) == {"vrsta": "rijeci", "verzija": "2026-12-10T19:40:00", "vraceno": 1, "procjena": 1}
+    assert poruka(tmp_path) == {"vrsta": "rijeci", "verzija": "2026-12-10T18:40:00", "vraceno": 1, "procjena": 1}
     assert "ostecen-20261210-204000.json" in arch(tmp_path)
 
 
@@ -265,3 +265,41 @@ def test_ucitaj_duplikat_ne_vraca_drugi_put(tmp_path):
     assert out["words"] == [word(0), word(1)]
     assert poruka(tmp_path) == {"vrsta": "rijeci", "verzija": None, "vraceno": 0, "procjena": 2}
     assert los_unosi(out["words"]) == []
+
+
+
+# --- popravke iz pregleda grane ---
+
+def test_arhiva_nosi_vrijeme_spremanja_starog_fajla(tmp_path):
+    """Fajl koji nije spremio spremi (npr. stari poravnanjem) nosi svoje vrijeme izmjene."""
+    (tmp_path / RIJECI).write_text(json.dumps(good(1)), encoding="utf-8")
+    ts = datetime(2026, 12, 10, 15, 0, 0).timestamp()
+    os.utime(tmp_path / RIJECI, (ts, ts))
+    spremi(tmp_path, good(2), NOW)
+    assert arch(tmp_path) == ["rijeci-20261210-150000.json"]
+    (tmp_path / RIJECI).write_text("{pola", encoding="utf-8")
+    ucitaj(tmp_path, "abc", LATER)
+    assert poruka(tmp_path)["verzija"] == "2026-12-10T15:00:00"
+
+
+def test_spremi_mnogo_u_istoj_sekundi_cuva_najnovije(tmp_path):
+    for k in range(9):
+        spremi(tmp_path, good(k + 1), NOW)
+    kept = sorted(len(read(tmp_path / ARHIVA / n)["words"]) for n in arch(tmp_path))
+    assert kept == [4, 5, 6, 7, 8]
+
+
+def test_strani_fajl_u_arhivi_se_preskace(tmp_path):
+    spremi(tmp_path, good(1), NOW)
+    spremi(tmp_path, good(2), NOW + timedelta(minutes=1))
+    for name in ("rijeci-20261210-184000 - Copy.json", "rijeci-kopija.json", "rijeci-2026-x.json"):
+        (tmp_path / ARHIVA / name).write_text(json.dumps(good(9)), encoding="utf-8")
+    spremi(tmp_path, good(3), NOW + timedelta(minutes=2))
+    (tmp_path / RIJECI).write_text("{pola", encoding="utf-8")
+    assert ucitaj(tmp_path, "abc", LATER) == good(2)
+    assert poruka(tmp_path)["verzija"] == "2026-12-10T18:41:00"
+
+
+def test_poruka_necitljiva_vrati_none(tmp_path):
+    (tmp_path / ARHIVA / "poruka.json").mkdir(parents=True)  # nečitljiv: folder umjesto fajla
+    assert poruka(tmp_path) is None
