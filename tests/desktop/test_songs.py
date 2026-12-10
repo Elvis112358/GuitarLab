@@ -112,6 +112,7 @@ def test_player_nothing(lib):
     c, _, _ = lib
     d = c.get(url(f"training:{DJ}", "player")).json()
     assert d["chords"] == [] and d["chords_source"] is None and d["lines"] is None
+    assert d["words"] is None
 
 
 def test_player_with_draft(lib):
@@ -126,6 +127,27 @@ def test_player_with_draft(lib):
     assert [x["c"] for x in d["chords"]] == ["Am", "C"] and d["chords"][1]["flag"] is True
     assert d["lines"] and d["lines"][0]["name"] == "Strofa"
     assert d["sections"][0]["name"] == "Strofa"
+    assert d["words"] is None  # nema tekst.txt ni rijeci.json
+
+
+def test_player_words_from_rijeci(lib):
+    from tools.groundtruth import TEKST
+    from tools.tekst_pjesme import lyrics_sha, read_lyrics
+    c, s, root = lib
+    gt = {"song": SMAK, "source": "tekst", "transpose": 0, "reviewed": False,
+          "chords": [{"c": "Am", "s": 0.0, "e": 0.5}, {"c": "C", "s": 0.5, "e": 1.0}],
+          "sections": [{"name": "Strofa", "s": 0.0, "e": 1.0, "instrumental": False}],
+          "beat_grid": [], "align": {}, "pending": [], "secs": [0, 0], "deleted": 0}
+    (root / "ground_truth" / f"{SMAK}.json").write_text(json.dumps(gt), encoding="utf-8")
+    text = "la la\n"
+    (root / "training" / SMAK / TEKST).write_text(text, encoding="utf-8")
+    work = resolve(s, f"training:{SMAK}").work_dir
+    work.mkdir(parents=True, exist_ok=True)
+    words = [{"line": 0, "i": 0, "s": 0.1, "e": 0.3, "p": 0.9}, {"line": 0, "i": 1, "s": 0.5, "e": 0.8, "p": 0.2}]
+    (work / "rijeci.json").write_text(json.dumps({"tekst_sha": lyrics_sha(read_lyrics(text)), "words": words}),
+                                      encoding="utf-8")
+    d = c.get(url(f"training:{SMAK}", "player")).json()
+    assert d["words"] == [[[{"s": 0.1, "e": 0.3, "p": 0.9}, {"s": 0.5, "e": 0.8, "p": 0.2}]]]
 
 
 def test_player_sends_notes_bass_beats(lib):
