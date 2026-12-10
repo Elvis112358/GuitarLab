@@ -181,3 +181,29 @@ describe("prozor teksta", () => {
     expect([followTop(tops, 3, 2), followTop(tops, 1, 2), followTop(tops, -1, 2), followTop([], 0, 2)]).toEqual([40, 0, 0, 0]);
   });
 });
+
+// --- Popravke iz pregleda: akordi koji se nastavljaju preko stiha bez akorda, vremena unazad ---
+describe("timedLines na stvarnim podacima (akord traje do sljedećeg)", () => {
+  it("stih bez akorda između dva stiha dobija svoj dio vremena i postaje trenutni", () => {
+    const ls = timedLines(pd([{ name: "S", lines: [L("Ja te volim", [[0, "Am"]]), L("jako jako"), L("oj ti", [[0, "C"]])] }],
+      [ch("Am", 10, 20, 0), ch("C", 20, 25, 0)]));
+    expect(ls[0].e).toBeCloseTo(16, 3); // 3 riječi od 5 do sljedećeg sidra
+    expect([ls[1].whole, ls[1].s, ls[1].e]).toEqual([true, ls[0].e, 20]);
+    expect([15, 17, 19.7].map((t) => currentLine(ls, t))).toEqual([0, 1, 2]);
+  });
+
+  it("više stihova bez akorda dijele vrijeme po broju riječi", () => {
+    const ls = timedLines(pd([{ name: "S", lines: [L("a", [[0, "A"]]), L("b b"), L("c c"), L("d", [[0, "D"]])] }],
+      [ch("A", 0, 10, 0), ch("D", 10, 12, 0)]));
+    near([ls[0].e, ls[1].s, ls[1].e, ls[2].s, ls[2].e], [2, 2, 6, 6, 10]);
+  });
+
+  it("pravo vrijeme riječi ima prednost pred ranijim akordom: vremena ne idu unazad", () => {
+    const [l] = timedLines(pd([{ name: "S", lines: [L("a b c", [[0, "D"]])] }], [ch("D", 10, 14, 0)], [[[null, W(9.5, 9.9, 0.9), null]]]));
+    for (let i = 0; i < l.words.length; i++) {
+      expect(l.words[i].e).toBeGreaterThanOrEqual(l.words[i].s);
+      if (i) expect(l.words[i].s).toBeGreaterThanOrEqual(l.words[i - 1].s);
+    }
+    expect([l.words[1].s, l.words[1].est]).toEqual([9.5, false]);
+  });
+});

@@ -70,16 +70,26 @@ export function timedLines(data: PlayerData): TimedLine[] {
       const chord = idx[k] ?? null;
       return { label, chord, word: bars ? null : wordAt(spans, col), flag: chord !== null && !!data.chords[chord]?.flag };
     });
-    const real = bars ? [] : spans.map((_, wi) => realTime(data.words?.[si]?.[li]?.[wi]));
+    // prava vremena imaju prednost; ono koje ide unazad se odbaci, pa je ta riječ procjena
+    let last = -Infinity;
+    const real = bars ? [] : spans.map((_, wi) => {
+      const w = realTime(data.words?.[si]?.[li]?.[wi]);
+      return w && w.s >= last ? ((last = w.s), w) : null;
+    });
     const mapped = chords.filter((c) => c.chord !== null).map((c) => data.chords[c.chord!]);
     const anchors: [number, number][] = [];
     if (bars) {
       if (mapped.length) anchors.push([0, mapped[0].s]);
     } else {
+      // sidro akorda samo za riječ bez pravog vremena, i samo između susjednih pravih vremena
+      const nextReal: number[] = Array(real.length + 1).fill(Infinity);
+      for (let wi = real.length - 1; wi >= 0; wi--) nextReal[wi] = real[wi + 1]?.s ?? nextReal[wi + 1];
       real.forEach((w, wi) => {
+        if (w) { anchors.push([wi, w.s]); return; }
         const c = chords.find((x) => x.word === wi && x.chord !== null);
-        const t = w ? w.s : c ? data.chords[c.chord!].s : null;
-        if (t !== null && (!anchors.length || t >= anchors[anchors.length - 1][1])) anchors.push([wi, t]);
+        if (!c) return;
+        const t = data.chords[c.chord!].s;
+        if ((!anchors.length || t >= anchors[anchors.length - 1][1]) && t <= nextReal[wi]) anchors.push([wi, t]);
       });
     }
     const line: TimedLine = { sec: si, li, name: sec.name, first: li === 0, bars, chords,
@@ -94,13 +104,22 @@ export function timedLines(data: PlayerData): TimedLine[] {
     const n = drafts[i + 1];
     nextStart[i] = n.anchors.length ? n.anchors[0][1] : nextStart[i + 1];
   }
+  // stihovi bez sidra odmah iza reda dijele vrijeme do sljedećeg sidra s njegovim zadnjim riječima, po broju riječi
+  // (akord stiha obično traje do sljedećeg akorda, pa bi inače prekrio stih bez akorda)
+  const weight = (d: Draft) => Math.max(1, d.line.words.length);
+  const wholeAfter: number[] = Array(drafts.length).fill(0);
+  for (let i = drafts.length - 2; i >= 0; i--) {
+    const n = drafts[i + 1];
+    wholeAfter[i] = n.line.whole ? weight(n) + wholeAfter[i + 1] : 0;
+  }
 
   let prevEnd = 0;
-  drafts.forEach(({ line, real, anchors, chordEnd }, r) => {
+  drafts.forEach((d, r) => {
+    const { line, real, anchors, chordEnd } = d;
     const next = nextStart[r];
     if (line.whole) {
       line.s = prevEnd;
-      line.e = Math.max(line.s, next ?? line.s + 4);
+      line.e = next === null ? line.s + 4 : line.s + Math.max(0, next - line.s) * weight(d) / (weight(d) + wholeAfter[r]);
       for (const w of line.words) { w.s = line.s; w.e = line.e; }
     } else if (line.bars) {
       line.s = anchors[0][1];
@@ -117,7 +136,9 @@ export function timedLines(data: PlayerData): TimedLine[] {
         let end = tb;
         if (a === anchors.length - 1) {
           const ends = [next, chordEnd].filter((x): x is number => x !== null);
-          end = Math.max(ta, ends.length ? Math.min(...ends) : ta + WORD_GAP * (n - ia));
+          let room = ends.length ? Math.min(...ends) : ta + WORD_GAP * (n - ia);
+          if (next !== null && wholeAfter[r]) room = Math.min(room, ta + (next - ta) * (n - ia) / (n - ia + wholeAfter[r]));
+          end = Math.max(ta, room);
           line.e = end;
         }
         for (let k = ia; k < ib; k++) s[k] = ta + (end - ta) * (k - ia) / (ib - ia);
@@ -126,7 +147,7 @@ export function timedLines(data: PlayerData): TimedLine[] {
       line.words.forEach((w, k) => {
         const rt = real[k];
         if (rt) Object.assign(w, { s: rt.s, e: rt.e, est: false, low: (rt.p ?? 1) < LOW_P });
-        else Object.assign(w, { s: s[k], e: k + 1 < n ? (real[k + 1]?.s ?? s[k + 1]) : end });
+        else Object.assign(w, { s: s[k], e: Math.max(s[k], k + 1 < n ? (real[k + 1]?.s ?? s[k + 1]) : end) });
       });
       line.s = line.words[0].s;
       line.e = line.words[n - 1].e;
