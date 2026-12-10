@@ -27,6 +27,7 @@ from tools.chartprep import placeholder_lines, prepare_for_editing, strip_placeh
 from tools.charttranspose import rewrite_tokens, transpose_text
 from tools.sections import move_boundary, set_solo
 from engine.stems import REQUIRED, load_stems
+from tools.rijeci import RIJECI  # vremena riječi (tools/rijeci.py; piše ih tools/poravnaj_tekst.py)
 
 AUDIO_NAMES = ("audio.mp3", "audio.wav")
 COVERAGE_RATIO = 0.75   # tekst s manje akorada od ovog udjela promjena u snimku vjerovatno nema sva ponavljanja
@@ -135,7 +136,6 @@ def build_candidate(song: str, p: Paths, cfg: AnalysisConfig) -> dict:
     }
 
 
-RIJECI = "rijeci.json"   # vremena riječi (tools/poravnaj_tekst.py, .venv-tekst)
 TEKST = "tekst.txt"      # zalijepljeni tekst bez akorada, prije nego program upiše akorde u akordi.txt
 MODEL_WARNING = ("Akorde je predložio model iz teksta bez akorada: provjeri ih (Poslušaj, dupli klik za ispravku) "
                  "prije potvrde.")
@@ -155,6 +155,7 @@ def chords_from_lyrics(song: str, p: Paths, cfg: AnalysisConfig) -> dict:
     Treba work/<pjesma>/rijeci.json za isti tekst. Zalijepljeni tekst ostaje u tekst.txt, a stari akordi.txt
     ide u .arhiva. Vraća sažetak (nesigurni stihovi, instrumentali) za upozorenja kandidata.
     """
+    from tools.rijeci import ucitaj
     from tools.tekst_akordi import place_chords
     from tools.tekst_pjesme import lyrics_sha, read_lyrics
 
@@ -164,10 +165,9 @@ def chords_from_lyrics(song: str, p: Paths, cfg: AnalysisConfig) -> dict:
     if not lyrics.lines:
         raise ValueError("akordi.txt nema nijednog stiha")
     work = Path(p.work) / song
-    try:
-        words = read_json(work / RIJECI)
-    except FileNotFoundError:
-        raise FileNotFoundError("Nema vremena riječi (rijeci.json): pokreni Pripremi pregled ponovo") from None
+    words = ucitaj(work, lyrics_sha(lyrics))  # oštećena vremena popravi iz arhive i ostavi poruku za player
+    if words is None:
+        raise FileNotFoundError("Nema vremena riječi (rijeci.json): pokreni Pripremi pregled ponovo")
     if words.get("tekst_sha") != lyrics_sha(lyrics):
         raise ValueError("Vremena riječi su za drugi tekst: pokreni Pripremi pregled ponovo")
     stems = work / "stems"

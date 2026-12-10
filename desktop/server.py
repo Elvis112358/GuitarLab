@@ -26,6 +26,7 @@ from desktop.runtime import NeedModels, Runtime, detect
 from desktop.settings import Settings
 from desktop.sistem import Sistem, SistemError
 from engine.config import AnalysisConfig
+from tools.rijeci import zatvori_poruku
 
 ROOT = Path(__file__).resolve().parent.parent
 DIST = ROOT / "app" / "dist"
@@ -289,6 +290,11 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
     @app.get("/api/songs/{song_id}/player")
     def player(song_id: str):
         return player_data(song(song_id), admin=not rt.korisnik)
+
+    @app.post("/api/songs/{song_id}/rijeci/poruka/zatvori")
+    def close_words_notice(song_id: str):  # „U redu“ na poruci o vraćenim vremenima riječi
+        zatvori_poruku(song(song_id).work_dir)
+        return {"ok": True}
 
     if not rt.korisnik:  # pregled akorada i ground truth su samo Elvisovi
         app.include_router(make_router(app.state))

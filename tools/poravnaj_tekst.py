@@ -18,6 +18,7 @@ from pathlib import Path
 
 import numpy as np
 
+from tools.rijeci import RIJECI, NeispravnaVremena, los_unosi, spremi, struktura_ok
 from tools.tekst_pjesme import Lyrics, lyrics_sha, norm_word, read_lyrics
 
 SR = 16000
@@ -146,6 +147,8 @@ def is_current(path: Path, lyrics: Lyrics, model_name: str) -> bool:
         d = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return False
+    if not struktura_ok(d) or los_unosi(d["words"]):
+        return False  # oštećena vremena se računaju ponovo (spremi sačuva oštećeni fajl u arhivi)
     return d.get("tekst_sha") == lyrics_sha(lyrics) and d.get("model") == model_name
 
 
@@ -169,17 +172,16 @@ def main(argv=None) -> int:
         lyrics = read_lyrics((a.training / a.song / "akordi.txt").read_text(encoding="utf-8"))
         if not lyrics.lines:
             raise ValueError("akordi.txt nema nijednog stiha")
-        out = a.work / a.song / "rijeci.json"
+        out = a.work / a.song / RIJECI
         if is_current(out, lyrics, a.model):
             progress("rijeci", 1.0)
             print(out)
             return 0
         data = align_song(lyrics, vocal_path(a.work / a.song), a.model, a.jezik, progress)
+        spremi(out.parent, data)  # NeispravnaVremena je ValueError: ništa se ne upiše
     except (ValueError, FileNotFoundError) as e:
         print(f"Greška: {e}", file=sys.stderr)
         return 1
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     print(out)
     return 0
 

@@ -77,7 +77,7 @@ def test_bez_podataka(tmp_path):
     assert word_times(c, k, None) is None
     (k / "rijeci.json").write_text("{nije json", encoding="utf-8")
     assert word_times(c, k, chart()) is None
-    (k / "rijeci.json").unlink()
+    assert not (k / "rijeci.json").exists()  # oštećen fajl je premješten u arhivu (tools/rijeci.py)
     assert word_times(c, k, chart()) is None
     c2, k2 = make(tmp_path / "b")
     (c2 / TEKST).unlink()
@@ -86,4 +86,36 @@ def test_bez_podataka(tmp_path):
 
 def test_drugi_tekst_sha(tmp_path):
     c, k = make(tmp_path, sha="0123456789abcdef")
+    assert word_times(c, k, chart()) is None
+
+
+def test_losa_rijec_ne_rusi_ostale(tmp_path):
+    c, k = make(tmp_path)
+    data = json.loads((k / "rijeci.json").read_text(encoding="utf-8"))
+    data["words"][1]["s"] = "x"  # riječ (0, 1)
+    (k / "rijeci.json").write_text(json.dumps(data), encoding="utf-8")
+    out = word_times(c, k, chart())
+    assert out[0][0] == [w(0, 0), None, w(0, 2)]
+    assert out[0][1] == SAME[0][1] and out[1] == SAME[1]
+
+
+def test_osteceni_fajl_vraca_arhivu(tmp_path):
+    from tools.rijeci import spremi
+    c, k = make(tmp_path)
+    good = json.loads((k / "rijeci.json").read_text(encoding="utf-8"))
+    spremi(k, good)
+    spremi(k, {**good, "words": good["words"][:1]})  # puna verzija ide u arhivu
+    (k / "rijeci.json").write_text("{pola", encoding="utf-8")
+    assert word_times(c, k, chart()) == SAME
+
+
+def test_arhiva_se_ne_moze_pisati(tmp_path, monkeypatch):
+    from tools import rijeci as r
+    c, k = make(tmp_path)
+    (k / "rijeci.json").write_text("{pola", encoding="utf-8")
+
+    def boom(*a, **kw):
+        raise OSError("zaključano")
+
+    monkeypatch.setattr(r, "_replace", boom)
     assert word_times(c, k, chart()) is None

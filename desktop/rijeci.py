@@ -4,11 +4,11 @@
 mogu se u međuvremenu razlikovati (ispravljena riječ, dodan ili obrisan stih), pa se stihovi poravnaju po tekstu,
 a vrijeme dobija samo riječ koja je ostala ista. Izlaz nosi samo brojeve, nikad tekst.
 """
-import json
 from difflib import SequenceMatcher
 from pathlib import Path
 
 from tools.groundtruth import TEKST
+from tools.rijeci import ucitaj
 from tools.tekst_pjesme import lyrics_sha, norm_word, read_lyrics
 
 Times = list[list[list[dict | None] | None]]
@@ -41,10 +41,10 @@ def word_times(chart_dir: Path, work_dir: Path, lines: list[dict] | None) -> Tim
         return None
     try:
         lyr = read_lyrics((chart_dir / TEKST).read_text(encoding="utf-8"))
-        data = json.loads((work_dir / "rijeci.json").read_text(encoding="utf-8"))
-        if data.get("tekst_sha") != lyrics_sha(lyr):
+        data = ucitaj(work_dir, lyrics_sha(lyr))  # loša riječ ne ruši ostale: popravka iz arhive (tools/rijeci.py)
+        if data is None or data.get("tekst_sha") != lyrics_sha(lyr):
             return None  # tekst.txt promijenjen poslije poravnanja: brojevi stihova više ne vrijede
-        times = {(int(x["line"]), int(x["i"])): {"s": float(x["s"]), "e": float(x["e"]), "p": float(x["p"])}
+        times = {(x["line"], x["i"]): {"s": float(x["s"]), "e": float(x["e"]), "p": float(x["p"])}
                  for x in data["words"]}
         out: Times = [[None if ln.get("lyric") is None else [None] * len(ln["lyric"].split()) for ln in sec["lines"]]
                       for sec in lines]

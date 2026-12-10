@@ -148,6 +148,32 @@ def test_player_words_from_rijeci(lib):
                                       encoding="utf-8")
     d = c.get(url(f"training:{SMAK}", "player")).json()
     assert d["words"] == [[[{"s": 0.1, "e": 0.3, "p": 0.9}, {"s": 0.5, "e": 0.8, "p": 0.2}]]]
+    assert d["words_notice"] is None
+
+
+def test_player_words_notice_i_zatvori(lib):
+    from tools.groundtruth import TEKST
+    from tools.tekst_pjesme import lyrics_sha, read_lyrics
+    c, s, root = lib
+    gt = {"song": SMAK, "source": "tekst", "transpose": 0, "reviewed": False,
+          "chords": [{"c": "Am", "s": 0.0, "e": 1.0}],
+          "sections": [{"name": "Strofa", "s": 0.0, "e": 1.0, "instrumental": False}],
+          "beat_grid": [], "align": {}, "pending": [], "secs": [0, 0], "deleted": 0}
+    (root / "ground_truth" / f"{SMAK}.json").write_text(json.dumps(gt), encoding="utf-8")
+    text = "la la\n"
+    (root / "training" / SMAK / TEKST).write_text(text, encoding="utf-8")
+    work = resolve(s, f"training:{SMAK}").work_dir
+    work.mkdir(parents=True, exist_ok=True)
+    words = [{"line": 0, "i": 0, "s": 0.1, "e": 0.3, "p": 0.9}, {"line": 0, "i": 1, "s": 0.9, "e": 0.8, "p": 0.2}]
+    (work / "rijeci.json").write_text(json.dumps({"tekst_sha": lyrics_sha(read_lyrics(text)), "words": words}),
+                                      encoding="utf-8")
+    d = c.get(url(f"training:{SMAK}", "player")).json()
+    assert d["words"] == [[[{"s": 0.1, "e": 0.3, "p": 0.9}, None]]]
+    assert d["words_notice"] == {"vrsta": "rijeci", "verzija": None, "vraceno": 0, "procjena": 1}
+    r = c.post(url(f"training:{SMAK}", "rijeci", "poruka", "zatvori"), json={})
+    assert r.status_code == 200 and r.json() == {"ok": True}
+    assert c.get(url(f"training:{SMAK}", "player")).json()["words_notice"] is None
+    assert c.post(url("training:nema", "rijeci", "poruka", "zatvori"), json={}).status_code == 404
 
 
 def test_player_sends_notes_bass_beats(lib):

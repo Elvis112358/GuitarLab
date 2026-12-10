@@ -83,3 +83,47 @@ def test_vocal_path_prefers_model_stems(tmp_path):
     (tmp_path / "stems_model").mkdir()
     (tmp_path / "stems_model" / "vocals.wav").write_text("")
     assert pt.vocal_path(tmp_path).parent.name == "stems_model"
+
+
+def _song(tmp_path, text="prvi stih\ndrugi stih\n"):
+    song = "Pjesma"
+    (tmp_path / "training" / song).mkdir(parents=True)
+    (tmp_path / "work" / song).mkdir(parents=True)
+    (tmp_path / "training" / song / "akordi.txt").write_text(text, encoding="utf-8")
+    args = [song, "--training", str(tmp_path / "training"), "--work", str(tmp_path / "work")]
+    return read_lyrics(text), tmp_path / "work" / song, args
+
+
+def _data(lyr, s=1.0):
+    return {"tekst_sha": lyrics_sha(lyr), "model": "medium", "words": [{"line": 0, "i": 0, "s": s, "e": 1.5, "p": 0.9}]}
+
+
+def test_is_current_ne_prihvata_lose_rijeci(tmp_path):
+    lyr, work, _ = _song(tmp_path)
+    (work / "rijeci.json").write_text(json.dumps(_data(lyr, s=2.0)), encoding="utf-8")  # s > e
+    assert not pt.is_current(work / "rijeci.json", lyr, "medium")
+    (work / "rijeci.json").write_text(json.dumps(_data(lyr)), encoding="utf-8")
+    assert pt.is_current(work / "rijeci.json", lyr, "medium")
+
+
+def test_main_cuva_osteceni_fajl(tmp_path, monkeypatch):
+    from tools.rijeci import ARHIVA
+    lyr, work, args = _song(tmp_path)
+    (work / "rijeci.json").write_text("{pola", encoding="utf-8")
+    monkeypatch.setattr(pt, "vocal_path", lambda w: w / "vocals.wav")
+    monkeypatch.setattr(pt, "align_song", lambda *a, **k: _data(lyr))
+    assert pt.main(args) == 0
+    kept = [x for x in (work / ARHIVA).iterdir() if x.name.startswith("ostecen-")]
+    assert len(kept) == 1 and kept[0].read_text(encoding="utf-8") == "{pola"
+    assert json.loads((work / "rijeci.json").read_text(encoding="utf-8")) == _data(lyr)
+
+
+def test_main_odbije_neispravan_izlaz(tmp_path, monkeypatch, capsys):
+    lyr, work, args = _song(tmp_path)
+    old = json.dumps({**_data(lyr), "model": "small"})
+    (work / "rijeci.json").write_text(old, encoding="utf-8")
+    monkeypatch.setattr(pt, "vocal_path", lambda w: w / "vocals.wav")
+    monkeypatch.setattr(pt, "align_song", lambda *a, **k: _data(lyr, s=float("nan")))
+    assert pt.main(args) == 1
+    assert "Greška" in capsys.readouterr().err
+    assert (work / "rijeci.json").read_text(encoding="utf-8") == old
