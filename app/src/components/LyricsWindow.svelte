@@ -21,14 +21,25 @@
   let height = $state(0);
   const rows: HTMLButtonElement[] = [];
 
+  // redovi dobiju veličinu tek kad su vidljivi (Fokus je dijalog koji se otvara poslije), pa se mjeri ponovo
+  let layout = $state(0);
+  $effect(() => {
+    const ro = new ResizeObserver(() => layout++);
+    ro.observe(box);
+    if (rows[0]) ro.observe(rows[0]);
+    return () => ro.disconnect();
+  });
+
   // visina prozora: before + 1 + after redova (medijan visine reda, jer naziv dijela red čini višim)
   $effect(() => {
-    void mode; void lines;
+    void mode; void lines; void layout;
     const hs = rows.filter(Boolean).map((r) => r.offsetHeight).sort((a, b) => a - b);
-    if (hs.length) height = hs[Math.floor(hs.length / 2)] * (size.before + 1 + size.after) + 2 * (size.before + size.after);
+    const h = hs.length ? hs[Math.floor(hs.length / 2)] : 0;
+    if (h) height = h * (size.before + 1 + size.after) + 2 * (size.before + size.after);
   });
 
   $effect(() => {
+    void layout;
     if (!following || !box) return;
     const top = followTop(rows.map((r) => r?.offsetTop ?? 0), cur, size.before);
     if (Math.abs(box.scrollTop - top) < 1) return;
