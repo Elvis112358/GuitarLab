@@ -5,8 +5,9 @@
   import { tabItems, tabPage, ZOOMS } from "../lib/player/tab";
   import { layerDef } from "../lib/player/layers";
 
-  let { layer, chords, notes, beats, time, onseek }: {
+  let { layer, chords, notes, beats, time, onseek, dimBelow = 0 }: {
     layer: Layer; chords: Chord[]; notes: Note[]; beats: number[]; time: number; onseek: (t: number) => void;
+    dimBelow?: number;
   } = $props();
 
   const W = 1000, NOW = 250, TOP = 56, GAP = 26;
@@ -15,7 +16,7 @@
   const page = $derived(Math.floor(time / win));
   const shown = $derived.by(() => {
     const { t0, t1 } = tabPage(page * win, win);
-    return tabItems(layer, { chords, notes, beats }, t0, t1);
+    return tabItems(layer, { chords, notes, beats, dimBelow }, t0, t1);
   });
   const pxs = $derived(W / win);
   const strY = (s: number) => TOP + GAP * (5 - s);
@@ -52,7 +53,7 @@
       {#each shown.items as it}
         <rect x={it.t * pxs - 4 - it.text.length * 4} y={strY(it.str) - 9} width={8 + it.text.length * 8} height="18" fill="var(--panel)" />
         <text x={it.t * pxs} y={strY(it.str) + 5} text-anchor="middle" font-family="var(--f-mono)" font-size="15" font-weight="600"
-          fill={color}>{it.text}</text>
+          fill={color} class:dim={it.dim}>{it.text}</text>
       {/each}
     </g>
     <line x1={NOW} x2={NOW} y1="4" y2={strY(0) + 12} stroke="var(--accent)" stroke-width="2" />
@@ -60,6 +61,7 @@
 </section>
 
 <style>
+  .dim { opacity: 0.35; }
   .tab { display: flex; flex-direction: column; gap: 10px; padding: 14px 18px; border-radius: 10px; background: var(--panel); }
   .bar { display: flex; align-items: center; gap: 8px; }
   .bar .label { margin-right: auto; }

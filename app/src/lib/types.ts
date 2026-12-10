@@ -113,9 +113,17 @@ export interface Note {
   gp: number;
   str: number;
   fret: number;
+  c?: number; // sigurnost 0–1 (faza 11 B); nema = sigurna
 }
 
-export type Layer = "akordi" | "melodija" | "bas";
+// Vokal (pyin na vokalu), Lead i Ritam gitara (basic-pitch na gitarskoj traci, podijeljeno), Bas; GP je admin referenca.
+export type Layer = "akordi" | "vokal" | "lead" | "ritam" | "bas" | "gp";
+
+export interface GpTrackData { naziv: string; uloga: string; notes: Note[] }
+
+// Sloj gitare u jednom izvoru (note: podjela nota jedne trake; stereo: lijeva i desna traka).
+export interface GuitarLayer { id: "lead" | "ritam"; naziv: string; uloga: "lead" | "ritam"; traka: string; notes: Note[] }
+export interface Guitars { zadano: string; izvori: Record<string, { slojevi: GuitarLayer[] }> }
 
 export interface PlayerData {
   id: string;
@@ -133,9 +141,15 @@ export interface PlayerData {
   chords_source: "ground_truth" | "analiza" | null;
   akordi: SongState["akordi"];
   notes: Note[];
+  lead: Note[];
+  ritam: Note[];
   bass: Note[];
   beats: number[];
-  analiza: boolean; // postoji analysis.json (melodija, bas, udarci)
+  analiza: boolean; // postoji analysis.json (vokal, lead gitara, bas, udarci)
+  nesigurno: { vokal: number; lead: number; ritam?: number }; // granice prigušivanja po sloju
+  gitare?: Guitars | null; // izvori gitara (Lead i Ritam); nema u staroj analizi
+  stara_gitara?: boolean; // analiza prije podjele gitara: lead ima obje gitare
+  gp?: GpTrackData[]; // samo admin: GP poravnat sa snimkom
 }
 
 export interface ReviewData {

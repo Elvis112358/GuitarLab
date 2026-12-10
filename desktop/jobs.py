@@ -3,8 +3,10 @@
 Dvije trake: „teski“ (razdvajanje, analiza: cijeli procesor) i „laki“ (priprema pregleda); u svakoj jedan posao
 u isto vrijeme, redom predaje.
 """
+import functools
 import itertools
 import json
+import logging
 import os
 import shutil
 import subprocess
@@ -24,6 +26,27 @@ KINDS = ("razdvajanje", "analiza", "priprema")
 SYSTEM_KINDS = ("modeli", "program")  # preuzimanja korisničke verzije, nisu vezana za pjesmu
 # modeli u teškoj traci: ne mijenjaju se dok razdvajanje ili analiza koriste stare fajlove
 LANE = {"razdvajanje": "teski", "analiza": "teski", "priprema": "laki", "modeli": "teski", "program": "laki"}
+# korak koji smije pasti: greška ide u log, a posao nastavlja (stereo i note gitare su dodatak, akordi su glavni)
+OPTIONAL_STEPS = {"stereo", "gitara"}
+log = logging.getLogger(__name__)
+
+
+@functools.lru_cache(maxsize=None)
+def basic_pitch_ready(py: Path) -> bool:
+    """Ima li Python (venv ili ugrađeni) paket basic_pitch, bez pokretanja interpretera."""
+    py = Path(py)
+    roots = (py.parent, py.parent.parent)  # ugrađeni Python: python.exe uz Lib; venv: Scripts/python.exe
+    return any((r / "Lib" / "site-packages" / "basic_pitch").is_dir()
+               or any(r.glob("lib/python3*/site-packages/basic_pitch")) for r in roots)
+
+
+def _guitar(py: str, ref: SongRef, extra: tuple[str, ...] = ()) -> list[tuple[str, list[str]]]:
+    """Korak „gitara“ (tools/note_gitare.py) samo kad okruženje ima basic-pitch."""
+    if not basic_pitch_ready(Path(py)):
+        return []
+    src = ref.source
+    return [("gitara", [py, "-m", "tools.note_gitare", ref.folder, "--training", str(src.training),
+                        "--work", str(src.work), *extra, "--progress"])]
 
 
 def commands_for(kind: str, ref: SongRef, root: Path) -> list[tuple[str, list[str]]]:
@@ -34,7 +57,11 @@ def commands_for(kind: str, ref: SongRef, root: Path) -> list[tuple[str, list[st
         return [split]
     if kind == "analiza":
         chords = ("akordi", [sys.executable, "-m", "engine", "analyze-stems", str(ref.work_dir / STEMS)])
-        return [chords] if stems_ready(ref.work_dir) else [split, chords]
+        guitar = _guitar(split[1][0], ref)
+        # admin: stereo gitare (lijevo, desno) prije nota, samo kad se note gitare računaju; korisnik ga nema
+        stereo = [("stereo", [sys.executable, "-m", "tools.gitare_stereo", ref.folder, "--training", str(src.training),
+                              "--work", str(src.work), "--progress"])] if guitar else []
+        return ([] if stems_ready(ref.work_dir) else [split]) + stereo + guitar + [chords]
     if kind == "priprema":
         prep = [sys.executable, "-m", "desktop.priprema", ref.folder, "--training", str(src.training),
                 "--work", str(src.work), "--gt", str(src.gt)]
@@ -80,7 +107,8 @@ def make_commands(rt: Runtime):
         if kind == "razdvajanje":
             return [split]
         chords = ("akordi", [py, "-m", "engine", "analyze-stems", str(ref.work_dir / STEMS), "--config", str(cfg)])
-        return [chords] if stems_ready(ref.work_dir) else [split, chords]
+        guitar = _guitar(py, ref, ("--config", str(cfg)))
+        return ([] if stems_ready(ref.work_dir) else [split]) + guitar + [chords]
 
     return commands
 
@@ -242,6 +270,10 @@ class JobQueue:
             reader.join(timeout=5)
             if job.cancelled:
                 break
+            if code != 0 and name in OPTIONAL_STEPS:
+                lines = [ln.strip() for ln in err if ln.strip()]
+                log.warning("Korak %s nije uspio (%s): %s", name, code, lines[-1] if lines else "bez poruke")
+                continue
             if code != 0:
                 lines = [ln.strip() for ln in err if ln.strip()]
                 job.error = lines[-1] if lines else f"Izlazni kod {code}"

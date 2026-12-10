@@ -4,7 +4,7 @@
 import type { Chord, Layer, Note } from "../types";
 import { shapeFor } from "./shapes";
 
-export interface TabItem { t: number; str: number; text: string }
+export interface TabItem { t: number; str: number; text: string; dim?: boolean }
 export interface TabLabel { t: number; text: string; flag: boolean }
 
 export const ZOOMS = [4, 8, 16] as const;
@@ -14,7 +14,7 @@ function columns(c: Chord, beats: number[]): number[] {
   return inside.length ? inside.filter((_, i) => i % 2 === 0) : [c.s];
 }
 
-export function tabItems(layer: Layer, src: { chords: Chord[]; notes: Note[]; beats: number[] }, t0: number,
+export function tabItems(layer: Layer, src: { chords: Chord[]; notes: Note[]; beats: number[]; dimBelow?: number }, t0: number,
   t1: number): { items: TabItem[]; labels: TabLabel[] } {
   const inWin = (t: number) => t >= t0 && t < t1;
   const labels = src.chords.filter((c) => inWin(c.s)).map((c) => ({ t: c.s, text: c.c, flag: c.flag }));
@@ -28,7 +28,13 @@ export function tabItems(layer: Layer, src: { chords: Chord[]; notes: Note[]; be
         shape.frets.forEach((f, str) => { if (f !== null) items.push({ t, str, text: String(f) }); });
     }
   } else {
-    for (const n of src.notes) if (inWin(n.s)) items.push({ t: n.s, str: n.str, text: String(n.fret) });
+    const below = src.dimBelow ?? 0;
+    for (const n of src.notes) {
+      if (!inWin(n.s)) continue;
+      const item: TabItem = { t: n.s, str: n.str, text: String(n.fret) };
+      if ((n.c ?? 1) < below) item.dim = true;
+      items.push(item);
+    }
   }
   return { items, labels };
 }

@@ -42,6 +42,7 @@ class NoteParams:
     max_gap: float = 0.06
     min_dur: float = 0.08
     follow_pitch: bool = True       # centar note prati medijan (melodija) ili ostaje prva visina (bas)
+    nesigurno: float = 0.4          # player prigušuje notu kojoj je sigurnost c ispod ovoga (samo vokal; Elvis 2026-12-10: 0,5 → 0,4)
 
 
 def _bass_notes() -> NoteParams:
@@ -57,8 +58,23 @@ class FretParams:
     bass_pref: int = 2
     open_penalty: float = 0.6
     open_penalty_above: int = 4
-    pref_weight: float = 0.5
+    pref_weight: float = 0.5        # samo stari pohlepni raspored (assign_positions_greedy)
     bass_min_midi: int = 28
+    # raspored Viterbijem preko položaja ruke (faza 11 B)
+    span: int = 4                   # najveći raspon pritisnutih pragova u hvatu
+    span_high: int = 5              # isto, kad je hvat od span_high_from praga naviše
+    span_high_from: int = 12
+    chord_window: float = 0.03      # note čiji su počeci ovoliko blizu zvuče zajedno (jedan hvat)
+    shift_weight: float = 1.0       # trošak pomaka ruke po pragu
+    shift_rest: float = 0.5         # pauza (s) poslije koje se ruka premješta jeftinije
+    rest_factor: float = 0.3
+    stretch_weight: float = 0.3     # trošak raspona hvata
+    skip_weight: float = 0.5        # trošak preskočene žice unutar hvata
+    hold_pref_weight: float = 0.2   # sklonost položaju pref (lead: niske pozicije; mjereno na GP trakama)
+    lead_pref: int = 1              # GP gitare: 1 → 85,8 % iste žice i praga (7 → 61,5 %)
+    ritam_pref: int = 1             # Ritam gitara: hvatovi su najčešće u prvoj poziciji
+    lead_max_fret: int = 22
+    max_options: int = 40           # najviše hvatova po događaju
 
 
 @dataclass
@@ -72,6 +88,49 @@ class VocalParams:
 
 
 @dataclass
+class GuitarNoteParams:
+    """Note gitare (sloj Lead gitara): basic-pitch na gitarskoj traci (tools/note_gitare.py), pa čišćenje (engine/lead.py)."""
+    onset_threshold: float = 0.5   # basic-pitch: prag početka note
+    frame_threshold: float = 0.3   # basic-pitch: prag okvira note
+    min_note_ms: float = 80.0      # basic-pitch: najkraća nota
+    fmin_midi: int = 40            # E2, najniža nota gitare
+    fmax_midi: int = 86            # D6, 22. prag visoke e žice
+    merge_gap: float = 0.03        # dvije note istog tona s manjim razmakom postaju jedna
+    min_amp: float = 0.1           # slabije note se odbacuju
+    max_poly: int = 6              # najviše toliko istovremenih nota (šest žica)
+    ref_percentile: float = 95.0   # sigurnost c = amplituda / ovaj percentil amplituda pjesme
+    nesigurno: float = 0.5         # player prigušuje notu kojoj je c ispod ovoga
+
+
+@dataclass
+class SplitParams:
+    """Podjela nota gitare na Lead i Ritam (engine/gitare.py): osobine po noti, pa Viterbi po frazama."""
+    chord_window: float = 0.03     # note koje počnu ovoliko zajedno su jedan događaj (hvat)
+    ritam_poly: int = 3            # hvat s ovoliko ili više nota je ritam
+    top_gap: int = 5               # najviša nota hvata može biti lead kad je bar ovoliko polutonova iznad druge
+    fraza_gap: float = 0.6         # veći razmak između događaja je nova fraza (promjena uloge jeftinija)
+    switch_cost: float = 3.0       # cijena promjene uloge unutar fraze
+    w_poly: float = 2.0
+    w_height: float = 1.0
+    w_chord_tone: float = 1.0
+    w_repeat: float = 1.0
+    w_fast: float = 1.0
+    fast_ioi: float = 0.18         # brze pojedinačne note (razmak ispod ovoga) su lead
+    min_lead_share: float = 0.05   # manje lead nota od ovog udjela: pjesma nema lead dionicu, sve je ritam
+
+
+@dataclass
+class StereoParams:
+    """Stereo razdvajanje gitara po panorami (tools/gitare_stereo.py): samo kad su gitare lijevo i desno."""
+    max_corr: float = 0.6          # korelacija lijevog i desnog kanala ispod ovoga: snimak je širok
+    min_peak_gap: float = 0.4      # dva vrha panorame (skala −1 lijevo … 1 desno) bar ovoliko razmaknuta
+    min_side_share: float = 0.1    # svaka strana nosi bar ovoliki udio energije gitare (Elvis 2026-12-10: 0,15 → 0,1)
+    n_fft: int = 2048
+    hop: int = 512
+    steepness: float = 10.0        # strmina meke maske oko granice panorame
+
+
+@dataclass
 class AnalysisConfig:
     sr: int = 22050
     hop: int = 512
@@ -82,6 +141,9 @@ class AnalysisConfig:
     bass: NoteParams = field(default_factory=_bass_notes)
     fret: FretParams = field(default_factory=FretParams)
     vocal: VocalParams = field(default_factory=VocalParams)
+    guitar: GuitarNoteParams = field(default_factory=GuitarNoteParams)
+    split: SplitParams = field(default_factory=SplitParams)
+    stereo: StereoParams = field(default_factory=StereoParams)
 
     @classmethod
     def from_dict(cls, d: dict) -> "AnalysisConfig":
@@ -150,6 +212,34 @@ def _validate(cfg: "AnalysisConfig") -> None:
     f = cfg.fret
     _check(len(f.tuning) > 0, "fret.tuning", "ne smije biti prazan")
     _check(f.max_fret > 0, "fret.max_fret", "mora biti veći od 0")
+    _check(f.span > 0, "fret.span", "mora biti veći od 0")
+    _check(f.span_high >= f.span, "fret.span_high", "ne smije biti manji od fret.span")
+    _check(f.chord_window >= 0, "fret.chord_window", "ne smije biti manji od 0")
+    _check(f.max_options > 0, "fret.max_options", "mora biti veći od 0")
+    _check(f.lead_max_fret >= f.max_fret, "fret.lead_max_fret", "ne smije biti manji od fret.max_fret")
+    for name in ("shift_weight", "shift_rest", "rest_factor", "stretch_weight", "skip_weight", "hold_pref_weight",
+                 "open_penalty"):
+        _check(getattr(f, name) >= 0, f"fret.{name}", "ne smije biti manji od 0")
+    g = cfg.guitar
+    for name in ("onset_threshold", "frame_threshold", "nesigurno"):
+        _check(0 <= getattr(g, name) <= 1, f"guitar.{name}", "mora biti između 0 i 1")
+    _check(0 <= cfg.melody.nesigurno <= 1, "melody.nesigurno", "mora biti između 0 i 1")
+    _check(g.min_note_ms >= 0, "guitar.min_note_ms", "ne smije biti manji od 0")
+    _check(0 < g.fmin_midi < g.fmax_midi, "guitar.fmin_midi", "mora biti veći od 0 i manji od guitar.fmax_midi")
+    _check(g.merge_gap >= 0 and g.min_amp >= 0, "guitar.merge_gap", "merge_gap i min_amp ne smiju biti manji od 0")
+    _check(g.max_poly > 0, "guitar.max_poly", "mora biti veći od 0")
+    _check(0 < g.ref_percentile <= 100, "guitar.ref_percentile", "mora biti između 0 i 100")
+    s = cfg.split
+    _check(s.ritam_poly >= 2, "split.ritam_poly", "mora biti bar 2")
+    _check(0 <= s.min_lead_share <= 1, "split.min_lead_share", "mora biti između 0 i 1")
+    for name in ("chord_window", "fraza_gap", "switch_cost", "w_poly", "w_height", "w_chord_tone", "w_repeat",
+                 "w_fast", "fast_ioi"):
+        _check(getattr(s, name) >= 0, f"split.{name}", "ne smije biti manji od 0")
+    so = cfg.stereo
+    _check(-1 <= so.max_corr <= 1, "stereo.max_corr", "mora biti između −1 i 1")
+    _check(0 < so.min_peak_gap <= 2, "stereo.min_peak_gap", "mora biti između 0 i 2")
+    _check(0 <= so.min_side_share <= 0.5, "stereo.min_side_share", "mora biti između 0 i 0,5")
+    _check(so.n_fft > 0 and so.hop > 0 and so.steepness > 0, "stereo", "n_fft, hop i steepness moraju biti veći od 0")
 
 
 def _apply(obj, d: dict, prefix: str) -> None:

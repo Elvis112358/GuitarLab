@@ -186,6 +186,9 @@ def separate_song(song: str, training: Path, work: Path, progress=None) -> tuple
         out.mkdir(parents=True, exist_ok=True)
         (out / MARKER).write_text("", encoding="utf-8")
         (out / "info.json").unlink(missing_ok=True)
+        # stereo gitare i note gitare pripadaju staroj gitarskoj traci: brišu se, novi posao analize ih pravi ponovo
+        for stale in (out / "guitar_a.wav", out / "guitar_b.wav", out.parent / "note_gitare.json"):
+            stale.unlink(missing_ok=True)
         for name, a in {**stems, **mixes(stems)}.items():
             sf.write(str(out / f"{name}.wav"), a, sr)
         (out / "info.json").write_text(json.dumps(info, ensure_ascii=False, indent=1), encoding="utf-8")

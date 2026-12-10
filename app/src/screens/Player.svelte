@@ -6,7 +6,7 @@
   import { href } from "../lib/router";
   import { keyName } from "../lib/library/view";
   import { Transport } from "../lib/audio/transport";
-  import { gains, load as loadMix, TRACKS, type MixState, type Track } from "../lib/audio/mixer";
+  import { fitMix, gains, isGuitar, load as loadMix, save as saveMix, TRACKS, type MixState, type Track } from "../lib/audio/mixer";
   import { nowAndNext, playable } from "../lib/player/chords";
   import { activeToken, tokenMap } from "../lib/player/lyrics";
   import { secs } from "../lib/player/format";
@@ -23,8 +23,8 @@
   import Fokus from "../components/Fokus.svelte";
   import { downbeatPhase } from "../lib/player/beats";
   import { neckFrets, noteWindow } from "../lib/player/neck";
-  import { layerEmpty, layerNotes } from "../lib/player/layers";
-  import { loadView, saveView } from "../lib/player/view";
+  import { STARA, guitarTracks, layerDef, layerEmpty, layerNotes, layerThreshold, namedLayers, pickSource, usableSources } from "../lib/player/layers";
+  import { loadSource, loadView, saveSource, saveView } from "../lib/player/view";
 
   let { id }: { id: string } = $props();
 
@@ -39,8 +39,27 @@
   let rate: 0.5 | 0.75 | 1 = $state(1);
   let loopA = $state<number | null>(null);
   let loopB = $state<number | null>(null);
-  let tracks: Track[] = $state([]);
+  let allTracks: Track[] = $state([]); // sve učitane trake, i gitare svih izvora
   let mix = $state<MixState | null>(null);
+  // izvor gitara (admin: Stereo / Note); mikser prikazuje samo gitarske trake izabranog izvora
+  let savedSource = $state<string | null>(null);
+  const sources = $derived(data ? usableSources(data, allTracks) : []);
+  const izvor = $derived(data ? pickSource(data, savedSource, sources) : null);
+  const tracks = $derived.by(() => {
+    const g = data ? guitarTracks(data, izvor) : ["guitar"];
+    const shown = allTracks.filter((t) => !isGuitar(t) || g.includes(t));
+    // nijedna gitara izvora nije učitana (npr. stara analiza bez traka): cijela gitara ostaje u mikseru
+    return shown.some(isGuitar) || !allTracks.includes("guitar") ? shown : allTracks.filter((t) => !isGuitar(t) || t === "guitar");
+  });
+  const guitarNames = $derived.by(() => {
+    const out: Record<string, string> = {}, colors: Record<string, string> = {};
+    const src = data?.gitare && izvor ? data.gitare.izvori[izvor] : null;
+    if (src && new Set(src.slojevi.map((l) => l.traka)).size > 1)
+      for (const l of src.slojevi) { out[l.traka] = l.naziv; colors[l.traka] = layerDef(l.id).boja ?? "var(--accent)"; }
+    return { names: out, colors };
+  });
+  $effect(() => { if (mix && tracks.length) tr.setGains(gains(mix, tracks, allTracks)); });
+  const SOURCE_NAMES: Record<string, string> = { stereo: "Stereo", note: "Note" };
 
   const tr = new Transport();
   tr.onend = () => { playing = false; time = tr.time(); };
@@ -58,11 +77,14 @@
 
   let view = $state(loadView());
   $effect(() => saveView(view));
-  const notes = $derived(data ? layerNotes(view.layer, data) : []);
+  let gpTrack = $state(0); // admin sloj GP (referenca): koja GP traka
+  const notes = $derived(data ? layerNotes(view.layer, data, gpTrack, izvor) : []);
   const win = $derived(noteWindow(notes, time));
+  const dimBelow = $derived(data ? layerThreshold(view.layer, data) : 0);
   // isti broj pragova za sve slojeve pjesme, da se vrat ne mijenja pri prebacivanju
-  const frets = $derived(data ? neckFrets([data.notes, data.bass]) : 15);
-  const empty = $derived(data ? layerEmpty(view.layer, data) : null);
+  const frets = $derived(data ? neckFrets([data.notes, data.lead ?? [], data.ritam ?? [], data.bass, ...(data.gp ?? []).map((t) => t.notes),
+    ...Object.values(data.gitare?.izvori ?? {}).flatMap((s) => s.slojevi.map((l) => l.notes))]) : 15);
+  const empty = $derived(data ? layerEmpty(view.layer, data, gpTrack, izvor) : null);
   let focus = $state(false);
   const phase = $derived(data ? downbeatPhase(data.beats, chords.map((c) => c.s)) : 0);
   function stop() {
@@ -80,15 +102,13 @@
     try {
       const d = await api.player(songId);
       data = d;
+      savedSource = loadSource(songId);
       const stems = d.stems.filter((s): s is { name: Track; url: string } => (TRACKS as readonly string[]).includes(s.name));
       const urls: Record<string, string> = stems.length ? Object.fromEntries(stems.map((s) => [s.name, s.url])) : { audio: d.audio };
       loading = stems.length ? `Učitavam trake 0/${stems.length}` : "Učitavam pjesmu";
       await tr.load(urls, (done, total) => { if (stems.length) loading = `Učitavam trake ${done}/${total}`; });
-      tracks = stems.map((s) => s.name);
-      if (tracks.length) {
-        mix = loadMix(songId, tracks);
-        tr.setGains(gains(mix, tracks));
-      }
+      allTracks = stems.map((s) => s.name);
+      if (allTracks.length) mix = fitMix(loadMix(songId, allTracks), tracks); // jačine primjenjuje $effect iznad
       duration = tr.duration;
       ready = true;
     } catch (e) {
@@ -188,7 +208,7 @@
         </section>
       {/if}
       {#if tracks.length && mix}
-        <Mixer id={data.id} {tracks} bind:mix onchange={(g) => tr.setGains(g)} />
+        <Mixer id={data.id} {tracks} bind:mix onchange={(g) => tr.setGains(g)} names={guitarNames.names} colors={guitarNames.colors} />
       {:else if ready}
         <section class="empty panel" aria-label="Trake">
           <h2 class="label">Trake</h2>
@@ -208,11 +228,24 @@
     <section class="neck" aria-label="Vrat gitare">
       <div class="neckbar">
         <h2 class="label">Vrat gitare</h2>
-        <LayerSwitch layer={view.layer} onchange={(l) => (view = { ...view, layer: l })} />
+        <LayerSwitch layer={view.layer} onchange={(l) => (view = { ...view, layer: l })} layers={namedLayers(data, izvor)} />
+        {#if sources.length > 1}
+          <select class="gp-track" aria-label="Izvor gitara" value={izvor}
+            onchange={(e) => { savedSource = e.currentTarget.value; saveSource(data!.id, savedSource);
+              if (mix) { mix = fitMix(mix, tracks); saveMix(data!.id, mix); } }}>
+            {#each sources as s}<option value={s}>{SOURCE_NAMES[s] ?? s}</option>{/each}
+          </select>
+        {/if}
+        {#if view.layer === "gp" && data.gp?.length}
+          <select class="gp-track" aria-label="GP traka" bind:value={gpTrack}>
+            {#each data.gp as t, i}<option value={i}>{t.naziv} ({t.uloga})</option>{/each}
+          </select>
+        {/if}
         <button class="btn" type="button" aria-expanded={!view.hidden} onclick={() => (view = { ...view, hidden: !view.hidden })}>
           <span class="icon" aria-hidden="true">{view.hidden ? "visibility" : "visibility_off"}</span>{view.hidden ? "Prikaži vrat" : "Sakrij vrat"}
         </button>
       </div>
+      {#if data.stara_gitara}<p class="muted">{STARA}</p>{/if}
       {#if !view.hidden}
         {#if empty}
           <div class="empty-layer">
@@ -220,16 +253,16 @@
             {#if !data.analiza}<button class="btn" type="button" onclick={() => job("analiza")}>Analiziraj</button>{/if}
           </div>
         {:else}
-          <Fretboard layer={view.layer} chord={nn.now?.c ?? null} {win} frets={frets} />
+          <Fretboard layer={view.layer} chord={nn.now?.c ?? null} {win} frets={frets} {dimBelow} />
         {/if}
       {/if}
     </section>
-    {#if !empty}<Tab layer={view.layer} {chords} {notes} beats={data.beats} {time} onseek={seek} />{/if}
+    {#if !empty}<Tab layer={view.layer} {chords} {notes} beats={data.beats} {time} onseek={seek} {dimBelow} />{/if}
     <SongFlow sections={data.sections} {time} onseek={seek} />
   </div>
   {#if focus}
     <Fokus {data} {chords} layer={view.layer} onlayer={(l) => (view = { ...view, layer: l })} {time} {duration} {playing} {rate}
-      {loopA} {loopB} {phase} {active} ontoggle={toggle} onstop={stop} onseek={seek} />
+      {loopA} {loopB} {phase} {active} ontoggle={toggle} onstop={stop} onseek={seek} {gpTrack} {izvor} />
   {/if}
 {:else}
   <p class="muted" role="status">Učitavam pjesmu…</p>
@@ -261,6 +294,8 @@
   .neckbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
   .neckbar .label { margin-right: auto; }
   .neckbar .btn { display: inline-flex; align-items: center; gap: 8px; }
+  .gp-track { min-height: 40px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px;
+    background: var(--panel); color: var(--text); font: 500 14px var(--f-body); }
   .empty-layer { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
   .empty-layer p { margin: 0; }
 </style>

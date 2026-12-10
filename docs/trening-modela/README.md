@@ -107,3 +107,10 @@ Elvis želi da melodija i bas jednog dana budu vjerodostojni kao u Guitar Pro (n
 7. **Prikaz kao u Guitar Pro:** notni zapis s tabom iz istih podataka (alphaTab je već u planiranim paketima), uz prijedlog izvoza u .gp5/MusicXML.
 
 **Kako faza 7 ostavlja prostor za to:** player prima note kao opšti format `{s, e, p, gp, str, fret}` direktno iz `analysis.json`, pa bolji model ne traži izmjenu playera. Vrat i tab crtaju sve note koje zvuče u trenutku (spremno za polifoniju), a slojevi su na jednom mjestu (`app/src/lib/player/layers.ts`), pa se sloj „Gitara“ ili pravi prikaz bas gitare dodaje jednom stavkom. Žica i prag se računaju u engineu, ne u prikazu.
+
+## Vlastiti model za lead i ritam gitaru (za kasnije, Elvis 2026-12-10)
+Javnog modela koji zvuk gitare dijeli na lead i ritam nema. MVSep ga ima, ali samo kao web servis: istrenirali su ga sami (arhitektura MelBand/BS-RoFormer je javna, kod ZFTurbo `Music-Source-Separation-Training`), a težine nisu objavili. Faza B dijeli gitare lokalno (podjela nota, stereo); MVSep (samo admin) je sljedeća faza. Vlastiti model je veći projekt, za fazu C ili kasnije:
+- **Podaci su prepreka, ne metoda.** Treba mnogo pjesama s lead i ritam gitarom kao zasebnim audio trakama. Javne zbirke gitaru dijele uglavnom na akustičnu, čistu i distorziranu, ne na lead i ritam.
+- **Sintetički parovi iz Elvisovih GP fajlova:** lead i ritam trake odsvirati kroz zvuk gitare i simulaciju pojačala, pa fino doučiti postojeći gitarski model (becruily) na dvije trake. Rizik: razlika sintetičkog i pravog zvuka. GP fajlovi ostaju interni.
+- **MVSep kao učitelj:** njihove razdvojene trake kao cilj za naš model; prije toga provjeriti njihove uslove korištenja.
+- **Računar:** treniranje traži jaku grafičku karticu (dani ili sedmice); naše okruženje za razdvajanje radi na procesoru, pa bi trebao iznajmljen GPU.

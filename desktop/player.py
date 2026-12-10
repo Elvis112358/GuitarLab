@@ -5,9 +5,12 @@ from urllib.parse import quote
 from desktop.library import STEMS, SongRef, song_state, stems_ready
 from tools.groundtruth import load_draft
 
-MIX_STEMS = ("guitar", "vocals", "bass", "drums", "piano", "other")  # redoslijed u mikseru
+MIX_STEMS = ("guitar", "guitar_a", "guitar_b", "vocals", "bass", "drums", "piano", "other")  # redoslijed u mikseru;
+# guitar_a / guitar_b: stereo gitare (lijevo, desno), tools/gitare_stereo.py
 SERVED_STEMS = MIX_STEMS + ("bez_gitare", "bez_vokala")
-NOTE_KEYS = ("s", "e", "p", "gp", "str", "fret")  # nota za vrat i tab; novi podatak o noti (npr. sigurnost) ide ovdje
+NOTE_KEYS = ("s", "e", "p", "gp", "str", "fret", "c")  # nota za vrat i tab; c je sigurnost 0–1 (nema = 1)
+FLOAT_KEYS = ("s", "e", "c")
+GP_ORDER = ("lead", "ritam", "gitara", "vokal", "bas", "ostalo")  # admin sloj GP (referenca): lead traka prva
 
 
 def song_url(song_id: str, *rest: str) -> str:
@@ -33,9 +36,30 @@ def _notes(items) -> list[dict]:
     for n in items or []:
         if n.get("str") is None or n.get("fret") is None:
             continue
-        n = {**n, "gp": n.get("gp", n["p"])}
-        out.append({k: (float(n[k]) if k in ("s", "e") else int(n[k])) for k in NOTE_KEYS})
+        n = {**n, "gp": n.get("gp", n.get("p")), "c": n.get("c", 1.0)}
+        try:
+            out.append({k: (float(n[k]) if k in FLOAT_KEYS else int(n[k])) for k in NOTE_KEYS})
+        except (KeyError, TypeError, ValueError):
+            continue  # jedna loša nota ne ruši player
     return out
+
+
+def _gp_reference(ref: SongRef) -> list[dict] | None:
+    """Poravnat GP (tools/gp_poravnaj.py) za admin sloj „GP (referenca)“: samo kad je poravnanje uspjelo; note iz
+    taktova koji se ne poklapaju sa snimkom ispadaju. GP je interni i nikad ne ide korisniku ni na server."""
+    try:
+        gp = json.loads((ref.work_dir / "gp_poravnat.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(gp, dict) or gp.get("uspjelo") is not True:
+        return None
+    def order(t: dict) -> tuple[int, int]:
+        role = t.get("uloga")
+        return (GP_ORDER.index(role) if role in GP_ORDER else len(GP_ORDER), t.get("idx", 0))
+
+    trake = sorted(gp.get("trake", []), key=order)
+    return [{"naziv": t.get("naziv") or f"Traka {t.get('idx', 0) + 1}", "uloga": t.get("uloga", "ostalo"),
+             "notes": _notes(n for n in t.get("notes", []) if n.get("ok") is not False)} for t in trake]
 
 
 def song_draft(ref: SongRef) -> dict | None:
@@ -48,7 +72,24 @@ def song_draft(ref: SongRef) -> dict | None:
         return None
 
 
-def player_data(ref: SongRef) -> dict:
+def _guitars(g) -> dict | None:
+    """Izvori gitara iz analysis.json (Lead i Ritam po izvoru), note normalizovane; neispravan sloj se preskače."""
+    if not isinstance(g, dict) or not isinstance(g.get("izvori"), dict):
+        return None
+    izvori = {}
+    for name, src in g["izvori"].items():
+        layers = [{"id": sl["id"], "naziv": str(sl.get("naziv", "")), "uloga": sl.get("uloga", sl["id"]),
+                   "traka": str(sl.get("traka", "guitar")), "notes": _notes(sl.get("notes"))}
+                  for sl in (src or {}).get("slojevi", []) if isinstance(sl, dict) and sl.get("id") in ("lead", "ritam")]
+        if layers:
+            izvori[str(name)] = {"slojevi": layers}
+    if not izvori:
+        return None
+    zadano = g.get("zadano") if g.get("zadano") in izvori else next(iter(izvori))
+    return {"zadano": zadano, "izvori": izvori}
+
+
+def player_data(ref: SongRef, admin: bool = False) -> dict:
     st = song_state(ref)
     out = {"id": ref.id, "title": st["title"], "artist": st["artist"], "key": st["key"], "tempo": st["tempo"],
            "transpose": 0, "chords": [], "lines": None, "sections": [], "audio": song_url(ref.id, "audio"),
@@ -63,8 +104,15 @@ def player_data(ref: SongRef) -> dict:
         out.update(chords=_chords(an), chords_source="analiza")
     # udarci iz istog izvora kao objava (desktop/objava.song_source): mreža nacrta, inače analiza
     beats = (draft or {}).get("beat_grid") or (an or {}).get("beats") or []
-    out.update(notes=_notes((an or {}).get("notes")), bass=_notes((an or {}).get("bass")),
-               beats=[float(b) for b in beats], analiza=an is not None)
+    nes = (an or {}).get("nesigurno") or {}
+    gitare = _guitars((an or {}).get("gitare"))
+    out.update(notes=_notes((an or {}).get("notes")), lead=_notes((an or {}).get("lead")),
+               ritam=_notes((an or {}).get("ritam")), gitare=gitare,
+               bass=_notes((an or {}).get("bass")), beats=[float(b) for b in beats], analiza=an is not None,
+               nesigurno={k: float(nes.get(k, 0.0)) for k in ("vokal", "lead", "ritam")})
+    out["stara_gitara"] = gitare is None and bool(out["lead"])
+    if admin and (gp := _gp_reference(ref)):
+        out["gp"] = gp
     if stems_ready(ref.work_dir):
         out["stems"] = [{"name": n, "url": song_url(ref.id, "stems", n)}
                         for n in MIX_STEMS if (ref.work_dir / STEMS / f"{n}.wav").is_file()]
