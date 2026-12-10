@@ -8,12 +8,11 @@
   import { Transport } from "../lib/audio/transport";
   import { fitMix, gains, isGuitar, load as loadMix, save as saveMix, TRACKS, type MixState, type Track } from "../lib/audio/mixer";
   import { nowAndNext, playable } from "../lib/player/chords";
-  import { activeToken, tokenMap } from "../lib/player/lyrics";
   import { secs } from "../lib/player/format";
   import TransportBar from "../components/Transport.svelte";
   import ChordCard from "../components/ChordCard.svelte";
   import Mixer from "../components/Mixer.svelte";
-  import Lyrics from "../components/Lyrics.svelte";
+  import LyricsWindow from "../components/LyricsWindow.svelte";
   import SongFlow from "../components/SongFlow.svelte";
   import { isUser } from "../lib/info.svelte";
   import Objavi from "../components/Objavi.svelte";
@@ -71,8 +70,6 @@
 
   const chords = $derived(data ? playable(data.chords) : []);
   const nn = $derived(nowAndNext(chords, time, 3));
-  const tokens = $derived(data ? tokenMap(data) : new Map());
-  const active = $derived(data ? activeToken(data, tokens, time) : null);
   const flagged = $derived(data ? data.chords.filter((c) => c.flag).length : 0);
 
   let view = $state(loadView());
@@ -181,7 +178,7 @@
         <div><dt>Tempo</dt><dd>{data.tempo ? `${data.tempo} BPM` : "–"}</dd></div>
         <div><dt>Štimanje</dt><dd>EADGBE</dd></div>
       </dl>
-      {#if data.akordi !== "nema" && !isUser()}<a class="btn" href={href({ name: "editor", id: data.id })}>Uredi akorde</a>{/if}
+      {#if data.akordi !== "nema" && !isUser()}<a class="btn" href={href({ name: "editor", id: data.id })}>Uredi akorde i tekst</a>{/if}
       {#if data.chords.length}<Objavi id={data.id} />{/if}
     </header>
 
@@ -223,7 +220,7 @@
         <a href={href({ name: "editor", id: data.id })}>Provjeri ih u editoru</a></p>
     {/if}
 
-    {#if data.lines?.length}<Lyrics lines={data.lines} {active} />{/if}
+    {#if data.lines?.length}<LyricsWindow {data} {time} mode={view.hidden ? "bez_vrata" : "vrat"} onseek={seek} />{/if}
 
     <section class="neck" aria-label="Vrat gitare">
       <div class="neckbar">
@@ -262,7 +259,7 @@
   </div>
   {#if focus}
     <Fokus {data} {chords} layer={view.layer} onlayer={(l) => (view = { ...view, layer: l })} {time} {duration} {playing} {rate}
-      {loopA} {loopB} {phase} {active} ontoggle={toggle} onstop={stop} onseek={seek} {gpTrack} {izvor} />
+      {loopA} {loopB} {phase} ontoggle={toggle} onstop={stop} onseek={seek} {gpTrack} {izvor} />
   {/if}
 {:else}
   <p class="muted" role="status">Učitavam pjesmu…</p>

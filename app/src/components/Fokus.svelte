@@ -2,7 +2,6 @@
   // Fokus mod (platno: Fokus): sloj preko cijelog programa u istom playeru, pa zvuk, pozicija, petlja i brzina idu
   // dalje. Ostaju samo sada / sljedeće, doba u taktu, tab, tekst, pauza i stop. Razmaknicu i Esc vodi Player.
   import type { Chord, Layer, PlayerData } from "../lib/types";
-  import type { TokenRef } from "../lib/player/lyrics";
   import { nowAndNext } from "../lib/player/chords";
   import { chordHint, noteHint, noteName, noteWindow } from "../lib/player/neck";
   import { layerDef, layerNotes, layerThreshold, namedLayers } from "../lib/player/layers";
@@ -11,13 +10,13 @@
   import { mmss, secs } from "../lib/player/format";
   import LayerSwitch from "./LayerSwitch.svelte";
   import Tab from "./Tab.svelte";
-  import Lyrics from "./Lyrics.svelte";
+  import LyricsWindow from "./LyricsWindow.svelte";
 
-  let { data, chords, layer, onlayer, time, duration, playing, rate, loopA, loopB, phase, active, ontoggle, onstop, onseek,
+  let { data, chords, layer, onlayer, time, duration, playing, rate, loopA, loopB, phase, ontoggle, onstop, onseek,
     gpTrack = 0, izvor = null }: {
     data: PlayerData; chords: Chord[]; layer: Layer; onlayer: (l: Layer) => void; time: number; duration: number;
     gpTrack?: number; izvor?: string | null;
-    playing: boolean; rate: number; loopA: number | null; loopB: number | null; phase: number; active: TokenRef | null;
+    playing: boolean; rate: number; loopA: number | null; loopB: number | null; phase: number;
     ontoggle: () => void; onstop: () => void; onseek: (t: number) => void;
   } = $props();
 
@@ -85,7 +84,7 @@
       {/if}
     </div>
     <Tab {layer} {chords} {notes} beats={data.beats} {time} {onseek} {dimBelow} />
-    {#if data.lines?.length}<Lyrics lines={data.lines} {active} focus />{/if}
+    {#if data.lines?.length}<LyricsWindow {data} {time} mode="fokus" {onseek} />{/if}
   </div>
 
   <footer>
