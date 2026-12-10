@@ -151,7 +151,7 @@
     const el = e.target instanceof Element ? e.target : null;
     const act = keyAction(e, {
       inInput: !!el?.closest("input, select, textarea, [contenteditable]"),
-      onButton: !!el?.closest("button"),
+      onButton: !!el?.closest("button:not([data-lyric-row])"), // stih u prozoru teksta: razmaknica je pauza, ne skok
       onPause: !!el?.closest("[data-pauza]"),
     }, focus);
     if (!act) return;

@@ -54,8 +54,12 @@
     const onkey = (e: KeyboardEvent) => { if (SCROLL_KEYS.has(e.key)) manual(); };
     box.addEventListener("wheel", manual, { passive: true });
     box.addEventListener("touchstart", manual, { passive: true });
+    // pritisak na samu traku za skrol (ne na stih) je povlačenje trake
+    const ondown = (e: PointerEvent) => { if (e.target === box) manual(); };
     box.addEventListener("keydown", onkey);
-    return () => { box.removeEventListener("wheel", manual); box.removeEventListener("touchstart", manual); box.removeEventListener("keydown", onkey); };
+    box.addEventListener("pointerdown", ondown);
+    return () => { box.removeEventListener("wheel", manual); box.removeEventListener("touchstart", manual); box.removeEventListener("keydown", onkey);
+      box.removeEventListener("pointerdown", ondown); };
   });
   function jump(l: TimedLine) { follow = true; onseek(seekTarget(l)); }
 
@@ -84,7 +88,7 @@
   {/if}
   <div class="rows" bind:this={box} style:height={height ? `${height}px` : null} role="region" aria-label="Tekst pjesme" aria-live="off">
     {#each lines as l, i (i)}
-      <button type="button" bind:this={rows[i]} class="row" class:cur={i === cur} aria-current={i === cur ? "true" : undefined}
+      <button type="button" data-lyric-row bind:this={rows[i]} class="row" class:cur={i === cur} aria-current={i === cur ? "true" : undefined}
         style:opacity={opacity(i)} onclick={() => jump(l)}>
         {#if l.first}<span class="head">{l.name}</span>{/if}
         {#if l.bars}
