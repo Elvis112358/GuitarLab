@@ -145,3 +145,83 @@ def spremi(work_dir: Path, data: dict, now: datetime | None = None) -> Path:
     path = work_dir / RIJECI
     _pisi(path, data)
     return path
+
+
+PORUKA = "poruka.json"
+
+
+def _verzija(path: Path) -> str:
+    parts = path.stem.split("-")
+    return datetime.strptime(parts[1] + parts[2], "%Y%m%d%H%M%S").isoformat()
+
+
+def _zadnja_dobra(work_dir: Path, tekst_sha: str) -> tuple[Path, dict] | None:
+    """Najnovija arhivska verzija koja je ispravna i za isti tekst."""
+    for p in reversed(_dobre(work_dir / ARHIVA)):
+        d = _citaj(p)
+        if _ispravan(d) and d["tekst_sha"] == tekst_sha:
+            return p, d
+    return None
+
+
+def _javi(work_dir: Path, vrsta: str, verzija: str | None, vraceno: int = 0, procjena: int = 0) -> None:
+    folder = work_dir / ARHIVA
+    folder.mkdir(parents=True, exist_ok=True)
+    _pisi(folder / PORUKA, {"vrsta": vrsta, "verzija": verzija, "vraceno": vraceno, "procjena": procjena})
+
+
+def ucitaj(work_dir: Path, tekst_sha: str, now: datetime | None = None) -> dict | None:
+    """Vremena riječi za tekst `tekst_sha`, popravljena ako treba; None kad ih nema.
+
+    Fajl za drugi tekst se vraća kakav jest (nije oštećenje). Oštećen fajl se sačuva u arhivi, a na njegovo mjesto
+    ide zadnja dobra verzija za isti tekst (ili riječ po riječ iz nje); svaka popravka ostavi poruku za korisnika.
+    """
+    work_dir, now = Path(work_dir), now or datetime.now()
+    path = work_dir / RIJECI
+    if not path.exists():
+        return None
+    data = _citaj(path)
+    if struktura_ok(data) and (data["tekst_sha"] != tekst_sha or not los_unosi(data["words"])):
+        return data
+    backup = _zadnja_dobra(work_dir, tekst_sha)
+    if not struktura_ok(data):
+        _sacuvaj_osteceni(work_dir, now)
+        if backup is None:
+            _javi(work_dir, "nema", None)
+            return None
+        _pisi(path, backup[1])
+        _javi(work_dir, "fajl", _verzija(backup[0]))
+        return backup[1]
+    bad = set(los_unosi(data["words"]))
+    old = {(w["line"], w["i"]): w for w in backup[1]["words"]} if backup else {}
+    kept = {(w["line"], w["i"]) for k, w in enumerate(data["words"]) if k not in bad}
+    words, back = [], 0
+    for k, w in enumerate(data["words"]):
+        if k not in bad:
+            words.append(w)
+            continue
+        key = (w.get("line"), w.get("i")) if isinstance(w, dict) else None
+        if key and _int(key[0]) and _int(key[1]) and key in old and key not in kept:
+            words.append(old[key])
+            kept.add(key)
+            back += 1
+    fixed = {**data, "words": words}
+    _sacuvaj_kopiju_ostecenog(work_dir, now)
+    _pisi(path, fixed)
+    _javi(work_dir, "rijeci", _verzija(backup[0]) if backup and back else None, back, len(bad) - back)
+    return fixed
+
+
+def _sacuvaj_kopiju_ostecenog(work_dir: Path, now: datetime) -> None:
+    folder = work_dir / ARHIVA
+    folder.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(work_dir / RIJECI, _novo_ime(folder, "ostecen", now))
+
+
+def poruka(work_dir: Path) -> dict | None:
+    d = _citaj(Path(work_dir) / ARHIVA / PORUKA) if (Path(work_dir) / ARHIVA / PORUKA).exists() else None
+    return d if isinstance(d, dict) else None
+
+
+def zatvori_poruku(work_dir: Path) -> None:
+    (Path(work_dir) / ARHIVA / PORUKA).unlink(missing_ok=True)

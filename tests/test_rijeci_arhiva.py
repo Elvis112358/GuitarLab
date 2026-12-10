@@ -129,3 +129,139 @@ def test_spremi_prekinut(tmp_path, monkeypatch):
         spremi(tmp_path, good(2), NOW + timedelta(minutes=1))
     monkeypatch.setattr(r.os, "replace", os.replace)
     assert read(tmp_path / RIJECI) == good(1)
+
+
+# --- čitanje s popravkom i poruka (Task 2) ---
+
+from tools.rijeci import poruka, ucitaj, zatvori_poruku  # noqa: E402
+
+LATER = NOW + timedelta(hours=2)
+
+
+def setup_archive(work, first, second):
+    spremi(work, first, NOW)  # first ide u arhivu kad se spremi second
+    spremi(work, second, NOW + timedelta(hours=1))
+
+
+def test_ucitaj_ispravan_bez_poruke(tmp_path):
+    spremi(tmp_path, good(), NOW)
+    assert ucitaj(tmp_path, "abc", LATER) == good()
+    assert poruka(tmp_path) is None
+
+
+def test_ucitaj_nema_fajla(tmp_path):
+    assert ucitaj(tmp_path, "abc", LATER) is None
+    assert not (tmp_path / ARHIVA).exists()
+
+
+def test_ucitaj_drugi_tekst_bez_popravke(tmp_path):
+    bad = good(sha="drugi")
+    bad["words"][0]["s"] = "x"
+    (tmp_path / RIJECI).write_text(json.dumps(bad), encoding="utf-8")
+    assert ucitaj(tmp_path, "abc", LATER) == bad
+    assert arch(tmp_path) == []
+    assert poruka(tmp_path) is None
+
+
+def test_ucitaj_ostecen_fajl_vraca_arhivu(tmp_path):
+    setup_archive(tmp_path, good(1), good(2))
+    (tmp_path / RIJECI).write_text("{pola", encoding="utf-8")
+    assert ucitaj(tmp_path, "abc", LATER) == good(1)
+    assert read(tmp_path / RIJECI) == good(1)
+    assert (tmp_path / ARHIVA / "ostecen-20261210-204000.json").read_text(encoding="utf-8") == "{pola"
+    assert poruka(tmp_path) == {"vrsta": "fajl", "verzija": "2026-12-10T19:40:00", "vraceno": 0, "procjena": 0}
+
+
+def test_ucitaj_preskace_arhivu_drugog_teksta(tmp_path):
+    spremi(tmp_path, good(1), NOW)
+    spremi(tmp_path, good(2, sha="drugi"), NOW + timedelta(hours=1))  # good(1) u arhivi
+    spremi(tmp_path, good(3), NOW + timedelta(hours=1, minutes=1))  # good(2, drugi) u arhivi, najnovija
+    (tmp_path / RIJECI).write_text("[]", encoding="utf-8")
+    assert ucitaj(tmp_path, "abc", LATER) == good(1)
+    assert poruka(tmp_path)["verzija"] == "2026-12-10T19:40:00"
+
+
+def test_ucitaj_lose_rijeci(tmp_path):
+    setup_archive(tmp_path, good(3), good(1))
+    cur = good(4)
+    cur["words"][1]["s"] = float("nan")
+    cur["words"][3]["p"] = 2
+    (tmp_path / RIJECI).write_text(json.dumps(cur), encoding="utf-8")
+    out = ucitaj(tmp_path, "abc", LATER)
+    assert out["words"] == [word(0), word(1), word(2)]
+    assert out["model"] == "medium" and out["tekst_sha"] == "abc"
+    assert read(tmp_path / RIJECI) == out
+    assert poruka(tmp_path) == {"vrsta": "rijeci", "verzija": "2026-12-10T19:40:00", "vraceno": 1, "procjena": 1}
+    assert "ostecen-20261210-204000.json" in arch(tmp_path)
+
+
+def test_ucitaj_lose_rijeci_bez_arhive(tmp_path):
+    cur = good(3)
+    cur["words"][0]["e"] = -1
+    cur["words"].append({"i": 7})
+    (tmp_path / RIJECI).write_text(json.dumps(cur), encoding="utf-8")
+    out = ucitaj(tmp_path, "abc", LATER)
+    assert out["words"] == [word(1), word(2)]
+    assert poruka(tmp_path) == {"vrsta": "rijeci", "verzija": None, "vraceno": 0, "procjena": 2}
+
+
+def test_ucitaj_nema_dobre_verzije(tmp_path):
+    (tmp_path / RIJECI).write_text("{pola", encoding="utf-8")
+    assert ucitaj(tmp_path, "abc", LATER) is None
+    assert not (tmp_path / RIJECI).exists()
+    assert (tmp_path / ARHIVA / "ostecen-20261210-204000.json").read_text(encoding="utf-8") == "{pola"
+    assert poruka(tmp_path) == {"vrsta": "nema", "verzija": None, "vraceno": 0, "procjena": 0}
+
+
+def test_popravka_jednom(tmp_path):
+    setup_archive(tmp_path, good(1), good(2))
+    (tmp_path / RIJECI).write_text("{pola", encoding="utf-8")
+    ucitaj(tmp_path, "abc", LATER)
+    names, msg = arch(tmp_path), poruka(tmp_path)
+    assert ucitaj(tmp_path, "abc", LATER + timedelta(minutes=5)) == good(1)
+    assert arch(tmp_path) == names
+    assert poruka(tmp_path) == msg
+
+
+def test_nova_popravka_zamijeni_poruku(tmp_path):
+    (tmp_path / RIJECI).write_text("{pola", encoding="utf-8")
+    ucitaj(tmp_path, "abc", LATER)
+    cur = good(2)
+    cur["words"][0]["s"] = None
+    (tmp_path / RIJECI).write_text(json.dumps(cur), encoding="utf-8")
+    ucitaj(tmp_path, "abc", LATER + timedelta(minutes=1))
+    assert poruka(tmp_path)["vrsta"] == "rijeci"
+
+
+def test_zatvori_poruku(tmp_path):
+    zatvori_poruku(tmp_path)  # bez poruke ne baca
+    setup_archive(tmp_path, good(1), good(2))
+    (tmp_path / RIJECI).write_text("{pola", encoding="utf-8")
+    ucitaj(tmp_path, "abc", LATER)
+    zatvori_poruku(tmp_path)
+    assert poruka(tmp_path) is None
+    ucitaj(tmp_path, "abc", LATER + timedelta(minutes=1))
+    assert poruka(tmp_path) is None
+
+
+def test_ucitaj_arhiva_ne_moze_pisati(tmp_path, monkeypatch):
+    (tmp_path / RIJECI).write_text("{pola", encoding="utf-8")
+
+    def boom(*a, **k):
+        raise OSError("zaključano")
+
+    monkeypatch.setattr(r, "_replace", boom)
+    with pytest.raises(OSError):
+        ucitaj(tmp_path, "abc", LATER)
+
+
+def test_ucitaj_duplikat_ne_vraca_drugi_put(tmp_path):
+    setup_archive(tmp_path, good(2), good(1))
+    cur = good(2)
+    cur["words"].append(word(0))  # ponovljen (0, 0)
+    cur["words"].append(word(1, line=True))  # True nije redni broj stiha, iako je True == 1
+    (tmp_path / RIJECI).write_text(json.dumps(cur), encoding="utf-8")
+    out = ucitaj(tmp_path, "abc", LATER)
+    assert out["words"] == [word(0), word(1)]
+    assert poruka(tmp_path) == {"vrsta": "rijeci", "verzija": None, "vraceno": 0, "procjena": 2}
+    assert los_unosi(out["words"]) == []
