@@ -173,6 +173,8 @@ export interface ReviewData {
   lines: ChartSection[];
   deleted?: number;
   summary?: Record<string, number> | null;
+  words?: PlayerData["words"]; // vremena riječi (rijeci.json), kao u playeru
+  words_notice?: PlayerData["words_notice"];
   [k: string]: unknown;
 }
 

@@ -1,0 +1,46 @@
+import { describe, expect, it } from "vitest";
+import type { TimedLine } from "../player/lyrics";
+import { chordAbove, chordOptions, neighborWord, nudgeStart } from "./uzpjesmu";
+
+const w = (text: string, s: number, e: number, est = false) => ({ text, s, e, low: false, est });
+
+function line(): TimedLine {
+  return {
+    sec: 0, li: 0, name: "Strofa", first: true, bars: false, whole: false, s: 1, e: 3,
+    words: [w("Ja", 1, 1.4), w("te", 1.5, 1.9), w("volim", 2, 2.6), w("jako", 2.7, 3)],
+    chords: [{ label: "Am", chord: 0, word: 0, flag: false }, { label: "C", chord: 1, word: 2, flag: true }],
+  };
+}
+
+describe("pogled Uz pjesmu: pomoćne funkcije", () => {
+  it("prijedlozi analize: oznaka, pa dur, mol i 7 istog korijena", () => {
+    expect(chordOptions("E7")).toEqual(["E7", "E", "Em"]);
+    expect(chordOptions("F#m")).toEqual(["F#m", "F#", "F#7"]);
+    expect(chordOptions("Bb")).toEqual(["Bb", "Bbm", "Bb7"]);
+    expect(chordOptions("")).toEqual([]);
+  });
+
+  it("susjedna riječ bez akorda u smjeru", () => {
+    expect(neighborWord(line(), 0, 1)).toBe(1);
+    expect(neighborWord(line(), 2, -1)).toBe(1);
+    expect(neighborWord(line(), 1, 1)).toBe(3); // „volim“ već ima akord
+    expect(neighborWord(line(), 3, 1)).toBeNull();
+    expect(neighborWord(line(), 0, -1)).toBeNull();
+  });
+
+  it("početak riječi ±0,05 s, ne preko početka prethodne ni kraja svoje", () => {
+    expect(nudgeStart(line(), 2, -1)).toEqual({ s: 1.95, e: 2.6 });
+    expect(nudgeStart(line(), 2, 1)).toEqual({ s: 2.05, e: 2.6 });
+    const l = line();
+    l.words[1].s = 1.03;
+    expect(nudgeStart(l, 1, -1)).toBeNull(); // 0,98 < 1 (početak „Ja“)
+    l.words[3] = w("jako", 2.97, 3);
+    expect(nudgeStart(l, 3, 1)).toBeNull(); // 3,02 > kraj riječi
+    expect(nudgeStart(line(), 0, -1, 2)).toBeNull(); // ispod nule
+  });
+
+  it("akord iznad riječi", () => {
+    expect(chordAbove(line(), 2)).toBe(1);
+    expect(chordAbove(line(), 1)).toBeNull();
+  });
+});

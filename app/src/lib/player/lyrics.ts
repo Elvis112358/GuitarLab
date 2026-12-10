@@ -1,13 +1,16 @@
 // Veza akorda na traci i akorda u tekstu: i-ti akord dijela dobija i-ti akord teksta tog dijela.
 import type { PlayerData, Word } from "../types";
 
+/** Ono što tekst uz pjesmu treba: dijele ga player (PlayerData) i editor (ReviewData). */
+export type LyricsData = Pick<PlayerData, "chords" | "lines" | "words">;
+
 export interface TokenRef {
   line: [sec: number, line: number];
   k: number;
 }
 
 /** Ključ je indeks u `data.chords`. */
-export function tokenMap(data: PlayerData): Map<number, TokenRef> {
+export function tokenMap(data: LyricsData): Map<number, TokenRef> {
   const out = new Map<number, TokenRef>();
   const tokens = (data.lines ?? []).map((sec, si) =>
     sec.lines.flatMap((l, li) => l.chords.map((_, k) => ({ line: [si, li] as [number, number], k }))));
@@ -52,7 +55,7 @@ function realTime(w: unknown): Word | null {
 interface Draft { line: TimedLine; real: (Word | null)[]; anchors: [number, number][]; chordEnd: number | null }
 
 /** Ravna lista svih redova teksta s vremenima; riječi bez vremena (ili bez rijeci.json) se procjenjuju iz akorada. */
-export function timedLines(data: PlayerData): TimedLine[] {
+export function timedLines(data: LyricsData): TimedLine[] {
   const byLine = new Map<string, number[]>(); // "si,li" -> k -> indeks u data.chords
   for (const [ci, ref] of tokenMap(data)) {
     const key = ref.line.join(",");
@@ -158,7 +161,7 @@ export function timedLines(data: PlayerData): TimedLine[] {
 }
 
 /** Indeks akorda u `data.chords` koji svira u trenutku t, inače −1. */
-export function playingChord(data: PlayerData, t: number): number {
+export function playingChord(data: LyricsData, t: number): number {
   return data.chords.findIndex((c) => c.s <= t && t < c.e);
 }
 

@@ -207,3 +207,12 @@ describe("timedLines na stvarnim podacima (akord traje do sljedećeg)", () => {
     expect([l.words[1].s, l.words[1].est]).toEqual([9.5, false]);
   });
 });
+
+describe("tekst uz pjesmu: i podaci editora", () => {
+  it("timedLines prima samo akorde, redove i vremena riječi (ReviewData)", async () => {
+    const { timedLines } = await import("./lyrics");
+    const d = data([ch("Am", 1, 2, 0), ch("C", 2, 3, 0), ch("G", 3, 4, 0), ch("F", 4, 5, 1), ch("E", 5, 6, 1)]);
+    const slim = { chords: d.chords, lines: d.lines, words: null };
+    expect(timedLines(slim).map((l) => l.words.length)).toEqual(timedLines(d).map((l) => l.words.length));
+  });
+});
