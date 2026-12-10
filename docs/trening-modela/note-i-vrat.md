@@ -172,8 +172,8 @@ Razlike su unutar šuma, a lead uzorci su mali (osim Libra), pa ostaju zadane vr
 |---|---|---|---|
 | Atomsko Sklonište - Johnny | 0,22 | 79 / 21 % | da |
 | Hanka Paldum - Voljela sam voljela | 0,30 | 54 / 46 % | da |
-| Parni Valjak - Sve još miriše na nju | 0,19 | 87 / 13 % | ne (desna strana ispod 15 %) |
-| Smak - Profesor | 0,58 | 12 / 88 % | ne |
+| Parni Valjak - Sve još miriše na nju | 0,19 | 87 / 13 % | da (od praga 0,1) |
+| Smak - Profesor | 0,58 | 12 / 88 % | da (od praga 0,1) |
 | Haris Džinović - Dajte vina hoću lom | 0,61 | 93 / 7 % | ne |
 | Gibonni - Libar | 0,76 | 85 / 15 % | ne |
 | Đurđevdan, Pink Floyd, Queen, Valentino | ≥ 0,95 | – | ne (mono) |
@@ -216,3 +216,14 @@ Granica prigušivanja (preciznost nota koje ostaju sigurne / udio prigušenih):
 Odluka:
 - **Gitara (Lead i Ritam):** ostaje 0,5. Prigušuje 11 % nota, a te note su skoro sve pogrešne.
 - **Vokal:** s 0,5 na 0,4 (Elvis prihvatio 2026-12-10). Na 0,5 se priguši polovina nota, a preciznost se ne popravlja.
+
+### Stereo s pragom 0,1 (Elvis 2026-12-10)
+
+Na pragu `stereo.min_side_share` 0,1 široki su Johnny, Hanka, Parni Valjak i Smak. Prema GP ulogama može se mjeriti samo Parni Valjak, jer jedini ima i lead i ritam GP traku:
+
+| Izvor | Lead tačno | Ritam tačno | Prosjek |
+|---|---|---|---|
+| note | 39 % (36) | 67 % (45) | 53 % |
+| stereo | 53 % (49) | 41 % (70) | 47 % |
+
+Lijeva i desna traka Parnog Valjka ne prate GP podjelu na lead i ritam. Moguće je da obje strane sviraju pomiješano, ili da GP trake nisu raspoređene po stranama kao na snimku. Ocjena ide po sluhu: solo svake strane u mikseru i poređenje izvora Stereo i Note u playeru.
