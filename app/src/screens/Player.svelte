@@ -6,7 +6,7 @@
   import { href } from "../lib/router";
   import { keyName } from "../lib/library/view";
   import { Transport } from "../lib/audio/transport";
-  import { gains, isGuitar, load as loadMix, TRACKS, type MixState, type Track } from "../lib/audio/mixer";
+  import { fitMix, gains, isGuitar, load as loadMix, save as saveMix, TRACKS, type MixState, type Track } from "../lib/audio/mixer";
   import { nowAndNext, playable } from "../lib/player/chords";
   import { activeToken, tokenMap } from "../lib/player/lyrics";
   import { secs } from "../lib/player/format";
@@ -108,7 +108,7 @@
       loading = stems.length ? `Učitavam trake 0/${stems.length}` : "Učitavam pjesmu";
       await tr.load(urls, (done, total) => { if (stems.length) loading = `Učitavam trake ${done}/${total}`; });
       allTracks = stems.map((s) => s.name);
-      if (allTracks.length) mix = loadMix(songId, allTracks); // jačine se dalje primjenjuju u $effect iznad
+      if (allTracks.length) mix = fitMix(loadMix(songId, allTracks), tracks); // jačine primjenjuje $effect iznad
       duration = tr.duration;
       ready = true;
     } catch (e) {
@@ -231,7 +231,8 @@
         <LayerSwitch layer={view.layer} onchange={(l) => (view = { ...view, layer: l })} layers={namedLayers(data, izvor)} />
         {#if sources.length > 1}
           <select class="gp-track" aria-label="Izvor gitara" value={izvor}
-            onchange={(e) => { savedSource = e.currentTarget.value; saveSource(data!.id, savedSource); }}>
+            onchange={(e) => { savedSource = e.currentTarget.value; saveSource(data!.id, savedSource);
+              if (mix) { mix = fitMix(mix, tracks); saveMix(data!.id, mix); } }}>
             {#each sources as s}<option value={s}>{SOURCE_NAMES[s] ?? s}</option>{/each}
           </select>
         {/if}

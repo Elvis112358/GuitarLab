@@ -81,3 +81,21 @@ def test_cli_without_guitar_is_ok(tmp_path):
     (tmp_path / "work" / "Pjesma").mkdir(parents=True)
     (tmp_path / "training" / "Pjesma").mkdir(parents=True)
     assert main(["Pjesma", "--training", str(tmp_path / "training"), "--work", str(tmp_path / "work")]) == 0
+
+
+def test_cli_removes_old_split_before_work(tmp_path, monkeypatch):
+    import tools.gitare_stereo as gs
+
+    stems = _song(tmp_path, _wide())
+    for n in ("guitar_a", "guitar_b"):
+        sf.write(stems / f"{n}.wav", np.zeros((100, 2)), SR)
+
+    def boom(*a, **k):
+        raise RuntimeError("pad")
+
+    monkeypatch.setattr(gs, "split_stereo", boom)
+    try:
+        main(["Pjesma", "--training", str(tmp_path / "training"), "--work", str(tmp_path / "work")])
+    except RuntimeError:
+        pass
+    assert not (stems / "guitar_a.wav").exists() and not (stems / "guitar_b.wav").exists()

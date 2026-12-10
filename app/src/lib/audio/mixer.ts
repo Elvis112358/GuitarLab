@@ -20,15 +20,24 @@ export function preset(name: Preset, tracks: readonly Track[]): MixState {
   return { volume, solo: new Set(), mute: new Set(), preset: name };
 }
 
-/** Jačine traka u mikseru; trake iz all koje mikser ne prikazuje (gitare drugog izvora) su utišane. */
+/** Jačine traka u mikseru; trake iz all koje mikser ne prikazuje (gitare drugog izvora) su utišane.
+ *  Solo i mute važe samo za trake koje se vide, da solo skrivene trake ne utiša sve. */
 export function gains(m: MixState, tracks: readonly Track[], all: readonly Track[] = tracks): Record<Track, number> {
   const out = {} as Record<Track, number>;
   for (const t of all) out[t] = 0;
+  const solo = [...m.solo].filter((t) => tracks.includes(t));
   for (const t of tracks) {
     const v = m.volume[t] ?? 1;
-    out[t] = m.mute.has(t) || (m.solo.size > 0 && !m.solo.has(t)) ? 0 : v;
+    out[t] = m.mute.has(t) || (solo.length > 0 && !solo.includes(t)) ? 0 : v;
   }
   return out;
+}
+
+/** Mikser za nove trake (promjena izvora gitara): preset se primijeni ponovo, a solo i mute skrivenih traka se brišu. */
+export function fitMix(m: MixState, tracks: readonly Track[]): MixState {
+  if (m.preset) return preset(m.preset, tracks);
+  const keep = (s: Set<Track>) => new Set([...s].filter((t) => tracks.includes(t)));
+  return { volume: { ...m.volume }, solo: keep(m.solo), mute: keep(m.mute), preset: null };
 }
 
 export function setVolume(m: MixState, t: Track, v: number): MixState {

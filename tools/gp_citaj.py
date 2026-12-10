@@ -40,26 +40,40 @@ class GpSong:
 
 
 def unroll(headers) -> list[int]:
-    """Indeksi taktova redom sviranja. repeatClose je broj vraćanja (x2 → 1), repeatAlternative bitmaska prolaza."""
+    """Indeksi taktova redom sviranja. repeatClose je broj vraćanja (x2 → 1), repeatAlternative bitmaska prolaza.
+
+    Oznaku završetka nosi samo prvi takt završetka; završetak koji se preskače traje do takta sa zatvaranjem (uključen)
+    ili do sljedećeg završetka ili otvaranja. Poslije zadnjeg završetka ponavljanje je gotovo (sljedeće počinje iza)."""
     out: list[int] = []
     i, start, pass_no, jumped = 0, 0, 1, {}
+    skipping = last_pass = False
     while i < len(headers):
         h = headers[i]
-        if h.isRepeatOpen and i != start:
-            start, pass_no = i, 1
-        if h.repeatAlternative and not (h.repeatAlternative >> (pass_no - 1)) & 1:
+        if skipping and not h.repeatAlternative and not h.isRepeatOpen:
+            skipping = h.repeatClose <= 0  # takt sa zatvaranjem je zadnji takt preskočenog završetka
             i += 1
             continue
+        skipping = False
+        if h.isRepeatOpen and i != start:
+            start, pass_no, last_pass = i, 1, False
+        if h.repeatAlternative:
+            if not (h.repeatAlternative >> (pass_no - 1)) & 1:
+                skipping = h.repeatClose <= 0
+                i += 1
+                continue
+            if last_pass:  # zadnji završetak: ponavljanje je gotovo
+                start, pass_no, last_pass = i + 1, 1, False
         out.append(i)
         if h.repeatClose > 0:
             done = jumped.get(i, 0)
             if done < h.repeatClose:
                 jumped[i] = done + 1
+                last_pass = done + 1 == h.repeatClose
                 pass_no += 1
                 i = start
                 continue
             jumped[i] = 0
-            start, pass_no = i + 1, 1
+            start, pass_no, last_pass = i + 1, 1, False
         i += 1
     return out
 

@@ -121,3 +121,16 @@ def test_real_files_read():
         assert any(t.notes for t in s.tracks), f
     val = read_gp(next(f for f in files if "Valentino" in str(f)))
     assert len(val.bars) > len(set(val.bar_src))
+
+
+def test_unroll_alternatives_then_second_repeat():
+    hs = [_header(0, isRepeatOpen=True), _header(1, repeatAlternative=1, repeatClose=1),
+          _header(2, repeatAlternative=2), _header(3), _header(4, repeatClose=1)]
+    assert unroll(hs) == [0, 1, 0, 2, 3, 4, 3, 4]
+
+
+def test_unroll_two_bar_first_ending():
+    # Valentino, Haris: prvi završetak ima dva takta, oznaku nosi samo prvi, zatvaranje drugi
+    hs = [_header(0, isRepeatOpen=True), _header(1), _header(2, repeatAlternative=1), _header(3, repeatClose=1),
+          _header(4, repeatAlternative=2), _header(5)]
+    assert unroll(hs) == [0, 1, 2, 3, 0, 1, 4, 5]

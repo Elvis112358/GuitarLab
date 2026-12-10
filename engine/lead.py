@@ -5,6 +5,7 @@ samo čita taj fajl i čisti note: spaja rascjepkane, odbacuje slabe i one van o
 istovremenih i svakoj daje sigurnost c (0–1) po kojoj player prigušuje nesigurne note.
 """
 import json
+import logging
 from collections import defaultdict
 from pathlib import Path
 
@@ -12,6 +13,8 @@ import numpy as np
 
 from engine.config import GuitarNoteParams
 from engine.notes import PitchTrack
+
+log = logging.getLogger(__name__)
 
 
 def read_guitar_notes(path: Path) -> dict[str, list[dict]] | None:
@@ -21,9 +24,16 @@ def read_guitar_notes(path: Path) -> dict[str, list[dict]] | None:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
     except FileNotFoundError:
         return None
-    trake = data.get("trake") if isinstance(data.get("trake"), dict) else {"guitar": data.get("notes", [])}
-    return {str(name): [{"s": float(s), "e": float(e), "p": int(p), "a": float(a)} for s, e, p, a in notes]
-            for name, notes in trake.items()}
+    except ValueError:
+        log.warning("note_gitare.json se ne može pročitati, note gitare se preskaču: %s", path)
+        return None
+    try:
+        trake = data.get("trake") if isinstance(data.get("trake"), dict) else {"guitar": data.get("notes", [])}
+        return {str(name): [{"s": float(s), "e": float(e), "p": int(p), "a": float(a)} for s, e, p, a in notes]
+                for name, notes in trake.items()}
+    except (AttributeError, TypeError, ValueError):
+        log.warning("note_gitare.json ima neispravne note, note gitare se preskaču: %s", path)
+        return None
 
 
 def _merge(notes: list[dict], gap: float) -> list[dict]:

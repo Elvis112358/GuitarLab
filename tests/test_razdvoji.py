@@ -191,3 +191,15 @@ def test_cli_models_dir_option(tmp_path, fake_sep, monkeypatch):
     assert razdvoji.MODELS == other
     info = json.loads((work / "P" / razdvoji.OUT_DIR / "info.json").read_text(encoding="utf-8"))
     assert info["guitar_model"] == "htdemucs_6s"  # u drugom folderu nema becruilyja
+
+
+def test_new_separation_removes_stale_guitar_outputs(tmp_path, fake_sep):
+    training, work = _song(tmp_path)
+    stems = work / "P" / razdvoji.OUT_DIR
+    stems.mkdir(parents=True)
+    for n in ("guitar_a", "guitar_b"):
+        sf.write(str(stems / f"{n}.wav"), np.zeros(10, dtype=np.float32), 8000)
+    (work / "P" / "note_gitare.json").write_text("{}", encoding="utf-8")
+    razdvoji.separate_song("P", training, work)
+    assert not (stems / "guitar_a.wav").exists() and not (stems / "guitar_b.wav").exists()
+    assert not (work / "P" / "note_gitare.json").exists()

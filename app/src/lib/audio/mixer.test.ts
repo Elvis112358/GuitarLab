@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gains, load, preset, save, setVolume, TRACKS, type Track } from "./mixer";
+import { fitMix, gains, load, preset, save, setVolume, TRACKS, type Track } from "./mixer";
 
 const all: Track[] = [...TRACKS];
 
@@ -79,4 +79,24 @@ it("Backing utiša sve gitarske trake, i stereo gitare", () => {
 it("skrivene gitarske trake su utišane", () => {
   const g = gains(preset("sve", ["guitar_a", "guitar_b", "vocals"]), ["guitar_a", "guitar_b", "vocals"], ["guitar", "guitar_a", "guitar_b", "vocals"]);
   expect(g).toEqual({ guitar: 0, guitar_a: 1, guitar_b: 1, vocals: 1 });
+});
+
+
+it("pri promjeni izvora preset se primijeni na nove trake", () => {
+  const m = preset("backing", ["guitar_a", "guitar_b", "vocals"]);
+  expect(fitMix(m, ["guitar", "vocals"]).volume).toEqual({ guitar: 0, vocals: 1 });
+});
+
+it("solo i mute skrivene trake se brišu, pa nova izvor ne ostaje nijem", () => {
+  const m = { ...preset("sve", ["guitar", "vocals"]), solo: new Set(["guitar"]), mute: new Set(["guitar"]), preset: null };
+  const f = fitMix(m, ["guitar_a", "guitar_b", "vocals"]);
+  expect([...f.solo]).toEqual([]);
+  expect([...f.mute]).toEqual([]);
+  expect(gains(f, ["guitar_a", "guitar_b", "vocals"], ["guitar", "guitar_a", "guitar_b", "vocals"]))
+    .toEqual({ guitar: 0, guitar_a: 1, guitar_b: 1, vocals: 1 });
+});
+
+it("solo trake koja se ne vidi ne utišava sve (stari zapamćen mikser)", () => {
+  const m = { ...preset("sve", ["guitar_a", "vocals"]), solo: new Set(["guitar"]), preset: null };
+  expect(gains(m, ["guitar_a", "vocals"], ["guitar", "guitar_a", "vocals"])).toEqual({ guitar: 0, guitar_a: 1, vocals: 1 });
 });

@@ -90,6 +90,9 @@ def main(argv=None) -> int:
     if wav is None:
         print("Nema gitarske trake, stereo se preskače.")
         return 0
+    out = [wav.parent / "guitar_a.wav", wav.parent / "guitar_b.wav"]
+    for f in out:  # stare trake su od prošlog razdvajanja; ako ovaj korak padne, ne smiju ostati pola-pola
+        f.unlink(missing_ok=True)
     try:
         p = load_config(a.config).stereo
     except ValueError as e:
@@ -100,13 +103,10 @@ def main(argv=None) -> int:
     y = data.T
     info = stereo_info(y, sr, p)
     progress(0.5)
-    out = [wav.parent / "guitar_a.wav", wav.parent / "guitar_b.wav"]
     if info["siroko"]:
-        for f, part in zip(out, split_stereo(y, sr, p, info["granica"])):
+        parts = split_stereo(y, sr, p, info["granica"])
+        for f, part in zip(out, parts):
             sf.write(f, part.T, sr)
-    else:
-        for f in out:
-            f.unlink(missing_ok=True)
     meta = wav.parent / "info.json"
     try:
         stored = json.loads(meta.read_text(encoding="utf-8"))

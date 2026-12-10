@@ -103,3 +103,13 @@ def test_tracks_map_is_names_only():
     roles = {r for song in m.values() for r in song.values()}
     assert roles <= {"vokal", "lead", "ritam", "gitara", "bas", "ostalo"}
     assert all(k.isdigit() for song in m.values() for k in song)
+
+
+def test_shifted_note_keeps_string_and_moves_fret():
+    from tools.gp_poravnaj import shift_position
+
+    std = [40, 45, 50, 55, 59, 64]
+    assert shift_position(2, 5, 2, std) == (2, 7)  # D žica, 5. prag + 2 polutona
+    assert shift_position(2, 0, -1, std) == (1, 4)  # prazna D − 1 = C#: A žica, 4. prag
+    assert shift_position(0, 0, -1, std) is None  # ispod najniže žice: nema pozicije
+    assert 50 + 7 == std[2] + shift_position(2, 5, 2, std)[1]

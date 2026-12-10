@@ -31,6 +31,19 @@ ROLE_ORDER = ("lead", "ritam", "gitara", "vokal", "bas", "ostalo")
 TRACKS_MAP = Path(__file__).resolve().parents[1] / "docs" / "trening-modela" / "gp-trake.json"
 
 
+
+def shift_position(string: int, fret: int, shift: int, tuning: list[int],
+                   max_fret: int = 24) -> tuple[int, int] | None:
+    """Žica i prag GP note pomjerene za shift polutonova: ista žica ako može, inače najbliža žica koja dohvata ton."""
+    target = tuning[string] + fret + shift
+    if 0 <= fret + shift <= max_fret:
+        return string, fret + shift
+    options = [(abs(s - string), s) for s, open_ in enumerate(tuning) if 0 <= target - open_ <= max_fret]
+    if not options:
+        return None
+    s = min(options)[1]
+    return s, target - tuning[s]
+
 def output_path(work: Path, folder: str) -> Path:
     return Path(work) / folder / "gp_poravnat.json"
 
@@ -197,7 +210,10 @@ def align_song(folder: str, training: Path, work: Path, tracks_map: dict) -> dic
         for n, s in zip(tr.notes, starts):
             e = max(s + 0.02, map_time(n.e, path, gp_t, au_t))
             bar = max(0, bisect.bisect_right(song.bars, n.s + 1e-6) - 1)
-            item = {"s": round(s, 3), "e": round(e, 3), "p": n.p + shift, "str": n.str, "fret": n.fret}
+            pos = shift_position(n.str, n.fret, shift, tr.tuning)
+            item = {"s": round(s, 3), "e": round(e, 3), "p": n.p + shift}
+            if pos:  # prag pomjeren za pomak tonaliteta, da se GP sloj poklapa sa zvukom snimka
+                item["str"], item["fret"] = pos
             if not ok[bar]:
                 item["ok"] = False
             notes.append(item)

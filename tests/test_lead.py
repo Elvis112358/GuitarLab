@@ -82,3 +82,11 @@ def test_note_confidence_median_prob():
     note_confidence(notes, tr)
     assert notes[0]["c"] == pytest.approx(0.8)
     assert notes[1]["c"] == 0.0  # nijedan okvir
+
+
+def test_read_corrupt_file_is_none(tmp_path):
+    f = tmp_path / "note_gitare.json"
+    f.write_text('{"trake": {"guitar": [[0.1, 0.4', encoding="utf-8")
+    assert read_guitar_notes(f) is None
+    f.write_text('{"trake": {"guitar": [[0.1, "x", 64]]}}', encoding="utf-8")
+    assert read_guitar_notes(f) is None

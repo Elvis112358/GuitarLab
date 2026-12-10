@@ -67,6 +67,8 @@ def main(argv=None) -> int:
             print(json.dumps({"korak": "gitara", "gotovo": gotovo}), flush=True)
 
     work_dir = a.work / a.song
+    out = work_dir / "note_gitare.json"
+    out.unlink(missing_ok=True)  # stare note su od stare trake: bolje bez nota nego s tuđim
     wav = guitar_path(work_dir)
     if wav is None:
         print("Nema gitarske trake, note gitare se preskaču.")
@@ -89,10 +91,11 @@ def main(argv=None) -> int:
         raw.sort(key=lambda n: (n["s"], n["p"]))
         trake[f.stem] = [[round(n["s"], 3), round(n["e"], 3), n["p"], round(n["a"], 3)] for n in raw]
         progress(round((k + 1) / len(wavs), 3))
-    out = work_dir / "note_gitare.json"
     data = {"alat": "basic-pitch", "verzija": _version(), "model": "onnx",
             "mapa": wav.parent.relative_to(work_dir).as_posix(), "params": dataclasses.asdict(p), "trake": trake}
-    out.write_text(json.dumps(data), encoding="utf-8")
+    tmp = out.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data), encoding="utf-8")
+    tmp.replace(out)  # prekinut upis ne ostavlja pola fajla
     print(out)
     return 0
 

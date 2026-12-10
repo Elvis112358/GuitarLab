@@ -79,3 +79,19 @@ def test_main_writes_all_guitar_tracks(tmp_path, monkeypatch, capsys):
                             "guitar_b": [[0.1, 0.4, 63, 0.5]]}
     gotovo = [json.loads(x)["gotovo"] for x in capsys.readouterr().out.splitlines() if x.startswith("{")]
     assert gotovo == sorted(gotovo) and gotovo[-1] == 1.0
+
+
+def test_old_notes_removed_before_transcription(tmp_path, monkeypatch, capsys):
+    write_wav(tmp_path / "work" / SONG / "stems_model" / "guitar.wav", seconds=0.1)
+    old = tmp_path / "work" / SONG / "note_gitare.json"
+    old.write_text('{"notes": [[0, 1, 60, 1]]}', encoding="utf-8")
+
+    def boom(wav, p):
+        raise RuntimeError("basic-pitch pao")
+
+    monkeypatch.setattr(note_gitare, "transcribe", boom)
+    try:
+        main(_args(tmp_path))
+    except RuntimeError:
+        pass
+    assert not old.exists()  # stare note pripadaju staroj traci; analiza ih ne smije uzeti
