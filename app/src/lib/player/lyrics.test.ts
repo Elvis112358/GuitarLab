@@ -151,3 +151,49 @@ describe("timedLines", () => {
     expect([playingChord(d, 0.5), playingChord(d, 1.5), playingChord(d, 2), playingChord(d, 3)]).toEqual([-1, 0, 1, -1]);
   });
 });
+
+// --- Trenutni stih i riječ, prozor ---
+import { currentLine, currentWord, followTop, lineLabel, seekTarget, windowSize, type TimedLine } from "./lyrics";
+
+const tl = (s: number, e: number, words: [number, number][] = [], extra: Partial<TimedLine> = {}): TimedLine => ({
+  sec: 0, li: 0, name: "Strofa 1", first: false, bars: false, chords: [], whole: false, s, e,
+  words: words.map(([ws, we]) => ({ text: "x", s: ws, e: we, low: false, est: false })), ...extra });
+
+describe("prozor teksta", () => {
+  const lines = [tl(10, 14, [[10, 11], [12, 14]]), tl(20, 24)];
+
+  it("currentLine: 0,4 s prije početka, u pauzi ostaje prethodni, skok nazad", () => {
+    expect([9.5, 9.7, 19, 19.6, 12].map((t) => currentLine(lines, t))).toEqual([-1, 0, 0, 1, 0]);
+    expect(currentLine([], 5)).toBe(-1);
+  });
+
+  it("currentWord: prije prve riječi −1, zatim zadnja započeta; whole −1", () => {
+    expect([9.8, 10, 11.5, 12, 30].map((t) => currentWord(lines[0], t))).toEqual([-1, 0, 0, 1, 1]);
+    expect(currentWord(tl(10, 14, [[10, 14]], { whole: true }), 12)).toBe(-1);
+  });
+
+  it("windowSize: s vratom 2/4, bez vrata 3/7, Fokus 1/4", () => {
+    expect(windowSize("vrat")).toEqual({ before: 2, after: 4 });
+    expect(windowSize("bez_vrata")).toEqual({ before: 3, after: 7 });
+    expect(windowSize("fokus")).toEqual({ before: 1, after: 4 });
+  });
+
+  it("seekTarget skače 1 s prije stiha, ne ispod nule", () => {
+    expect(seekTarget(tl(0.5, 2))).toBe(0);
+    expect(seekTarget(tl(10, 12))).toBe(9);
+  });
+
+  it("lineLabel broji stihove dijela", () => {
+    const ls = [tl(0, 1, [], { sec: 0, li: 0, name: "Strofa 1" }), tl(1, 2, [], { sec: 0, li: 1, name: "Strofa 1" }),
+      tl(2, 3, [], { sec: 0, li: 2, name: "Strofa 1" }), tl(3, 4, [], { sec: 0, li: 3, name: "Strofa 1" }),
+      tl(4, 5, [], { sec: 1, li: 0, name: "Refren" })];
+    expect(lineLabel(ls, 1)).toBe("Strofa 1, stih 2 od 4");
+    expect(lineLabel(ls, 4)).toBe("Refren, stih 1 od 1");
+    expect(lineLabel(ls, -1)).toBe("");
+  });
+
+  it("followTop drži trenutni red na mjestu before", () => {
+    const tops = [0, 40, 80, 120];
+    expect([followTop(tops, 3, 2), followTop(tops, 1, 2), followTop(tops, -1, 2), followTop([], 0, 2)]).toEqual([40, 0, 0, 0]);
+  });
+});

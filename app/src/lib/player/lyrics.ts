@@ -164,3 +164,48 @@ export function timedLines(data: PlayerData): TimedLine[] {
 export function playingChord(data: PlayerData, t: number): number {
   return data.chords.findIndex((c) => c.s <= t && t < c.e);
 }
+
+// --- Prozor teksta: trenutni stih i riječ, broj redova, skok ---
+
+export const LEAD = 0.4; // s: sljedeći stih postaje trenutni ovoliko prije početka
+export type WindowMode = "vrat" | "bez_vrata" | "fokus";
+
+const WINDOW: Record<WindowMode, { before: number; after: number }> = {
+  vrat: { before: 2, after: 4 }, bez_vrata: { before: 3, after: 7 }, fokus: { before: 1, after: 4 } };
+
+export function windowSize(mode: WindowMode): { before: number; after: number } {
+  return { ...WINDOW[mode] };
+}
+
+/** Zadnji red koji je počeo (LEAD ranije); u pauzi između stihova ostaje prethodni; −1 prije prvog. */
+export function currentLine(lines: TimedLine[], t: number): number {
+  let cur = -1;
+  lines.forEach((l, i) => { if (l.s - LEAD <= t) cur = i; });
+  return cur;
+}
+
+/** Zadnja riječ koja je počela; −1 prije prve riječi i za stih koji se ističe kao cjelina. */
+export function currentWord(line: TimedLine, t: number): number {
+  if (line.whole) return -1;
+  let cur = -1;
+  line.words.forEach((w, i) => { if (w.s <= t) cur = i; });
+  return cur;
+}
+
+export function seekTarget(line: TimedLine): number {
+  return Math.max(0, line.s - 1);
+}
+
+/** „Strofa 1, stih 2 od 4“ za natpis iznad prozora. */
+export function lineLabel(lines: TimedLine[], i: number): string {
+  const l = lines[i];
+  if (!l) return "";
+  const n = lines.filter((x) => x.sec === l.sec).length;
+  return `${l.name}, stih ${l.li + 1} od ${n}`;
+}
+
+/** scrollTop koji drži trenutni red na mjestu `before` (tops: offsetTop svakog reda). */
+export function followTop(tops: number[], cur: number, before: number): number {
+  if (cur < 0 || !tops.length) return 0;
+  return tops[Math.max(0, Math.min(tops.length - 1, cur - before))];
+}
