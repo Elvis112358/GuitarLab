@@ -148,7 +148,7 @@ Dizajn je gotov (prva verzija). Redom, svaka faza s vlastitim detaljnim planom p
      - poravnanje GP-a sa snimkom (chroma DTW, kvalitet po taktu) ulazi u ovu fazu;
      - basic-pitch radi bez TensorFlowa (ONNX u `.venv-sep`); rezerva je puni TensorFlow samo za admin;
      - poravnate GP note ostaju u `work/` i nikad ne idu u git.
-   - **C. Više traka:** glavni i prateći vokal, bolji klavir/klavijature (BS-RoFormer SW), akustična i električna gitara (prvo proba s mjerenjem). Lead i ritam gitara nemaju javni model.
+   - **C. Više traka:** glavni i prateći vokal, bolji klavir/klavijature (BS-RoFormer SW), akustična i električna gitara (prvo proba s mjerenjem). Lead i ritam gitara nemaju javni model (lokalna podjela i MVSep su u fazi B; vlastiti model je ideja za kasnije, `docs/trening-modela/README.md`).
    - Model v4.1 (bas glasa i za kvintu akorda) Elvis je odbio 2026-12-09; v4 ostaje (`docs/trening-modela/README.md`).
 
 **Nove funkcije programa za računar (za kasnije, Elvis 2026-12-09):**
