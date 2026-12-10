@@ -22,3 +22,18 @@ export function loadView(storage: Storage = localStorage): NeckView {
 export function saveView(v: NeckView, storage: Storage = localStorage): void {
   storage.setItem(KEY, JSON.stringify(v));
 }
+
+// Izvor gitara (Stereo / Note) po pjesmi; samo admin ima više izvora.
+const sourceKey = (songId: string) => `guitarlab.gitare.${songId}`;
+
+export function loadSource(songId: string, storage: Storage = localStorage): string | null {
+  try {
+    return storage.getItem(sourceKey(songId));
+  } catch {
+    return null;
+  }
+}
+
+export function saveSource(songId: string, izvor: string, storage: Storage = localStorage): void {
+  storage.setItem(sourceKey(songId), izvor);
+}

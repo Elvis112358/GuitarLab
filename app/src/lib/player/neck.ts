@@ -73,7 +73,7 @@ function list(xs: string[]): string {
   return xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} i ${xs[xs.length - 1]}`;
 }
 
-const LAYER_WORD: Record<Layer, string> = { akordi: "akordi", vokal: "vokal", lead: "lead gitara", bas: "bas",
+const LAYER_WORD: Record<Layer, string> = { akordi: "akordi", vokal: "vokal", lead: "lead gitara", ritam: "ritam gitara", bas: "bas",
   gp: "GP referenca" };
 
 export function neckAria(layer: Layer, chord: string | null, win: NoteWin): string {

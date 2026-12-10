@@ -195,14 +195,14 @@ def test_player_data_lead_and_confidence(lib):
     d = c.get(url(f"batch2:{QUEEN}", "player")).json()
     assert d["lead"] == [LEAD]
     assert d["notes"][0]["c"] == 0.9
-    assert d["nesigurno"] == {"vokal": 0.3, "lead": 0.5}
+    assert d["nesigurno"] == {"vokal": 0.3, "lead": 0.5, "ritam": 0.0}
 
 
 def test_old_analysis_without_lead(lib):
     c, s, _ = lib
     _analysis(resolve(s, f"batch2:{QUEEN}"))
     d = c.get(url(f"batch2:{QUEEN}", "player")).json()
-    assert d["lead"] == [] and d["nesigurno"] == {"vokal": 0.0, "lead": 0.0}
+    assert d["lead"] == [] and d["nesigurno"] == {"vokal": 0.0, "lead": 0.0, "ritam": 0.0}
     assert "gp" not in d
 
 
@@ -238,3 +238,47 @@ def test_player_route_sends_gp_in_admin(lib):
     _analysis(ref)
     _gp(ref)
     assert [t["naziv"] for t in c.get(url(f"batch2:{QUEEN}", "player")).json()["gp"]] == ["Solo", "Bass"]
+
+
+RIT = {"s": 0.0, "e": 0.4, "p": 52, "gp": 52, "str": 2, "fret": 2, "c": 0.9}
+
+
+def _gitare():
+    lay = lambda i, naziv, uloga, traka, notes: {"id": i, "naziv": naziv, "uloga": uloga, "traka": traka,  # noqa: E731
+                                                 "notes": notes}
+    return {"zadano": "stereo", "izvori": {
+        "note": {"slojevi": [lay("lead", "Lead gitara", "lead", "guitar", [LEAD]),
+                             lay("ritam", "Ritam gitara", "ritam", "guitar", [RIT])]},
+        "stereo": {"slojevi": [lay("lead", "Lead gitara", "lead", "guitar_b", [LEAD]),
+                               lay("ritam", "Ritam gitara", "ritam", "guitar_a", [{**RIT, "c": "x"}, RIT])]}}}
+
+
+def test_player_data_ritam_and_sources(lib):
+    c, s, _ = lib
+    _analysis(resolve(s, f"batch2:{QUEEN}"), lead=[LEAD], ritam=[RIT], gitare=_gitare(),
+              nesigurno={"vokal": 0.3, "lead": 0.5, "ritam": 0.4})
+    d = c.get(url(f"batch2:{QUEEN}", "player")).json()
+    assert d["ritam"] == [RIT]
+    assert d["nesigurno"]["ritam"] == 0.4
+    assert d["gitare"]["zadano"] == "stereo"
+    st = d["gitare"]["izvori"]["stereo"]["slojevi"]
+    assert [(x["id"], x["traka"]) for x in st] == [("lead", "guitar_b"), ("ritam", "guitar_a")]
+    assert st[1]["notes"] == [RIT]  # loša nota se preskače kao i drugdje
+    assert d["stara_gitara"] is False
+
+
+def test_old_lead_marks_stara_gitara(lib):
+    c, s, _ = lib
+    _analysis(resolve(s, f"batch2:{QUEEN}"), lead=[LEAD])
+    d = c.get(url(f"batch2:{QUEEN}", "player")).json()
+    assert d["stara_gitara"] is True and d["ritam"] == [] and d["gitare"] is None
+
+
+def test_stereo_stems_served(lib):
+    c, s, _ = lib
+    ref = resolve(s, f"batch2:{QUEEN}")
+    _stems(ref.work_dir, ("guitar", "guitar_a", "guitar_b", "vocals", "bass", "drums", "other"))
+    d = c.get(url(f"batch2:{QUEEN}", "player")).json()
+    names = [x["name"] for x in d["stems"]]
+    assert names[:3] == ["guitar", "guitar_a", "guitar_b"]
+    assert c.get(url(f"batch2:{QUEEN}", "stems", "guitar_a")).status_code == 200

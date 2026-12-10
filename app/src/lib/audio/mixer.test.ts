@@ -70,3 +70,13 @@ describe("mikser", () => {
     expect(load("lose", all, st).preset).toBe("sve");
   });
 });
+
+it("Backing utiša sve gitarske trake, i stereo gitare", () => {
+  const m = preset("backing", ["guitar_a", "guitar_b", "vocals"]);
+  expect(m.volume).toEqual({ guitar_a: 0, guitar_b: 0, vocals: 1 });
+});
+
+it("skrivene gitarske trake su utišane", () => {
+  const g = gains(preset("sve", ["guitar_a", "guitar_b", "vocals"]), ["guitar_a", "guitar_b", "vocals"], ["guitar", "guitar_a", "guitar_b", "vocals"]);
+  expect(g).toEqual({ guitar: 0, guitar_a: 1, guitar_b: 1, vocals: 1 });
+});

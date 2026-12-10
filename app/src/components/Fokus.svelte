@@ -5,7 +5,7 @@
   import type { TokenRef } from "../lib/player/lyrics";
   import { nowAndNext } from "../lib/player/chords";
   import { chordHint, noteHint, noteName, noteWindow } from "../lib/player/neck";
-  import { layerDef, layerNotes, layerThreshold, visibleLayers } from "../lib/player/layers";
+  import { layerDef, layerNotes, layerThreshold, namedLayers } from "../lib/player/layers";
   import { beatInBar, beatsUntil, dobe } from "../lib/player/beats";
   import { keyName } from "../lib/library/view";
   import { mmss, secs } from "../lib/player/format";
@@ -14,15 +14,15 @@
   import Lyrics from "./Lyrics.svelte";
 
   let { data, chords, layer, onlayer, time, duration, playing, rate, loopA, loopB, phase, active, ontoggle, onstop, onseek,
-    gpTrack = 0 }: {
+    gpTrack = 0, izvor = null }: {
     data: PlayerData; chords: Chord[]; layer: Layer; onlayer: (l: Layer) => void; time: number; duration: number;
-    gpTrack?: number;
+    gpTrack?: number; izvor?: string | null;
     playing: boolean; rate: number; loopA: number | null; loopB: number | null; phase: number; active: TokenRef | null;
     ontoggle: () => void; onstop: () => void; onseek: (t: number) => void;
   } = $props();
 
   const nn = $derived(nowAndNext(chords, time, 1));
-  const notes = $derived(layerNotes(layer, data, gpTrack));
+  const notes = $derived(layerNotes(layer, data, gpTrack, izvor));
   const dimBelow = $derived(layerThreshold(layer, data));
   const win = $derived(noteWindow(notes, time, 1));
   const beat = $derived(beatInBar(data.beats, phase, time));
@@ -61,7 +61,7 @@
 <dialog bind:this={dlg} class="fokus" aria-label="Fokus mod" oncancel={(e) => e.preventDefault()}>
   <header>
     <p class="muted"><strong>{data.title}</strong> {keyName(data.key)}{data.tempo ? `, ${data.tempo} BPM` : ""}</p>
-    <LayerSwitch {layer} onchange={onlayer} big layers={visibleLayers(data)} />
+    <LayerSwitch {layer} onchange={onlayer} big layers={namedLayers(data, izvor)} />
     <span class="muted small">{status.charAt(0).toUpperCase() + status.slice(1)}</span>
   </header>
 
