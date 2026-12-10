@@ -13,6 +13,7 @@
   --muted: #a3afab;
   --accent: #ff8a3d;
   --bass: #4fc3d9;
+  --chord-now: var(--text); /* pločica akorda koji svira u tekstu (player i Fokus); cijan se isproba ovdje */
   --wood: #3a2318;
   --ok: #a8d672;
   --err: #ff6b5e;
