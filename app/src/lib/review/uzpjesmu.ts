@@ -17,10 +17,17 @@ export function chordAbove(line: TimedLine, word: number): number | null {
   return k < 0 ? null : k;
 }
 
-/** Prva riječ u smjeru `dir` iznad koje nema akorda; null na kraju stiha. */
+/** Susjedna riječ u smjeru `dir`, ako iznad nje nema akorda (akord ne preskače drugi akord); inače null. */
 export function neighborWord(line: TimedLine, word: number, dir: -1 | 1): number | null {
-  for (let i = word + dir; i >= 0 && i < line.words.length; i += dir) if (chordAbove(line, i) === null) return i;
-  return null;
+  const i = word + dir;
+  return i >= 0 && i < line.words.length && chordAbove(line, i) === null ? i : null;
+}
+
+/** Akord `ci` smije na riječ `word`: druga, slobodna riječ, a redoslijed akorada u stihu ostaje isti. */
+export function canMoveTo(line: TimedLine, ci: number, word: number): boolean {
+  const c = line.chords[ci];
+  if (!c || c.word === null || word === c.word || word < 0 || word >= line.words.length) return false;
+  return line.chords.every((o, k) => k === ci || o.word === null || (k < ci ? o.word < word : o.word > word));
 }
 
 /** Novi početak riječi (kraj ostaje); null kad bi prešao početak prethodne riječi, kraj svoje ili nulu. */

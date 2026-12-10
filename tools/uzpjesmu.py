@@ -170,9 +170,12 @@ def move_chord(text: str, sec: int, li: int, ci: int, word: int) -> str:
     ln.need_lyric()
     ln.need_plain()
     col = ln.word_col(word)
+    want = _words_now(ln)
+    # redoslijed akorada u stihu ostaje isti: inače bi se promijenio niz akorada, ne samo mjesto
+    if any((k < ci and w > word) or (k > ci and w < word) for k, w in enumerate(want) if k != ci and w is not None):
+        raise ValueError("Akord ne može preći drugi akord")
     if ln.taken(word, skip=ci):
         raise ValueError("Iznad te riječi već je akord")
-    want = _words_now(ln)
     want[ci] = word
     tokens = list(ln.tokens)
     tokens[ci] = (col, tokens[ci][1])

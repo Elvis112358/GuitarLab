@@ -55,7 +55,7 @@
   {:else if route.name === "zajednica"}
     <Zajednica />
   {:else}
-    {#key route.id}<Editor id={route.id} />{/key}
+    {#key route.id}<Editor id={route.id} t={route.t} pogled={route.pogled} />{/key}
   {/if}
 </main>
 

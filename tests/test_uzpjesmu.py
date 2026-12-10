@@ -127,3 +127,10 @@ def test_red_s_drugim_oznakama():
 def test_crlf_i_bom():
     out = move_chord("﻿Am    C\r\nla la\r\n", 0, 0, 1, 1)
     assert out == "﻿Am C\r\nla la\r\n"
+
+
+def test_move_ne_prelazi_drugi_akord():
+    text = "Am    C\nJa te volim jako\n"  # Am iznad „Ja“, C iznad „volim“ (kol. 6)
+    with pytest.raises(ValueError, match="Akord ne može preći drugi akord"):
+        move_chord(text, 0, 0, 0, 3)  # Am preko C na „jako“
+    assert move_chord(text, 0, 0, 0, 1).split("\n")[0] == "   Am C"

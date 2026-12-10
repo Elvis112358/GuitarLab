@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TimedLine } from "../player/lyrics";
-import { chordAbove, chordOptions, neighborWord, nudgeStart } from "./uzpjesmu";
+import { canMoveTo, chordAbove, chordOptions, neighborWord, nudgeStart } from "./uzpjesmu";
 
 const w = (text: string, s: number, e: number, est = false) => ({ text, s, e, low: false, est });
 
@@ -20,12 +20,20 @@ describe("pogled Uz pjesmu: pomoćne funkcije", () => {
     expect(chordOptions("")).toEqual([]);
   });
 
-  it("susjedna riječ bez akorda u smjeru", () => {
+  it("susjedna riječ, samo ako je slobodna (akord ne preskače drugi akord)", () => {
     expect(neighborWord(line(), 0, 1)).toBe(1);
     expect(neighborWord(line(), 2, -1)).toBe(1);
-    expect(neighborWord(line(), 1, 1)).toBe(3); // „volim“ već ima akord
+    expect(neighborWord(line(), 1, 1)).toBeNull(); // „volim“ već ima akord
     expect(neighborWord(line(), 3, 1)).toBeNull();
     expect(neighborWord(line(), 0, -1)).toBeNull();
+  });
+
+  it("povlačenje: slobodna riječ između susjednih akorada", () => {
+    expect(canMoveTo(line(), 0, 1)).toBe(true);
+    expect(canMoveTo(line(), 0, 3)).toBe(false); // preko C
+    expect(canMoveTo(line(), 1, 0)).toBe(false); // zauzeto
+    expect(canMoveTo(line(), 1, 3)).toBe(true);
+    expect(canMoveTo(line(), 1, 2)).toBe(false); // ista riječ: nema pomjeranja
   });
 
   it("početak riječi ±0,05 s, ne preko početka prethodne ni kraja svoje", () => {

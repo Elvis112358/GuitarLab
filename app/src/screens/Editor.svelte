@@ -1,6 +1,7 @@
 <script lang="ts">
-  // Editor akorada (Uređivanje), pogled Precizno: traka iz starog pregleda akorada, sva ista ponašanja.
-  import { onDestroy, untrack } from "svelte";
+  // Editor akorada (Uređivanje): pogledi Uz pjesmu (tekst kao u playeru, klik ispravlja), Tekst (akordi.txt) i
+  // Precizno (traka iz starog pregleda akorada, sva ista ponašanja).
+  import { onDestroy, tick as settle, untrack } from "svelte";
   import * as api from "../lib/api";
   import { guard, href } from "../lib/router";
   import { Transport } from "../lib/audio/transport";
@@ -18,8 +19,11 @@
   import SectionDialog from "../components/editor/SectionDialog.svelte";
   import DeleteDialog from "../components/editor/DeleteDialog.svelte";
   import TextView from "../components/editor/TextView.svelte";
+  import UzPjesmu from "../components/editor/UzPjesmu.svelte";
+  import UzStrana from "../components/editor/UzStrana.svelte";
+  import Tip from "../components/Tip.svelte";
 
-  let { id }: { id: string } = $props();
+  let { id, t, pogled }: { id: string; t?: number; pogled?: "uz" } = $props();
 
   const TAP_LATENCY = 0.05; // s, prosječno kašnjenje pritiska
   const store = new ReviewStore(untrack(() => id), { get: api.review, post: api.reviewPost }); // id se ne mijenja: App koristi {#key}
@@ -30,7 +34,9 @@
   let duration = $state(0);
   let playing = $state(false);
   let rate: 0.5 | 0.75 | 1 = $state(1);
-  let view: "precizno" | "tekst" = $state("precizno");
+  // Uz pjesmu je zadani pogled (i za „Ispravi ovdje“ iz playera, ?pogled=uz)
+  let view: "uz" | "precizno" | "tekst" = $state(untrack(() => pogled) ?? "uz");
+  let back: "uz" | "precizno" = "uz"; // pogled u koji se vraća poslije Teksta
   let proposal: { text: string; report: SectionReport } | null = $state(null);
   let tapping = $state(false);
   let tapIdx = -1;
@@ -43,6 +49,7 @@
   let pasteError = $state("");
   let timeline: Timeline | undefined = $state();
   let textView: TextView | undefined = $state();
+  let uz: UzPjesmu | undefined = $state();
 
   const data = $derived(store.data);
   const pending = $derived(store.pending());
@@ -66,6 +73,12 @@
     try {
       await tr.load({ audio: api.songUrl(id, "audio") });
       duration = tr.duration;
+      const at = untrack(() => t); // iz playera: isto mjesto u pjesmi
+      if (at !== undefined) {
+        seek(Math.min(at, duration));
+        await settle();
+        uz?.reveal();
+      }
     } catch (e) {
       store.say(`Zvuk se ne može učitati: ${(e as Error).message}`, "err");
     }
@@ -222,24 +235,27 @@
   function openProposal(r: { text: string; report: SectionReport }) {
     if (view === "tekst" && textView?.changed() && !confirm("Zatvoriti editor bez primjene izmjena?")) return;
     proposal = r;
+    if (view !== "tekst") back = view;
     view = "tekst";
   }
   function openText() {
     if (view === "tekst") return;
     if (tapping) stopTap();
     proposal = null;
+    back = view;
     view = "tekst";
   }
-  function toPrecizno() {
+  function toView(v: "uz" | "precizno") {
     if (view === "tekst" && textView?.changed() && !confirm("Zatvoriti editor bez primjene izmjena?")) return;
+    if (tapping) stopTap();
     proposal = null;
-    view = "precizno";
+    view = v;
   }
   function applied(summary: Summary) {
     const m = applyMessage(summary);
     store.say(m.text, m.kind);
     proposal = null;
-    view = "precizno";
+    view = back;
     store.loadVocal();
   }
   const shiftNote = $derived.by(() => {
@@ -258,6 +274,11 @@
 
   function onkey(e: KeyboardEvent) {
     const el = e.target as HTMLElement;
+    if (store.data && view === "uz" && !anyDialog && !document.querySelector("dialog[open]")) {
+      // razmaknica pušta / pauzira, osim dok se kuca u polju (oznaka akorda, tekst riječi); ostale tipke vodi UzPjesmu
+      if (e.code === "Space" && !el.closest("input, select, textarea")) { e.preventDefault(); if (!e.repeat) toggle(); }
+      return;
+    }
     if (!store.data || view !== "precizno" || anyDialog || document.querySelector("dialog[open]")) return;
     if (el.closest("input, select, textarea")) return;
     if (e.code === "Space") { e.preventDefault(); if (e.repeat) return; if (tapping) tapAt(); else toggle(); }
@@ -282,7 +303,7 @@
     <h1>{titleParts.title}</h1>
     <p class="muted">{titleParts.artist ? `${titleParts.artist} · ` : ""}Uređivanje: kao vlasnik mijenjaš akorde direktno.</p>
   </div>
-  <a class="btn" href={href({ name: "player", id })}>Nazad na pjesmu</a>
+  <a class="btn back" href={href({ name: "player", id, t: time })}><span class="icon" aria-hidden="true">arrow_back</span>Nazad u player <span class="muted">na {mmss(time)}</span></a>
 </div>
 
 {#if store.state === "ucitavam"}
@@ -306,18 +327,28 @@
   <div class="modes">
     <button type="button" class="btn" onclick={toggle}><span class="icon fill">{playing ? "pause" : "play_arrow"}</span>{playing ? "Pauza" : "Poslušaj od kursora"}</button>
     <span class="time">{mmss(time)} <span class="muted">/ {mmss(duration)}</span></span>
+    {#if view === "uz"}
+      <label class="muted rate" title="Sporija reprodukcija za teža mjesta; ton se ne mijenja">Brzina
+        <select value={String(rate)} onchange={(e) => setRate(+e.currentTarget.value as 0.5 | 0.75 | 1)}>
+          <option value="0.5">50 %</option><option value="0.75">75 %</option><option value="1">100 %</option></select></label>
+      <span class="muted hint">Razmaknica: sviraj / pauza</span>
+    {/if}
     <span class="sp"></span>
     <div class="seg" role="group" aria-label="Pogled">
+      <button type="button" aria-pressed={view === "uz"} onclick={() => toView("uz")}>Uz pjesmu</button>
       <button type="button" aria-pressed={view === "tekst"} onclick={openText}>Tekst</button>
-      <button type="button" aria-pressed={view === "precizno"} onclick={toPrecizno}>Precizno</button>
+      <button type="button" aria-pressed={view === "precizno"} onclick={() => toView("precizno")}>Precizno</button>
     </div>
+    <Tip label="Pogled Uz pjesmu" text="Isti prikaz kao u playeru. Klik na akord ga mijenja, pomjera ili briše; klik na riječ ispravlja tekst ili početak riječi; „+“ iznad riječi bez akorda dodaje akord. Pjesma svira i dok ispravljaš." />
   </div>
 
   {#if store.status}<p class="status {store.status.kind}" role="status">{store.status.text}</p>{/if}
 
   <div class="cols">
     <section class="main" aria-label="Editor">
-      {#if view === "precizno"}
+      {#if view === "uz"}
+        <UzPjesmu bind:this={uz} {store} {time} {playing} onseek={seek} onplay={play} onpause={pause} />
+      {:else if view === "precizno"}
         <div class="bar">
           <label class="muted" title="Sporija reprodukcija za teža mjesta; ton se ne mijenja">Brzina
             <select value={String(rate)} onchange={(e) => setRate(+e.currentTarget.value as 0.5 | 0.75 | 1)}>
@@ -356,7 +387,7 @@
         </p>
       {:else}
         {#key proposal}
-          <TextView bind:this={textView} {store} {proposal} {shiftNote} onapplied={applied} oncancel={() => { proposal = null; view = "precizno"; }} />
+          <TextView bind:this={textView} {store} {proposal} {shiftNote} onapplied={applied} oncancel={() => { proposal = null; view = back; }} />
         {/key}
       {/if}
     </section>
@@ -378,7 +409,11 @@
         </div>
       </section>
       <ZajednicaPanel {id} {store} onlisten={(t) => { seek(Math.max(0, t - 1)); play(); }} />
-      <ConfirmPanel {store} onlisten={listen} onreveal={(i) => { seek(Math.max(0, store.data!.chords[i].s - 1)); timeline?.reveal(i); }} />
+      {#if view === "uz"}
+        <UzStrana {store} onlisten={(t) => { seek(Math.max(0, t - 1)); play(); }} onshow={(i) => uz?.show(i)} />
+      {:else}
+        <ConfirmPanel {store} onlisten={listen} onreveal={(i) => { seek(Math.max(0, store.data!.chords[i].s - 1)); timeline?.reveal(i); }} />
+      {/if}
     </aside>
   </div>
 
@@ -400,6 +435,9 @@
   .icon.fill { font-variation-settings: "FILL" 1; }
   .time { font-variant-numeric: tabular-nums; font-weight: 600; }
   .sp { flex: 1; }
+  .back { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; text-decoration: none; }
+  .rate { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+  .hint { font-size: 13px; }
   .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
   .seg button { min-height: 40px; padding: 0 16px; border: none; background: transparent; cursor: pointer; }
   .seg button[aria-pressed="true"] { background: var(--text); color: var(--bg); font-weight: 600; }
