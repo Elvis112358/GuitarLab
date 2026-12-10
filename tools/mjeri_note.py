@@ -2,6 +2,7 @@
 
     python -m tools.mjeri_note --vrat [--md]   raspored na vratu: GP note (vremena iz GP-a) kroz stari i novi raspored
     python -m tools.mjeri_note --note [--md]   note Vokala i Lead gitare prema poravnatom GP-u (work/<pjesma>/gp_poravnat.json)
+    python -m tools.mjeri_note --uloge [--md]  uloge gitara (Lead/Ritam) po izvoru prema GP trakama lead i ritam
 """
 import argparse
 import json
@@ -127,7 +128,7 @@ def _vrat(md: bool) -> None:
         song = read_gp(files[0])
         for tr in song.tracks:
             role = roles.get(song_dir.name, {}).get(str(tr.idx))
-            if tr.drums or not tr.notes or role not in ("lead", "gitara", "bas"):
+            if tr.drums or not tr.notes or role not in ("lead", "ritam", "gitara", "bas"):
                 continue
             notes = [{"s": n.s, "e": n.e, "p": n.p} for n in tr.notes]
             if role == "bas":
@@ -161,19 +162,173 @@ def _vrat(md: bool) -> None:
         print(f"\nGitare ukupno, {key}: {pct(w(total['staro']))} → {pct(w(total['novo']))}")
 
 
+def in_ok_bars(notes: list[dict], bars: list[dict]) -> list[dict]:
+    """Samo note koje počinju u taktu gdje se GP poklapa sa snimkom (gp_poravnat.json taktovi[].ok)."""
+    ok = [(b["s"], b["e"]) for b in bars if b.get("ok")]
+    return [n for n in notes if any(s <= n["s"] < e for s, e in ok)]
+
+
+def threshold_sweep(ref: list[dict], est: list[dict], grid) -> list[tuple[float, float, float]]:
+    """Za svaku granicu: (granica, preciznost nota koje ostaju sigurne, udio prigušenih)."""
+    rows = []
+    for thr in grid:
+        sure = [n for n in est if n.get("c", 1.0) >= thr]
+        share = 1 - len(sure) / len(est) if est else 0.0
+        rows.append((float(thr), note_metrics(ref, sure)["p"], round(share, 6)))
+    return rows
+
+
+GRID = [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7]
+
+
+def _gp_notes(gp: dict, roles: tuple[str, ...], current: dict | None = None) -> list[dict]:
+    """GP note traka s ulogom iz roles; current (gp-trake.json za pjesmu) ima prednost pred ulogom iz poravnanja."""
+    role = lambda t: (current or {}).get(str(t.get("idx")), t.get("uloga"))  # noqa: E731
+    return [{"s": n["s"], "e": n["e"], "p": n["p"]} for t in gp["trake"] if role(t) in roles
+            for n in t["notes"] if n.get("ok") is not False]
+
+
+def _pyin_guitar(work_dir: Path) -> list[dict]:
+    """Za poređenje: pyin (kao Vokal) na gitarskoj traci."""
+    import librosa
+
+    from engine.config import AnalysisConfig
+    from engine.notes import pitch_track, segment_notes
+    from tools.note_gitare import guitar_path
+
+    cfg = AnalysisConfig()
+    wav = guitar_path(work_dir)
+    if wav is None:
+        return []
+    y, _ = librosa.load(str(wav), sr=cfg.sr)
+    return segment_notes(pitch_track(y, cfg.sr, cfg.melody), cfg.sr, cfg.melody)
+
+
+def _note(md: bool) -> None:
+    from engine.config import AnalysisConfig
+
+    cfg = AnalysisConfig()
+    roles_map = json.loads(TRACKS_MAP.read_text(encoding="utf-8"))
+    rows, sweeps = [], {"vokal": [], "lead": []}
+    for song_dir in sorted(d for d in WORK.iterdir() if d.is_dir() and "Sinan" not in d.name):
+        try:
+            gp = json.loads((song_dir / "gp_poravnat.json").read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            continue
+        if not gp.get("uspjelo"):
+            continue
+        an_path = song_dir / "analysis.json"
+        if not an_path.is_file():
+            print(f"{song_dir.name}: nema analysis.json; pokreni: .venv-sep\Scripts\python -m tools.note_gitare "
+                  f"\"{song_dir.name}\" --training {TRAINING} --work {WORK} pa python -m engine analyze-stems "
+                  f"\"{song_dir / 'stems_model'}\"", file=sys.stderr)
+            continue
+        an = json.loads(an_path.read_text(encoding="utf-8"))
+        bars = gp.get("taktovi", [])
+        cases = [("Vokal", "vokal", ("vokal",), an.get("notes", []), cfg.melody.nesigurno),
+                 ("Lead → GP lead", "lead", ("lead",), an.get("lead", []), cfg.guitar.nesigurno),
+                 ("Lead → GP sve gitare", None, ("lead", "ritam", "gitara"), an.get("lead", []), cfg.guitar.nesigurno),
+                 ("pyin na gitari → GP sve gitare", None, ("lead", "ritam", "gitara"), None, 0.0)]
+        for name, layer, roles, est, thr in cases:
+            ref = _gp_notes(gp, roles, roles_map.get(song_dir.name))
+            if not ref:
+                continue
+            if est is None:
+                est = _pyin_guitar(song_dir)
+            est = in_ok_bars(est, bars)
+            if not est:
+                continue
+            m, mo = note_metrics(ref, est), note_metrics(ref, est, octave=True)
+            sure = [n for n in est if n.get("c", 1.0) >= thr]
+            unsure = [n for n in est if n.get("c", 1.0) < thr]
+            rows.append((song_dir.name, name, m, mo, note_metrics(ref, sure)["f1"],
+                         note_metrics(ref, unsure)["f1"] if unsure else None, len(unsure) / len(est)))
+            if layer == "vokal" or name == "Lead → GP sve gitare":
+                sweeps["vokal" if layer == "vokal" else "lead"].append(
+                    (len(est), threshold_sweep(ref, est, GRID)))
+    pct = lambda x: "–" if x is None else f"{100 * x:.0f} %"  # noqa: E731
+    print("| Pjesma | Mjera | GP nota | Naših | P | R | F1 | F1 bez oktave | F1 sigurne | F1 nesigurne | Prigušeno |")
+    print("|" + "---|" * 11)
+    for song, name, m, mo, fs, fu, sh in rows:
+        print(f"| {song} | {name} | {m['n_ref']} | {m['n_est']} | {pct(m['p'])} | {pct(m['r'])} | {pct(m['f1'])} | "
+              f"{pct(mo['f1'])} | {pct(fs)} | {pct(fu)} | {pct(sh)} |")
+    for layer, items in sweeps.items():
+        if not items:
+            continue
+        print(f"\nGranica prigušivanja, {layer} (prosjek po pjesmama, težina broj naših nota):")
+        print("| Granica | Preciznost sigurnih | Prigušeno |\n|---|---|---|")
+        total = sum(n for n, _ in items)
+        for k, thr in enumerate(GRID):
+            prec = sum(n * rows_[k][1] for n, rows_ in items) / total
+            share = sum(n * rows_[k][2] for n, rows_ in items) / total
+            print(f"| {thr:.1f} | {pct(prec)} | {pct(share)} |")
+
+
+def role_accuracy(gp: dict[str, list[dict]], ours: list[dict], tol: float = 0.05) -> dict[str, tuple[int, int]]:
+    """Za svaku GP ulogu: (koliko GP nota ima našu notu istog tona unutar ±tol s tačnom ulogom, koliko ih je upareno)."""
+    by_pitch: dict[int, list[dict]] = {}
+    for n in ours:
+        by_pitch.setdefault(int(n["p"]), []).append(n)
+    out = {}
+    for role, notes in gp.items():
+        ok = matched = 0
+        for g in notes:
+            cand = [n for n in by_pitch.get(int(g["p"]), []) if abs(n["s"] - g["s"]) <= tol]
+            if not cand:
+                continue
+            best = min(cand, key=lambda n: abs(n["s"] - g["s"]))
+            matched += 1
+            ok += best["uloga"] == role
+        out[role] = (ok, matched)
+    return out
+
+
+def _uloge(md: bool) -> None:
+    roles_map = json.loads(TRACKS_MAP.read_text(encoding="utf-8"))
+    pct = lambda a, b: "–" if not b else f"{100 * a / b:.0f} % ({b})"  # noqa: E731
+    print("| Pjesma | Izvor | Lead tačno | Ritam tačno | Ukupno |\n|---|---|---|---|---|")
+    total: dict[str, list[int]] = {}
+    for song_dir in sorted(d for d in WORK.iterdir() if d.is_dir() and "Sinan" not in d.name):
+        try:
+            gp = json.loads((song_dir / "gp_poravnat.json").read_text(encoding="utf-8"))
+            an = json.loads((song_dir / "analysis.json").read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            continue
+        roles = roles_map.get(song_dir.name, {})
+        ref = {"lead": [], "ritam": []}
+        for tr in gp.get("trake", []):
+            role = roles.get(str(tr["idx"]))
+            if role in ref:
+                ref[role] += [n for n in tr["notes"] if n.get("ok") is not False]
+        if not gp.get("uspjelo") or not ref["lead"] or not ref["ritam"] or not an.get("gitare"):
+            continue
+        bars = gp.get("taktovi", [])
+        for izvor, src in an["gitare"]["izvori"].items():
+            ours = [{**n, "uloga": sl["uloga"]} for sl in src["slojevi"] for n in sl["notes"]]
+            acc = role_accuracy({k: in_ok_bars(v, bars) for k, v in ref.items()}, in_ok_bars(ours, bars))
+            (lo, lm), (ro, rm) = acc["lead"], acc["ritam"]
+            t = total.setdefault(izvor, [0, 0, 0, 0])
+            for k, v in enumerate((lo, lm, ro, rm)):
+                t[k] += v
+            print(f"| {song_dir.name} | {izvor} | {pct(lo, lm)} | {pct(ro, rm)} | {pct(lo + ro, lm + rm)} |")
+    for izvor, (lo, lm, ro, rm) in total.items():
+        print(f"| **ukupno** | {izvor} | {pct(lo, lm)} | {pct(ro, rm)} | {pct(lo + ro, lm + rm)} |")
+
+
 def main(argv=None) -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(prog="python -m tools.mjeri_note", description="Mjere faze 11 B prema GP-u")
     ap.add_argument("--vrat", action="store_true")
     ap.add_argument("--note", action="store_true")
+    ap.add_argument("--uloge", action="store_true", help="podjela gitara na Lead i Ritam prema GP ulogama")
     ap.add_argument("--md", action="store_true", help="tabela u Markdownu (isto kao ispis)")
     a = ap.parse_args(argv)
     if a.vrat:
         _vrat(a.md)
     if a.note:
-        from tools.mjeri_note_note import run_note  # Task 9
-
-        run_note()
+        _note(a.md)
+    if a.uloge:
+        _uloge(a.md)
     return 0
 
 

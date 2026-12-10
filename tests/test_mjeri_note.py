@@ -58,3 +58,36 @@ def test_note_metrics_octave():
 def test_note_metrics_empty():
     m = note_metrics([], [_n(1.0, 60)])
     assert (m["f1"], m["n_ref"], m["n_est"]) == (0.0, 0, 1)
+
+
+def test_threshold_sweep_monotonic_share():
+    from tools.mjeri_note import threshold_sweep
+
+    ref = [{"s": float(i), "e": i + 0.4, "p": 60} for i in range(10)]
+    est = [{"s": float(i), "e": i + 0.4, "p": 60, "c": 0.9} for i in range(6)]
+    est += [{"s": i + 0.5, "e": i + 0.8, "p": 62, "c": 0.2} for i in range(4)]  # lažne, nesigurne
+    rows = threshold_sweep(ref, est, [0.0, 0.3, 0.6, 0.95])
+    shares = [s for _, _, s in rows]
+    assert shares == sorted(shares) and shares[0] == 0.0
+    assert rows[1][1] == 1.0 and rows[1][2] == 0.4  # granica 0,3: lažne prigušene, sigurne sve tačne
+    assert rows[0][1] == 0.6
+    assert rows[3] == (0.95, 0.0, 1.0)
+
+
+def test_in_ok_bars():
+    from tools.mjeri_note import in_ok_bars
+
+    bars = [{"s": 0.0, "e": 2.0, "ok": True}, {"s": 2.0, "e": 4.0, "ok": False}, {"s": 4.0, "e": 6.0, "ok": True}]
+    notes = [{"s": 1.0}, {"s": 3.0}, {"s": 5.5}, {"s": 7.0}]
+    assert in_ok_bars(notes, bars) == [{"s": 1.0}, {"s": 5.5}]
+
+
+def test_role_accuracy():
+    from tools.mjeri_note import role_accuracy
+
+    gp = {"lead": [{"s": 1.0, "e": 1.2, "p": 76}, {"s": 2.0, "e": 2.2, "p": 78}, {"s": 9.0, "e": 9.2, "p": 70}],
+          "ritam": [{"s": 1.0, "e": 1.5, "p": 52}, {"s": 3.0, "e": 3.5, "p": 56}]}
+    ours = [{"s": 1.02, "p": 76, "uloga": "lead"}, {"s": 2.01, "p": 78, "uloga": "ritam"},
+            {"s": 0.99, "p": 52, "uloga": "ritam"}, {"s": 3.03, "p": 56, "uloga": "ritam"}]
+    acc = role_accuracy(gp, ours)
+    assert acc == {"lead": (1, 2), "ritam": (2, 2)}  # (tačno, upareno); GP nota bez našeg para se ne broji
