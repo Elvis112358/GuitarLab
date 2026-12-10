@@ -125,6 +125,9 @@ export interface GpTrackData { naziv: string; uloga: string; notes: Note[] }
 export interface GuitarLayer { id: "lead" | "ritam"; naziv: string; uloga: "lead" | "ritam"; traka: string; notes: Note[] }
 export interface Guitars { zadano: string; izvori: Record<string, { slojevi: GuitarLayer[] }> }
 
+// Vrijeme riječi iz rijeci.json (desktop/rijeci.py): sekunde i sigurnost poravnanja 0–1.
+export interface Word { s: number; e: number; p: number }
+
 export interface PlayerData {
   id: string;
   title: string;
@@ -150,6 +153,7 @@ export interface PlayerData {
   gitare?: Guitars | null; // izvori gitara (Lead i Ritam); nema u staroj analizi
   stara_gitara?: boolean; // analiza prije podjele gitara: lead ima obje gitare
   gp?: GpTrackData[]; // samo admin: GP poravnat sa snimkom
+  words?: ((Word | null)[] | null)[][] | null; // paralelno s lines: po stihu vremena riječi (null = instrumental)
 }
 
 export interface ReviewData {

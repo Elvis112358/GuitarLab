@@ -51,3 +51,103 @@ describe("tekst uz akorde", () => {
     expect(segments({ chords: [[0, "F"], [3, "E"]], lyric: null })).toEqual([{ k: 0, chord: "F", text: "" }, { k: 1, chord: "E", text: "" }]);
   });
 });
+
+// --- Tekst uz pjesmu: vremena stihova i riječi ---
+import type { ChartSection, Word } from "../types";
+import { playingChord, timedLines } from "./lyrics";
+
+const L = (lyric: string | null, chords: [number, string][] = []) => ({ chords, lyric });
+function pd(lines: ChartSection[], chords: Chord[], words: PlayerData["words"] = null): PlayerData {
+  return { ...data(chords), lines, words };
+}
+const near = (xs: number[], ys: number[]) => xs.forEach((x, i) => expect(x).toBeCloseTo(ys[i], 3));
+const W = (s: number, e: number, p: number): Word => ({ s, e, p });
+
+describe("timedLines", () => {
+  it("riječi između dva akorda se ravnomjerno rasporede", () => {
+    const [l] = timedLines(pd([{ name: "Strofa", lines: [L("Ja te volim jako", [[0, "Am"], [12, "C"]])] }],
+      [ch("Am", 10, 14, 0), ch("C", 14, 18, 0)]));
+    near(l.words.map((w) => w.s), [10, 11.333, 12.667, 14]);
+    expect(l.words[3].e).toBe(18);
+    expect(l.words.every((w) => w.est)).toBe(true);
+    expect([l.s, l.e, l.whole]).toEqual([10, 18, false]);
+  });
+
+  it("riječi poslije zadnjeg akorda idu do kraja akorda", () => {
+    const [l] = timedLines(pd([{ name: "S", lines: [L("Ja te volim", [[0, "Am"]])] }], [ch("Am", 10, 14, 0)]));
+    near(l.words.map((w) => w.s), [10, 11.333, 12.667]);
+    expect(l.words[2].e).toBe(14);
+  });
+
+  it("prvi stih pjesme: riječ prije akorda počinje 0,4 s ranije", () => {
+    const [l] = timedLines(pd([{ name: "S", lines: [L("Oj ti", [[3, "G"]])] }], [ch("G", 2, 4, 0)]));
+    near(l.words.map((w) => w.s), [1.6, 2]);
+    expect(l.words[0].e).toBe(2);
+    expect(l.s).toBeCloseTo(1.6, 3);
+  });
+
+  it("stih bez akorada i vremena je whole, između susjeda", () => {
+    const ls = timedLines(pd([{ name: "S", lines: [L("a b", [[0, "A"]]), L("bez akorda"), L("c", [[0, "C"]])] }],
+      [ch("A", 0, 2, 0), ch("C", 5, 7, 0)]));
+    expect(ls[0].e).toBe(2);
+    expect([ls[1].whole, ls[1].s, ls[1].e]).toEqual([true, 2, 5]);
+    expect(ls[1].words.every((w) => w.est && w.s === 2)).toBe(true);
+    expect(ls[2].whole).toBe(false);
+  });
+
+  it("djelimična prava vremena: prava ostaju, ostale se procijene", () => {
+    const [l] = timedLines(pd([{ name: "S", lines: [L("a b c", [[0, "D"]])] }], [ch("D", 0.8, 3, 0)],
+      [[[W(1, 1.4, 0.9), null, W(2, 2.5, 0.1)]]]));
+    expect([l.words[0].s, l.words[0].e, l.words[0].est, l.words[0].low]).toEqual([1, 1.4, false, false]);
+    expect([l.words[1].s, l.words[1].est]).toEqual([1.5, true]);
+    expect(l.words[2].low).toBe(true);
+    expect(l.e).toBe(2.5);
+  });
+
+  it("instrumentalni red je red taktova", () => {
+    const ls = timedLines(pd([{ name: "Solo", lines: [L(null, [[0, "Bm"], [3, "F#"]]), L("", [[0, "E"]])] }],
+      [ch("X", 0, 20, -1), ch("Bm", 20, 22, 0), ch("F#", 22, 24, 0), ch("E", 24, 26, 0)]));
+    expect([ls[0].bars, ls[0].s, ls[0].e]).toEqual([true, 20, 24]);
+    expect(ls[0].chords.map((c) => c.chord)).toEqual([1, 2]);
+    expect(ls[0].words).toEqual([]);
+    expect(ls[1].bars).toBe(true);
+  });
+
+  it("akord stoji nad riječi u čijoj je koloni, iza kraja nad zadnjom", () => {
+    const [l] = timedLines(pd([{ name: "S", lines: [L("Ja te", [[2, "A"], [9, "B"]])] }], [ch("A", 0, 1, 0), ch("B", 1, 2, 0)]));
+    expect(l.chords.map((c) => [c.label, c.word, c.chord])).toEqual([["A", 1, 0], ["B", 1, 1]]);
+  });
+
+  it("first i naziv dijela", () => {
+    const ls = timedLines(pd([{ name: "Strofa 1", lines: [L("a", [[0, "A"]]), L("b", [[0, "B"]])] },
+      { name: "Refren", lines: [L("c", [[0, "C"]])] }], [ch("A", 0, 1, 0), ch("B", 1, 2, 0), ch("C", 2, 3, 1)]));
+    expect(ls.map((l) => [l.name, l.first, l.sec, l.li])).toEqual([["Strofa 1", true, 0, 0], ["Strofa 1", false, 0, 1], ["Refren", true, 1, 0]]);
+  });
+
+  it("words koji nije paralelan s lines ne ruši prikaz", () => {
+    const lines = [{ name: "S", lines: [L("a b", [[0, "A"]])] }, { name: "R", lines: [L("c d", [[0, "C"]])] }];
+    const chords = [ch("A", 0, 2, 0), ch("C", 2, 4, 1)];
+    expect(() => timedLines(pd(lines, chords, [null] as unknown as PlayerData["words"]))).not.toThrow();
+    const ls = timedLines(pd(lines, chords, [[[W(0.1, 0.5, 0.9)]]]));
+    expect([ls[0].words[0].est, ls[0].words[1].est, ls[1].words[0].est]).toEqual([false, true, true]);
+  });
+
+  it("sidro akorda koje ide unazad se preskače", () => {
+    const [l] = timedLines(pd([{ name: "S", lines: [L("a b c", [[2, "D"]])] }], [ch("D", 3, 8, 0)], [[[W(5, 5.4, 0.9), null, null]]]));
+    expect(l.words[1].s).toBeGreaterThanOrEqual(5);
+    for (let i = 1; i < l.words.length; i++) expect(l.words[i].s).toBeGreaterThanOrEqual(l.words[i - 1].s);
+  });
+
+  it("stih s akordima koji nisu vezani za traku je whole, bez NaN", () => {
+    const ls = timedLines(pd([{ name: "S", lines: [L("a b", [[0, "G"]])] }, { name: "R", lines: [L("c", [[0, "C"]])] }],
+      [ch("C", 3, 5, 1)]));
+    expect(ls[0].whole).toBe(true);
+    expect(ls[0].chords[0].chord).toBeNull();
+    for (const l of ls) for (const x of [l.s, l.e, ...l.words.flatMap((w) => [w.s, w.e])]) expect(Number.isFinite(x)).toBe(true);
+  });
+
+  it("playingChord vraća akord koji svira", () => {
+    const d = pd([], [ch("A", 1, 2, 0), ch("B", 2, 3, 0)]);
+    expect([playingChord(d, 0.5), playingChord(d, 1.5), playingChord(d, 2), playingChord(d, 3)]).toEqual([-1, 0, 1, -1]);
+  });
+});
