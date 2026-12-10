@@ -105,3 +105,23 @@ Elvis 2026-12-10: MVSep ide u fazu odmah poslije ove. Dogovor do sada:
 
 - **Šta znamo (provjereno 2026-12-10):** mvsep.com/en/algorithms je katalog modela na njihovom serveru, ne težine za preuzimanje. Unos „MVSep Lead/Rhythm Guitar (lead-guitar, rhythm-guitar)“ se pojavio u pretrazi, ali ga u katalogu (stranice 1–3) nismo našli, a težine nisu objavljene. API: `POST https://www.mvsep.com/api/separation/create` (`api_token`, `sep_type` ili `preset_id`), lista tipova u API-ju; primjeri u `github.com/ZFTurbo/MVSep-API-Examples`.
 - **Za fazu C:** otvoreni „MVSep Mega 53 Stems“ (ZFTurbo, release v1.0.21, BS-RoFormer) ima akustičnu (SDR 5,1) i električnu gitaru (SDR 8,2), ne lead/ritam; traži ≥ 16 GB grafičke memorije; licenca nije navedena.
+
+## Kako je urađeno (2026-12-10, grana `faza11b-vrat`)
+
+Mjere i tabele su u `docs/trening-modela/note-i-vrat.md`.
+
+- **Podjela nota** (`engine/gitare.py`, `SplitParams`, svi parametri zadani):
+  - Hvat od 3 ili više nota je ritam. Njegova najviša nota može biti lead kad je bar 5 polutonova iznad druge najviše.
+  - Ostali događaji idu kroz Viterbi s dva stanja. Promjena uloge unutar fraze košta 3, a poslije pauze duže od 0,6 s četvrtinu toga.
+  - Kad je lead nota manje od 5 %, sve note su ritam. Lead tada pokazuje poruku „Analiza nije našla lead gitaru u ovoj pjesmi.“, a ne grešku.
+  - Prema GP ulogama (oznake Elvis potvrdio): lead je tačan u 52 %, ritam u 77 %, prosjek 64,7 %, a slijepa podjela daje 50 %. Tri probe parametara su ostale unutar šuma, pa zadane vrijednosti ostaju.
+- **Stereo** (`tools/gitare_stereo.py`, `StereoParams`):
+  - Meka maska oko granice između dva vrha panorame. Desna traka je ostatak (gitara minus lijeva), pa dvije trake zajedno daju tačno gitarsku traku.
+  - Snimak je širok kad je korelacija ispod 0,6, panorama ima dva vrha razmaknuta bar 0,4 i svaka strana nosi bar 10 % energije. Prag je bio 15 %; Elvis ga je spustio na 0,1 zbog Parnog Valjka.
+  - Kad snimak nije širok, stare `guitar_a.wav` i `guitar_b.wav` se brišu.
+- **Izvor stereo:** uloga trake je većina uloga njenih nota u podjeli cijele gitare (par: isti ton, početak ±50 ms). Kad su obje trake iste uloge, nazivi nose stranu, npr. „Ritam gitara (lijevo)“.
+- **Posao analize** (admin): koraci su razdvajanje, stereo, gitara, akordi. Stereo se radi samo kad se računaju i note gitare, a smije pasti kao i gitara. Korisnička verzija je ista kao prije.
+- **Player:**
+  - Ako zapamćeni izvor više ne postoji ili mu fale trake, uzima se zadani, a zatim prvi koji ima sve trake.
+  - Stara analiza (`lead` bez `gitare`) dobija napomenu iznad vrata, a Ritam je prazan s istom porukom.
+  - Mikser utiša gitarske trake drugog izvora, a Backing utiša sve gitare.

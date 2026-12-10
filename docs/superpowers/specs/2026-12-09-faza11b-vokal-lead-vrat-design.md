@@ -207,3 +207,16 @@ Svaki korak ide na grani `faza11b-vrat`, s testovima (`.venv\Scripts\python -m p
 - Normiranje `c` za basic-pitch i pyin, ako mjera pokaže bolji način od predloženog.
 - Prag kvaliteta GP poravnanja i ograničenje nagiba DTW-a.
 - Izgled izbornika GP traka u admin playeru (mali, uz prekidač slojeva).
+
+## Kako je urađeno (2026-12-10, grana `faza11b-vrat`)
+
+Mjere i tabele su u `docs/trening-modela/note-i-vrat.md`.
+
+- **Raspored na vratu** (`engine/fretboard.py`): Viterbi preko položaja ruke. Stanje je prozor ruke h … h + raspon − 1, a ne najniži prag hvata, jer bi se inače svaki prag unutar boksa brojao kao pomak ruke. Na GP gitarama raspored ima 85,8 % iste žice i praga (prije 61,5 %), uz `lead_pref` 1 i `hold_pref_weight` 0,2. `melody_pref` (Vokal) ostaje 7, jer za vokal nema GP reference.
+- **GP poravnanje** (`tools/gp_poravnaj.py`): DTW radi na 10 okvira u sekundi, a ne na hopu engine-a, jer bi matrica za pjesmu od 5 minuta imala oko 200 miliona ćelija. Pomak tonaliteta se bira iz četiri najbolja kandidata profila i nule, po sličnosti DTW puta. Poravnanje ne uspijeva na Tomi (25 %) i na „Ipak poželim“ (41 %), a uspijeva na Johnnyju. Kapodaster je uračunat u štimanje.
+- **GP sloj u playeru** (samo admin): prikazuje se samo kad je poravnanje uspjelo, bez nota iz loših taktova. Nikad se ne prigušuje.
+- **Note gitare:**
+  - Ista nota s razmakom 0 je novi udarac, a ne komad iste note. Spajanjem tih parova Libar je gubio pola nota.
+  - Note se pišu po trakama: `{"trake": {"guitar": ..., "guitar_a": ..., "guitar_b": ...}}`. Stari format s ključem `notes` čita se kao traka `guitar`.
+- **Prigušivanje:** vokal 0,4 (Elvis 2026-12-10), gitara 0,5. Nesigurne note gitare imaju F1 0–4 %, sigurne 5–19 %.
+- **Player:** loša nota u `analysis.json` se preskače i više ne ruši player (sitnica iz faze 7).
