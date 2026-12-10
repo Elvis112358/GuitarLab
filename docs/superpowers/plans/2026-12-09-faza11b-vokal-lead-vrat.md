@@ -383,15 +383,188 @@ Pravila:
   - Testovi verzija moraju ostati zeleni.
 - [ ] **Step 5:** Commit: `git commit -m "mjera: note Vokala i Lead gitare prema GP-u, granice prigušivanja"`.
 
+## Dopuna 2026-12-10: dvije gitare (Lead i Ritam)
+
+**Spec dopune:** `docs/superpowers/specs/2026-12-10-faza11b-dvije-gitare-design.md` (Elvis odobrio 2026-12-10; MVSep je izbačen u sljedeću fazu).
+
+**Redoslijed izvršavanja:** Task 9, pa 11, 12, 13, pa Task 10 zadnji.
+
+**Dodatna globalna ograničenja:**
+- Boja Ritam gitare je `#9CCB7A`.
+- U ovoj fazi ništa ne ide van računara: nema MVSep-a ni mreže.
+- Korisnička verzija se ne mijenja (njen Python nema basic-pitch, pa `lead` i `ritam` ostaju prazni).
+- Glavna ocjena je Elvisova u playeru. Parametri podešeni prema GP-u se ne usvajaju bez njegovog pogleda (stop tačke u Taskovima 11 i 13).
+
+**Dodatni Review Focus:**
+6. **Mono ili skoro mono gitarska traka** (korelacija L/D ≈ 1, Pink Floyd, Queen): stereo se ne pravi, ostaje izvor `note` i nema praznih traka u mikseru (Task 13).
+7. **Stari `analysis.json`** (ima `lead`, nema `gitare`): Lead pokazuje sve note uz napomenu „Stara analiza: obje gitare zajedno, analiziraj ponovo“, a Ritam je prazan s istom napomenom (Task 12).
+8. **Pjesma bez lead dionice** (samo strumovanje): Lead je prazan s porukom, nije greška, a Ritam ima sve note (Task 11).
+9. **Zapamćen izvor koji više ne postoji** (npr. `stereo` u localStorage, a nova analiza ga nema): player uzima zadani izvor (Task 12).
+10. **Stari `note_gitare.json`** (ključ `notes`, jedna traka): čita se kao traka `guitar` (Task 13).
+
+### Task 11: Podjela nota na Lead i Ritam (`engine/gitare.py`)
+
+**Files:**
+- Create: `engine/gitare.py`
+- Modify: `engine/config.py` (`SplitParams`, polje `split` u `AnalysisConfig`, `FretParams.ritam_pref`, `GuitarNoteParams` ostaje; `_validate`)
+- Modify: `engine/pipeline.py` (`ritam`, `gitare`, `nesigurno.ritam`)
+- Modify: `tools/mjeri_note.py` (`--uloge`)
+- Modify: `docs/trening-modela/gp-trake.json` (gitarske trake dobijaju `ritam` ili `lead`; `gitara` znači „obje/ne zna se“ i ne ulazi u mjeru uloga)
+- Test: `tests/test_gitare.py`, `tests/test_pipeline_cli.py`, `tests/test_mjeri_note.py`
+
+**Interfaces:**
+- Consumes: `clean_notes` i `read_guitar_notes` (Task 7), `assign_positions` (Task 2), `note_metrics` i GP čitanje u `tools/mjeri_note.py` (Taskovi 5 i 9).
+- Produces:
+  - `SplitParams` (zadano): `chord_window=0.03`, `ritam_poly=3`, `fraza_gap=0.6`, `switch_cost=3.0`, `w_poly=2.0`, `w_height=1.0`, `w_chord_tone=1.0`, `w_repeat=1.0`, `w_fast=1.0`, `fast_ioi=0.18`, `min_lead_share=0.05`.
+  - `FretParams.ritam_pref: int = 1`.
+  - `role_scores(notes, chords, beats, bass, p) -> list[float]`: pozitivno znači lead, negativno ritam. Osobine i znakovi su iz speca:
+    - hvat s `ritam_poly` ili više nota je ritam;
+    - visina iznad medijana gitare u ±2 takta je lead;
+    - nota koja nije ton trenutnog akorda je lead;
+    - isti obrazac tonova (pitch class) u istom mjestu prethodnog takta je ritam;
+    - razmak do susjedne note ispod `fast_ioi` je lead.
+  - `split_roles(notes, chords, beats, bass, p) -> list[str]`, vraća `"lead"` ili `"ritam"` po noti:
+    1. Note se grupišu u događaje (početak unutar `chord_window`).
+    2. Događaj s `ritam_poly` ili više nota je cijeli ritam, osim najviše note. Ona ide u lead nit ako joj je `role_scores` pozitivan i bar 5 polutonova je iznad druge najviše.
+    3. Ostali događaji idu kroz Viterbi s dva stanja. Emisija je zbir `role_scores` događaja, a prelaz košta `switch_cost`, ili četvrtinu toga kad je razmak do prethodnog događaja veći od `fraza_gap`.
+    4. Ako lead ima manje od `min_lead_share` nota, sve postaje ritam (pjesma bez lead dionice).
+  - `analysis.json`:
+    - `lead` i `ritam` (note s `str`, `fret`, `c`; lead s `lead_pref` i `max_fret=lead_max_fret`, ritam s `ritam_pref` i `max_fret=lead_max_fret`, oba `fold=False`);
+    - `gitare = {"zadano": "note", "izvori": {"note": {"slojevi": [{"id": "lead", "naziv": "Lead gitara", "uloga": "lead", "traka": "guitar", "notes": [...]}, {"id": "ritam", "naziv": "Ritam gitara", "uloga": "ritam", "traka": "guitar", "notes": [...]}]}}}`, a `lead` i `ritam` su note zadanog izvora;
+    - `nesigurno.ritam = cfg.guitar.nesigurno`.
+    - Bez `note_gitare.json` nema ključa `gitare`, a `lead` i `ritam` su `[]`.
+  - `tools/mjeri_note.py --uloge [--md]`: za svaku pjesmu s uspjelim poravnanjem i bar jednom GP trakom `lead` i jednom `ritam`, udio GP nota (dobri taktovi, naša nota istog tona unutar ±50 ms) čija uloga se poklapa. Daje se po pjesmi, za lead i ritam posebno, i ukupno.
+
+- [ ] **Step 1: Napisati testove koji padaju** (`tests/test_gitare.py`):
+  - `test_chord_strums_are_ritam`: četiri hvata od 4 note (E-dur) na svakoj dobi → sve `ritam`.
+  - `test_high_melody_over_chords_is_lead`: isti hvatovi plus pojedinačne note 12 polutonova iznad, između hvatova → pojedinačne su `lead`, hvatovi `ritam`.
+  - `test_top_note_of_chord_can_be_lead`: hvat čija je najviša nota 7 polutonova iznad ostalih i usred lead fraze → ta nota `lead`.
+  - `test_phrase_does_not_jump`: lead fraza od 8 nota u kojoj jedna nota ima slab negativan rezultat → svih 8 su `lead`.
+  - `test_no_lead_part_all_ritam`: samo strumovanje i jedna slučajna visoka nota → sve `ritam`.
+  - `test_split_empty`: `split_roles([], ...) == []`.
+  - U `tests/test_pipeline_cli.py`: `test_analyze_stems_splits_guitar_roles` (ručni `note_gitare.json` s hvatovima i melodijom iznad) → `ritam` ima hvatove, `lead` melodiju, `gitare.zadano == "note"`, `nesigurno` ima `ritam`; `test_analyze_stems_without_guitar_notes` dopuniti: `ritam == []` i nema `gitare`.
+  - U `tests/test_mjeri_note.py`: `test_role_accuracy`: dvije GP trake (lead, ritam) i naše note s ulogama → tačan udio, a GP nota bez našeg para se ne broji.
+- [ ] **Step 2:** `…\python -m pytest tests/test_gitare.py tests/test_mjeri_note.py -q`. Očekivano: FAIL (nema modula ili funkcije).
+- [ ] **Step 3:** Implementirati `engine/gitare.py`, config, pipeline i `--uloge`.
+- [ ] **Step 4:** `…\python -m pytest -q` (pozadinski, izlaz u workspace). Očekivano: sve zeleno, golden test nepromijenjen osim novih ključeva.
+- [ ] **Step 4b:** Commit koda: `git commit -m "gitare: podjela nota na Lead i Ritam (osobine, Viterbi po frazama), mjera uloga prema GP-u"`.
+- [ ] **Step 5: Oznake GP traka.** U `gp-trake.json` predložiti `ritam` ili `lead` za svaku gitarsku traku (po nazivu i po tome je li traka uglavnom hvatovi), a tabelu prijedloga upisati u `note-i-vrat.md`. **Elvis potvrđuje oznake** (pitanje se šalje, a rad ide dalje na Task 12; do potvrde rade samo zadane vrijednosti `SplitParams`).
+- [ ] **Step 6 (poslije Taska 12):** Kad su oznake potvrđene:
+  - ponovo pokrenuti `engine analyze-stems` na batch2 pjesmama s `note_gitare.json`;
+  - pokrenuti `--uloge --md` i probati najviše tri izmjene `switch_cost` i težina;
+  - tabelu upisati u `note-i-vrat.md`.
+
+  **STOP: Elvis gleda Libar i još jednu pjesmu u playeru** (Task 12 mora biti gotov). Usvaja se samo ono što on prihvati.
+- [ ] **Step 7:** Commit podešavanja i tabele: `git commit -m "mjera: uloge gitara prema GP-u, podešena podjela (Elvis potvrdio)"`.
+
+### Task 12: Player: slojevi Lead i Ritam, izbor izvora, mikser s dvije gitare
+
+**Files:**
+- Modify: `desktop/player.py` (`ritam`, `gitare`, `nesigurno.ritam`, trake gitara u `stems`, `SERVED_STEMS`)
+- Modify: `app/src/lib/types.ts`, `app/src/lib/player/layers.ts`, `app/src/lib/player/view.ts`, `app/src/lib/audio/mixer.ts`, `app/src/components/Mixer.svelte`, `app/src/screens/Player.svelte`, `app/src/components/Fokus.svelte`
+- Test: `tests/desktop/test_songs.py`, `app/src/lib/player/layers.test.ts`, `app/src/lib/audio/mixer.test.ts`
+
+**Interfaces:**
+- Consumes: `analysis.json` ključevi iz Taska 11 (i `stereo` izvor iz Taska 13, isti oblik).
+- Produces:
+  - `player_data` dodaje:
+    - `ritam: Note[]` i `nesigurno.ritam`;
+    - `gitare: {zadano: string, izvori: Record<string, {slojevi: {id: "lead" | "ritam", naziv, uloga, traka, notes: Note[]}[]}>} | null`, gdje su note normalizovane kao ostale;
+    - `stara_gitara: boolean`, tačno kad `analysis.json` ima neprazan `lead`, a nema `gitare`.
+  - `SERVED_STEMS` dodaje `guitar_a` i `guitar_b`. `stems` ih navodi kad postoje, iza `guitar`.
+  - Frontend:
+    - `Layer` dobija `"ritam"`, a `LAYERS` stavku `{id: "ritam", naziv: "Ritam gitara", boja: "#9CCB7A", nema: "Ritam gitara nije izdvojena za ovu pjesmu."}`.
+    - `layerNotes(layer, data, gpTrack, izvor?)` za `lead` i `ritam` uzima note iz `data.gitare.izvori[izvor].slojevi` (po `id`), a bez `gitare` iz `data.lead` i `data.ritam`.
+    - `layerName(layer, data, izvor)` daje naziv sloja iz izvora (npr. „Ritam gitara (lijevo)“), inače `naziv` iz `LAYERS`.
+    - `guitarTracks(data, izvor) -> Track[]` vraća `["guitar"]` za `note`, a za `stereo` trake slojeva (`guitar_a`, `guitar_b`).
+    - `Track` postaje `string`. Mikser prikazuje trake iz `guitarTracks` umjesto `guitar`, sa nazivima slojeva. `backing` utiša sve gitarske trake.
+    - Izbor izvora je `<select aria-label="Izvor gitara">` (Stereo / Note) pored prekidača slojeva. Prikazuje se samo kad `Object.keys(gitare.izvori).length > 1`. Pamti se u `localStorage` ključu `guitarlab.gitare.<songId>`; nepoznat zapamćen izvor znači `zadano`.
+    - Kad je `stara_gitara`, iznad vrata stoji napomena „Stara analiza: obje gitare zajedno, analiziraj ponovo“, a Ritam je prazan s istom porukom.
+
+- [ ] **Step 1: Napisati testove koji padaju:**
+  - `test_songs.py`:
+    - `test_player_data_ritam_and_sources` (`analysis.json` s `gitare` i dva izvora): oba izvora stižu normalizovana, `nesigurno.ritam` postoji;
+    - `test_old_lead_marks_stara_gitara`: `stara_gitara is True`, `ritam == []`;
+    - `test_stereo_stems_served`: `guitar_a` i `guitar_b` u `stems` kad fajlovi postoje, a ruta za `guitar_a` vraća 200.
+  - `layers.test.ts`:
+    - LAYERS ima redom `akordi, vokal, lead, ritam, bas`;
+    - `layerNotes("ritam", …, "stereo")` vraća note sloja `ritam` iz izvora `stereo`;
+    - nepoznat izvor znači `zadano`;
+    - `layerName` daje „Ritam gitara (lijevo)“ iz izvora;
+    - `guitarTracks` za `note` je `["guitar"]`, a za `stereo` `["guitar_a", "guitar_b"]`;
+    - `layerEmpty("ritam", stara)` vraća poruku stare analize.
+  - `mixer.test.ts`: `preset("backing", ["guitar_a", "guitar_b", "vocals"])` utiša obje gitare.
+- [ ] **Step 2:** `…\python -m pytest tests/desktop/test_songs.py -q` i `npx vitest run src/lib` u `app/`. Očekivano: FAIL.
+- [ ] **Step 3:** Implementirati.
+- [ ] **Step 4:** `npm run check`, `npm test` i `npm run build`, pa pytest za desktop. Očekivano: zeleno, bez upozorenja.
+- [ ] **Step 5:** Provjera u pregledniku na portu 47811 (Libar):
+  - slojevi Lead i Ritam;
+  - napomena za staru analizu prije ponovne analize;
+  - nema grešaka u konzoli;
+  - snimak ekrana.
+- [ ] **Step 6:** Commit: `git commit -m "player: slojevi Lead i Ritam gitara, izbor izvora gitara, mikser s dvije gitare"`.
+
+### Task 13: Stereo razdvajanje gitara (`tools/gitare_stereo.py`)
+
+**Files:**
+- Create: `tools/gitare_stereo.py`
+- Modify: `engine/config.py` (`StereoParams`, polje `stereo`)
+- Modify: `tools/note_gitare.py` (sve gitarske trake, novi format), `engine/lead.py` (`read_guitar_notes` po trakama)
+- Modify: `engine/pipeline.py` (izvor `stereo`), `desktop/jobs.py` (korak `stereo` prije `gitara`, samo admin), `app/src/lib/library/view.ts` (`stereo: "Stereo gitare"`)
+- Test: `tests/test_gitare_stereo.py`, `tests/test_lead.py`, `tests/test_note_gitare.py`, `tests/test_pipeline_cli.py`, `tests/desktop/test_jobs.py`
+
+**Interfaces:**
+- Consumes: `split_roles` (Task 11), oblik `gitare` (Taskovi 11 i 12).
+- Produces:
+  - `StereoParams`: `max_corr=0.6`, `min_peak_gap=0.4` (razmak dva vrha panorame, skala −1…1), `n_fft=2048`, `hop=512`, `min_side_share=0.15` (svaka strana nosi bar toliko energije).
+  - `stereo_info(y: np.ndarray, sr: int, p) -> dict`: `{"korelacija", "vrhovi": [l, d], "granica", "udjeli": [a, b], "siroko": bool}`. `siroko` je tačno kad je `korelacija < max_corr`, postoje dva vrha udaljena bar `min_peak_gap` i oba udjela su bar `min_side_share`.
+  - `split_stereo(y, sr, p, granica) -> tuple[np.ndarray, np.ndarray]`: meke maske po tački vremena i frekvencije (sigmoid oko `granica`), takve da je `a + b == y` (do numeričke greške). Obje trake su stereo.
+  - CLI `python -m tools.gitare_stereo "<pjesma>" --training … --work … [--config …] [--progress]`:
+    - piše `stems_model/guitar_a.wav` i `guitar_b.wav` samo kad je `siroko`;
+    - uvijek dopisuje `info.json["stereo"] = stereo_info` (bez nizova);
+    - kad nije široko, briše stare `guitar_a.wav` i `guitar_b.wav`;
+    - bez gitarske trake izlazi s 0.
+  - `note_gitare.json` dobija `"trake": {"guitar": [[s, e, p, a], ...], "guitar_a": [...], "guitar_b": [...]}`.
+  - `read_guitar_notes(path) -> dict[str, list[dict]] | None`; stari format s `notes` vraća `{"guitar": notes}`.
+  - Izvor `stereo` u `analysis.json`: dva sloja, svaki sa svojom trakom i svim njenim notama.
+    - Uloga sloja je većina uloga po `split_roles` na zajedničkim notama.
+    - Ako su obje iste uloge, nazivi su „<Uloga> gitara (lijevo)“ i „(desno)“.
+    - Traka s više lead nota ide u `id` `lead`, druga u `ritam`.
+    - `zadano` je `stereo` kad izvor postoji.
+  - Posao `analiza` (admin): koraci su `razdvajanje` (ako treba), pa `stereo`, `gitara` i `akordi`. `stereo` je u `OPTIONAL_STEPS`. Korisnička verzija ga nema.
+
+- [ ] **Step 1: Napisati testove koji padaju:**
+  - `test_gitare_stereo.py`:
+    - `test_hard_panned_tones_split`: dva sinusa, 220 Hz potpuno lijevo i 330 Hz potpuno desno, daju `siroko`, a `a` ima ≥ 90 % energije 220 Hz;
+    - `test_masks_sum_to_input`: `np.allclose(a + b, y, atol=1e-4)`;
+    - `test_mono_is_not_wide`: isti signal u oba kanala, `siroko is False`;
+    - `test_cli_removes_old_split_when_not_wide`.
+  - `test_lead.py`: `test_read_old_format_as_guitar_track`.
+  - `test_note_gitare.py`: `test_main_writes_all_guitar_tracks` (sa `guitar_a` i `guitar_b`, lažni `transcribe`).
+  - `test_pipeline_cli.py`: `test_stereo_source_layers_follow_tracks` (ručni `note_gitare.json` s tri trake) → izvor `stereo` ima dva sloja s različitim trakama, `zadano == "stereo"`; isto-uloga slučaj daje nazive s „(lijevo)“ i „(desno)“.
+  - `test_jobs.py`: `test_analiza_admin_has_stereo_step_before_gitara`, `test_korisnik_has_no_stereo_step`.
+- [ ] **Step 2:** Pokrenuti te testove. Očekivano: FAIL.
+- [ ] **Step 3:** Implementirati.
+- [ ] **Step 4:** Pokrenuti cijeli pytest (pozadinski) i `npm test`. Očekivano: zeleno.
+- [ ] **Step 5:** Na svim batch2 pjesmama (osim Sinana) pokrenuti `gitare_stereo`, `note_gitare` i `analyze-stems`. Tabelu upisati u `note-i-vrat.md`:
+  - koje su pjesme široke;
+  - tačnost uloga po izvoru (`--uloge` dobija kolonu po izvoru);
+  - prijedlog pragova.
+
+  **STOP: Elvis sluša i gleda široke pjesme** (npr. Johnny, Parni Valjak, Hanka) u playeru, solo svake gitare u mikseru i izvor Stereo prema Note. Pragovi se mijenjaju samo uz njegovo „da“.
+- [ ] **Step 6:** Commit: `git commit -m "gitare: stereo razdvajanje (panorama, meke maske), izvor stereo u analizi i poslu"`.
+
 ### Task 10: Dokumenti, pregled i predaja
 
 **Files:**
 - Modify: `CLAUDE.md` (stavka 12 B: urađeno, putanje; „Dogovorena pravila“: slojevi Akordi, Vokal, Lead gitara ili Bas; opis Melodije u „Trenutno stanje“; boja Lead gitare u „Boje“)
 - Modify: `docs/trening-modela/README.md` (sekcija „Melodija i bas kao Guitar Pro“: stanje referenca/mjera)
-- Modify: `docs/superpowers/specs/2026-12-09-faza11b-vokal-lead-vrat-design.md` (sekcija „Kako je urađeno“ s odstupanjima od plana)
+- Modify: `docs/superpowers/specs/2026-12-09-faza11b-vokal-lead-vrat-design.md` i `2026-12-10-faza11b-dvije-gitare-design.md` (sekcija „Kako je urađeno“ s odstupanjima od plana)
+- Dopuna 2026-12-10: u `CLAUDE.md` slojevi su Akordi, Vokal, Lead gitara, Ritam gitara ili Bas; boja Ritam gitare; u „Sljedeći korak“ MVSep kao sljedeća faza (pokazivač na spec dopune)
 
 - [ ] **Step 1:** Upisati izmjene dokumenata.
-- [ ] **Step 2:** Pokrenuti `…\python -m pytest -q`, `npm test`, `npm run build` i `git status`. Očekivano: sve zeleno, a u `git status` nema ničeg iz `work/` niti GP fajlova.
+- [ ] **Step 2:** Pokrenuti `…\python -m pytest -q`, `npm test`, `npm run build` i `git status`, pa obrisati privremeni junction `app
+ode_modules` (`cmd /c rmdir`). Očekivano: sve zeleno, a u `git status` nema ničeg iz `work/` niti GP fajlova.
 - [ ] **Step 3:** Pregled cijele grane (svjež reviewer, superpowers:requesting-code-review), pa ispravke.
-- [ ] **Step 4:** Commit: `git commit -m "docs: faza 11 B urađena (slojevi Vokal i Lead gitara, raspored, GP referenca, mjere)"`.
+- [ ] **Step 4:** Commit: `git commit -m "docs: faza 11 B urađena (slojevi Vokal, Lead i Ritam gitara, raspored, stereo, GP referenca, mjere)"`.
 - [ ] **Step 5:** Elvisu poslati tabele (raspored, poravnanje, note) i snimak ekrana, pa pitati za spajanje u `main`.
