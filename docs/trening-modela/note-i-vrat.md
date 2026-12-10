@@ -109,3 +109,32 @@ Gitare ukupno, isti_polozaj: 71 % → 84 %
   - Pink Floyd „Lead Guitar 1“ 49 %;
   - Smak 47 %.
   Solisti sviraju više na vratu i biraju žicu po zvuku, a sklonost niskim pozicijama to ne zna. Pomoći bi mogla različita sklonost za solo dijelove ili učenje iz GP-a (kasniji korak).
+
+## Uloge GP gitarskih traka: ritam ili lead (Elvis potvrdio 2026-12-10)
+
+Za mjeru podjele gitara (`python -m tools.mjeri_note --uloge`) svaka gitarska GP traka dobija ulogu u `gp-trake.json`. Prijedlog se zasniva na nazivu trake i na tome koliko nota je u hvatovima (3 ili više istovremeno). `gitara` znači da traka miješa oba (ne ulazi u mjeru uloga). Elvis je oznake potvrdio 2026-12-10.
+
+| Pjesma | Traka | Nota | U hvatovima | Srednja visina (MIDI) | Najviši prag | Prijedlog |
+|---|---|---|---|---|---|---|
+| Atomsko Sklonište - Johnny | 0 Gitara | 1106 | 1 % | 50 | 7 | ritam (rif, jedina gitara) |
+| Bijelo Dugme - Ipak poželim neko pismo | 0 Gitara | 590 | 18 % | 57 | 19 | gitara (miješano) |
+| Gibonni - Libar | 0 Acoustic Rhythm | 2465 | 99 % | 58 | 8 | ritam |
+| Gibonni - Libar | 1 Acoustic Guitar | 1073 | 0 % | 77 | 20 | lead (visoke pojedinačne note) |
+| Gibonni - Libar | 2 Solo Guitar | 183 | 0 % | 72 | 22 | lead |
+| Gibonni - Libar | 3 Guitar Fills | 163 | 0 % | 55 | 5 | lead |
+| Hanka Paldum - Voljela sam voljela | 3 Staza 4 | 975 | 100 % | 65 | 8 | ritam |
+| Haris Džinović - Dajte vina hoću lom | 0 (bez naziva) | 415 | 5 % | 69 | 13 | lead |
+| Haris Džinović - Dajte vina hoću lom | 1 (bez naziva) | 708 | 28 % | 60 | 13 | gitara (miješano) |
+| Haris Džinović - Dajte vina hoću lom | 2 (bez naziva) | 2893 | 100 % | 57 | 6 | ritam |
+| Parni Valjak - Sve još miriše na nju | 0 Track 1 | 555 | 0 % | 65 | 15 | lead |
+| Parni Valjak - Sve još miriše na nju | 1 Track 2 | 520 | 0 % | 55 | 8 | ritam (rif) |
+| Parni Valjak - Sve još miriše na nju | 2 Track 6 | 46 | 0 % | 56 | 4 | ritam |
+| Pink Floyd - Wish You Were Here | 0 Acoustic Guitar | 2018 | 81 % | 55 | 5 | ritam |
+| Pink Floyd - Wish You Were Here | 1 Acoustic 12 String | 738 | 76 % | 55 | 3 | ritam |
+| Pink Floyd - Wish You Were Here | 2 Lead Guitar 1 | 169 | 4 % | 71 | 17 | lead |
+| Queen - You Don't Fool Me | 0 Rhy. Guitar | 1068 | 0 % | 43 | 5 | ritam |
+| Queen - You Don't Fool Me | 5 Clean Lead, 6 Dist. Lead | 70, 351 | 0 %, 3 % | 64, 69 | 17, 22 | lead |
+| Smak - Profesor | 0 Gitara | 1080 | 29 % | 56 | 20 | gitara (miješano) |
+| Toma Zdravković - Ispod palme | 0 Gitara | 1294 | 58 % | 57 | 4 | ritam |
+| Valentino - Oka tvoja dva | 0 Akusticna gitara | 460 | 0 % | 60 | 7 | lead (pojedinačne note) |
+| Valentino - Oka tvoja dva | 1 Akusticna gitara | 1606 | 91 % | 57 | 3 | ritam |

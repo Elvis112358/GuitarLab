@@ -35,8 +35,8 @@ Ekrani: **Player**, **Player u drugom tonalitetu**, **Fokus mod**, **Biblioteka*
 - **Detalji:** naslovi sekcija mali, verzalom i razmaknuti, kao natpisi ispod potenciometara; logo „GUITARLAB“ verzalom, s narandžastom tačkom koja svijetli kao lampica.
 
 Dogovorena pravila:
-- **Vrat gitare prikazuje samo jedan sloj:** Akordi, Melodija ili Bas, nikad sve odjednom. Vrat se može sakriti.
-- **Tab prati isti izbor** (akordi kao stupci brojeva, melodija ili bas). Prekidač je uvijek vidljiv, i kad je vrat sakriven.
+- **Vrat gitare prikazuje samo jedan sloj:** Akordi, Vokal, Lead gitara, Ritam gitara ili Bas (od faze 11 B; prije Melodija), nikad sve odjednom. Vrat se može sakriti. Boje: Vokal #FF8A3D, Lead gitara #E8C547, Ritam gitara #9CCB7A, Bas #4FC3D9.
+- **Tab prati isti izbor** (akordi kao stupci brojeva, ili note izabranog sloja). Prekidač je uvijek vidljiv, i kad je vrat sakriven.
 - **Tekst pjesme:** traka ispod akorda, akordi iznad riječi na kojima se mijenjaju; može se sakriti. **Boji se riječ po riječ** (ne slog). Tekst unosi korisnik (zalijepi ili uveze `.lrc`). Audio aplikacija ne hostuje.
 - **Poravnanje teksta (forced alignment):** zadani tekst poravnati s izdvojenom vokalnom trakom, za svaku riječ početak i kraj (kandidati: `stable-ts`, WhisperX + wav2vec2 za hr/sr, uporediti na našim pjesmama). Akord ide iznad riječi koja se pjeva u trenutku promjene akorda. Nesigurne riječi (razvučeni slogovi, prateći vokali) se označe za provjeru. Ispravke: ekran **Uredi tekst**, kucanje razmaknice na početku stiha i povlačenje granica riječi.
 - **Fokus mod** (izmijenjeno 2026-12-04): **Play svira u punom playeru**, pa se vrat gitare i tab vide uživo. Pored Play je posebno dugme **Fokus**, kojim korisnik bira fokus mod kad želi. U fokus modu ostaje samo:
@@ -148,6 +148,7 @@ Dizajn je gotov (prva verzija). Redom, svaka faza s vlastitim detaljnim planom p
      - poravnanje GP-a sa snimkom (chroma DTW, kvalitet po taktu) ulazi u ovu fazu;
      - basic-pitch radi bez TensorFlowa (ONNX u `.venv-sep`); rezerva je puni TensorFlow samo za admin;
      - poravnate GP note ostaju u `work/` i nikad ne idu u git.
+     - **Dvije gitare** (dopuna 2026-12-10, spec `docs/superpowers/specs/2026-12-10-faza11b-dvije-gitare-design.md`): Lead i Ritam gitara kao zasebni slojevi. Izvor „note“ dijeli note jedne gitarske trake (`engine/gitare.py`), izvor „stereo“ dijeli gitaru po panorami na lijevu i desnu traku (`tools/gitare_stereo.py`, samo kad je snimak širok). Samo admin bira izvor u playeru; mikser prati izvor. Korisnička verzija se ne mijenja. Uloge GP traka (ritam/lead) u `docs/trening-modela/gp-trake.json` služe mjeri `python -m tools.mjeri_note --uloge`.
    - **C. Više traka:** glavni i prateći vokal, bolji klavir/klavijature (BS-RoFormer SW), akustična i električna gitara (prvo proba s mjerenjem). Lead i ritam gitara nemaju javni model (lokalna podjela nota i stereo su u fazi B, MVSep je sljedeća faza; vlastiti model je ideja za kasnije, `docs/trening-modela/README.md`).
    - Model v4.1 (bas glasa i za kvintu akorda) Elvis je odbio 2026-12-09; v4 ostaje (`docs/trening-modela/README.md`).
 
