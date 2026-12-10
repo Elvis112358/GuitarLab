@@ -30,6 +30,7 @@ const post = <T>(url: string, body: unknown) =>
 
 export const songs = async () => (await call<{ songs: SongState[] }>("/api/songs")).songs;
 export const player = (id: string) => call<PlayerData>(songUrl(id, "player"));
+export const closeWordsNotice = (id: string) => post<{ ok: boolean }>(songUrl(id, "rijeci", "poruka", "zatvori"), {});
 export const jobs = async () => (await call<{ jobs: Job[] }>("/api/jobs")).jobs;
 export const startJob = (id: string, vrsta: Job["kind"]) => post<Job>(songUrl(id, "jobs"), { vrsta });
 export const cancelJob = (jobId: string) => post<Job>(`/api/jobs/${encodeURIComponent(jobId)}/cancel`, {});

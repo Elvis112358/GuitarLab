@@ -128,6 +128,9 @@ export interface Guitars { zadano: string; izvori: Record<string, { slojevi: Gui
 // Vrijeme riječi iz rijeci.json (desktop/rijeci.py): sekunde i sigurnost poravnanja 0–1.
 export interface Word { s: number; e: number; p: number }
 
+// Šta je popravka oštećenih vremena riječi vratila (tools/rijeci.py); stoji dok korisnik ne klikne „U redu“.
+export interface WordsNotice { vrsta: "fajl" | "rijeci" | "nema"; verzija: string | null; vraceno: number; procjena: number }
+
 export interface PlayerData {
   id: string;
   title: string;
@@ -154,6 +157,7 @@ export interface PlayerData {
   stara_gitara?: boolean; // analiza prije podjele gitara: lead ima obje gitare
   gp?: GpTrackData[]; // samo admin: GP poravnat sa snimkom
   words?: ((Word | null)[] | null)[][] | null; // paralelno s lines: po stihu vremena riječi (null = instrumental)
+  words_notice?: WordsNotice | null;
 }
 
 export interface ReviewData {

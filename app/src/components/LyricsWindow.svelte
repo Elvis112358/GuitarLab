@@ -1,12 +1,14 @@
 <script lang="ts">
   // Prozor teksta uz pjesmu (spec 2026-12-09, tačke 3–4; platno: red „Tekst uz pjesmu“): trenutni stih, riječ koja
   // se pjeva i akord koji svira su istaknuti. Sva vremena dolaze iz lib/player/lyrics.ts; ovdje je samo prikaz.
-  import type { PlayerData } from "../lib/types";
+  import type { PlayerData, WordsNotice } from "../lib/types";
+  import { noticeIcon, noticeText } from "../lib/player/poruka";
   import { currentLine, currentWord, followTop, lineLabel, playingChord, seekTarget, timedLines, windowSize,
     type TimedLine, type WindowMode } from "../lib/player/lyrics";
   import Tip from "./Tip.svelte";
 
-  let { data, time, mode, onseek }: { data: PlayerData; time: number; mode: WindowMode; onseek: (t: number) => void } = $props();
+  let { data, time, mode, onseek, notice = null, onnoticeclose }: { data: PlayerData; time: number; mode: WindowMode;
+    onseek: (t: number) => void; notice?: WordsNotice | null; onnoticeclose?: () => void } = $props();
 
   const lines = $derived(timedLines(data));
   const size = $derived(windowSize(mode));
@@ -85,6 +87,14 @@
         <Tip label="Prati pjesmu" text="Prozor sam drži stih koji se pjeva na sredini. Kad sam skroluješ, praćenje stane, a ovo dugme ga vraća." />
       </span>
     </div>
+    {#if notice}
+      <!-- program je sam popravio oštećena vremena riječi (tools/rijeci.py); obavijest, ne greška -->
+      <div class="notice" role="status">
+        <span class="icon" aria-hidden="true">{noticeIcon(notice)}</span>
+        <p>{noticeText(notice)}</p>
+        <button type="button" class="btn ok" onclick={() => onnoticeclose?.()}>U redu</button>
+      </div>
+    {/if}
   {/if}
   <div class="rows" bind:this={box} style:height={height ? `${height}px` : null} role="region" aria-label="Tekst pjesme" aria-live="off">
     {#each lines as l, i (i)}
@@ -125,6 +135,11 @@
   .follow { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
   .follow .icon { font-size: 20px; }
   .follow.on { border-color: var(--text); }
+  .notice { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 10px 12px 10px 14px; border-radius: 8px;
+    background: var(--panel); border: 1px solid var(--line); }
+  .notice .icon { color: var(--muted); }
+  .notice p { margin: 0; flex: 1 1 520px; font-size: 14px; color: var(--text); }
+  .notice .ok { min-height: 40px; }
   .rows { position: relative; display: flex; flex-direction: column; gap: 2px; overflow-y: auto; overscroll-behavior: contain; }
   .row { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; box-sizing: border-box; flex: none;
     text-align: left; font: inherit; color: inherit; cursor: pointer; padding: 6px 14px; border-radius: 10px;

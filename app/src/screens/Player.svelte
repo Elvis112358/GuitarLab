@@ -115,6 +115,12 @@
     }
   }
   $effect(() => { open(id); });
+  // „U redu“ na poruci o vraćenim vremenima riječi: skloni odmah; ako server ne uspije, poruka se vrati pri sljedećem otvaranju
+  function closeNotice() {
+    if (!data) return;
+    data.words_notice = null;
+    api.closeWordsNotice(data.id).catch((e) => console.warn("Poruka o vremenima riječi nije zatvorena:", e));
+  }
   onDestroy(() => { cancelAnimationFrame(raf); tr.dispose(); tr.ctx.close(); });
 
   async function toggle() {
@@ -220,7 +226,8 @@
         <a href={href({ name: "editor", id: data.id })}>Provjeri ih u editoru</a></p>
     {/if}
 
-    {#if data.lines?.length}<LyricsWindow {data} {time} mode={view.hidden ? "bez_vrata" : "vrat"} onseek={seek} />{/if}
+    {#if data.lines?.length}<LyricsWindow {data} {time} mode={view.hidden ? "bez_vrata" : "vrat"} onseek={seek}
+      notice={data.words_notice ?? null} onnoticeclose={closeNotice} />{/if}
 
     <section class="neck" aria-label="Vrat gitare">
       <div class="neckbar">
