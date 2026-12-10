@@ -108,7 +108,7 @@ def test_analyze_stems_reads_guitar_notes(synth_stems, tmp_path):
     assert all({"str", "fret", "c"} <= set(n) for n in lead)
     assert {n["str"] for n in lead[:2]} != {lead[0]["str"]}  # istovremene note na različitim žicama
     assert lead[1]["c"] == 1.0 and lead[0]["c"] < 1.0
-    assert res["nesigurno"] == {"vokal": 0.5, "lead": 0.5, "ritam": 0.5}
+    assert res["nesigurno"] == {"vokal": 0.4, "lead": 0.5, "ritam": 0.5}
 
 
 def test_analyze_stems_without_guitar_notes(synth_stems):

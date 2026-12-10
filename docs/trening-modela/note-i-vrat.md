@@ -138,3 +138,81 @@ Za mjeru podjele gitara (`python -m tools.mjeri_note --uloge`) svaka gitarska GP
 | Toma Zdravković - Ispod palme | 0 Gitara | 1294 | 58 % | 57 | 4 | ritam |
 | Valentino - Oka tvoja dva | 0 Akusticna gitara | 460 | 0 % | 60 | 7 | lead (pojedinačne note) |
 | Valentino - Oka tvoja dva | 1 Akusticna gitara | 1606 | 91 % | 57 | 3 | ritam |
+
+## Podjela gitara na Lead i Ritam prema GP ulogama (2026-12-10)
+
+`python -m tools.mjeri_note --uloge`. Mjeri se na GP notama iz dobro poravnatih taktova. GP nota ulazi u mjeru kad ima našu notu istog tona čiji je početak unutar ±50 ms, a tačna je kad naša nota ima istu ulogu. U zagradi je broj uparenih nota. Mjere se samo pjesme koje imaju i lead i ritam GP traku (oznake je Elvis potvrdio 2026-12-10).
+
+| Pjesma | Lead tačno | Ritam tačno |
+|---|---|---|
+| Gibonni - Libar | 57 % (196) | 68 % (487) |
+| Haris Džinović - Dajte vina hoću lom | 62 % (8) | 86 % (374) |
+| Parni Valjak - Sve još miriše na nju | 39 % (36) | 67 % (45) |
+| Pink Floyd - Wish You Were Here | 38 % (8) | 79 % (566) |
+| Queen - You Don't Fool Me | 53 % (30) | 50 % (6) |
+| Valentino - Oka tvoja dva | 11 % (9) | 94 % (50) |
+| **ukupno** | **52 % (287)** | **77 % (1528)** |
+
+Ukupna tačnost (73 %) zavarava: kad bi sve note bile ritam, bila bi 84 %, jer je ritam nota mnogo više. Zato se probe porede po prosjeku lead i ritam tačnosti, gdje slijepa podjela daje 50 %.
+
+| Proba (`split` u configu) | Lead | Ritam | Prosjek |
+|---|---|---|---|
+| zadano (`switch_cost` 3, `w_height` 1, `w_poly` 2) | 52 % | 77 % | 64,7 % |
+| `switch_cost` 1,5 | 52 % | 78 % | 65,2 % |
+| `w_height` 2, `w_poly` 1 | 55 % | 73 % | 64,0 % |
+| `switch_cost` 1,5, `w_height` 2 | 56 % | 73 % | 64,3 % |
+
+Razlike su unutar šuma, a lead uzorci su mali (osim Libra), pa ostaju zadane vrijednosti. Podjela je jasno bolja od slijepe (64,7 % prema 50 %), ali je daleko od pouzdane. Glavna ocjena je Elvisovo slušanje u playeru. Bolja podjela vjerovatno traži učenje (vlastiti model, `README.md`) ili MVSep (sljedeća faza).
+
+### Stereo (2026-12-10)
+
+`tools/gitare_stereo.py` na batch2 pjesmama. Snimak je širok kad je korelacija L/D < 0,6, panorama ima dva vrha i svaka strana nosi bar 15 % energije gitare.
+
+| Pjesma | Korelacija L/D | Udio lijevo / desno | Široko |
+|---|---|---|---|
+| Atomsko Sklonište - Johnny | 0,22 | 79 / 21 % | da |
+| Hanka Paldum - Voljela sam voljela | 0,30 | 54 / 46 % | da |
+| Parni Valjak - Sve još miriše na nju | 0,19 | 87 / 13 % | ne (desna strana ispod 15 %) |
+| Smak - Profesor | 0,58 | 12 / 88 % | ne |
+| Haris Džinović - Dajte vina hoću lom | 0,61 | 93 / 7 % | ne |
+| Gibonni - Libar | 0,76 | 85 / 15 % | ne |
+| Đurđevdan, Pink Floyd, Queen, Valentino | ≥ 0,95 | – | ne (mono) |
+
+Johnny i Hanka u GP-u imaju samo jednu gitarsku traku, pa se uloge stereo izvora ne mogu mjeriti prema GP-u. Ocjena je samo slušanjem. Parni Valjak je granični slučaj: ako Elvis na snimku čuje dvije gitare lijevo i desno, prag `stereo.min_side_share` se može spustiti na 0,1.
+
+## Note prema GP-u i granice prigušivanja (2026-12-10)
+
+`python -m tools.mjeri_note --note`. Mjeri se F1 nota: početak ±50 ms i ton ±50 centi, bez kraja, samo u dobro poravnatim taktovima, na batch2 pjesmama bez Sinana. „Gitara“ su sve naše note gitare (Lead + Ritam) prema svim GP gitarskim trakama. Za poređenje je dat i pyin (dosadašnji način za Vokal) na gitarskoj traci.
+
+| Pjesma | Gitara F1 | bez oktave | F1 sigurnih | F1 nesigurnih | pyin na gitari F1 |
+|---|---|---|---|---|---|
+| Atomsko Sklonište - Johnny | 8 % | 18 % | 8 % | 2 % | 0 % |
+| Gibonni - Libar | 18 % | 13 % | 17 % | 3 % | 1 % |
+| Hanka Paldum - Voljela sam voljela | 13 % | 17 % | 12 % | 4 % | 0 % |
+| Haris Džinović - Dajte vina hoću lom | 20 % | 14 % | 19 % | 3 % | 0 % |
+| Parni Valjak - Sve još miriše na nju | 8 % | 8 % | 8 % | 1 % | 1 % |
+| Pink Floyd - Wish You Were Here | 18 % | 13 % | 17 % | 2 % | 2 % |
+| Queen - You Don't Fool Me | 6 % | 9 % | 6 % | 0 % | 1 % |
+| Smak - Profesor | 13 % | 16 % | 12 % | 3 % | 3 % |
+| Valentino - Oka tvoja dva | 5 % | 6 % | 5 % | 0 % | 0 % |
+
+Nalazi:
+- **basic-pitch je jedini koji uopšte hvata gitaru:** pyin na gitarskoj traci daje skoro nijednu notu (F1 0–3 %).
+- **Brojke su niske i treba ih čitati oprezno.** GP tab nije transkripcija baš ovog snimka (aranžman, udvostručene gitare, ukrasi), a basic-pitch čuje i alikvote i druge instrumente koji su procurili u gitarsku traku. Mjera zato služi za poređenje verzija, ne kao apsolutna ocjena.
+- **Sigurnost nota radi:** note ispod granice imaju F1 0–4 %, a sigurne 5–19 %. Prigušivanje zato skriva uglavnom pogrešne note.
+- **Lead → GP lead** je slab (0–7 %): podjela griješi oko polovine lead nota (vidi „Podjela gitara“), a GP lead trake su kratke.
+- **Vokal** se mjeri samo tamo gdje GP ima vokalnu traku (Đurđevdan, Queen), pa je uzorak premali za zaključak.
+
+Granica prigušivanja (preciznost nota koje ostaju sigurne / udio prigušenih):
+
+| Granica | Vokal | Gitara |
+|---|---|---|
+| 0,3 | 15 % / 4 % | 15 % / 0 % |
+| 0,4 | 16 % / 24 % | 15 % / 1 % |
+| 0,5 (zadano) | 12 % / 52 % | 15 % / 11 % |
+| 0,6 | 13 % / 68 % | 16 % / 32 % |
+| 0,7 | 16 % / 87 % | 17 % / 54 % |
+
+Odluka:
+- **Gitara (Lead i Ritam):** ostaje 0,5. Prigušuje 11 % nota, a te note su skoro sve pogrešne.
+- **Vokal:** s 0,5 na 0,4 (Elvis prihvatio 2026-12-10). Na 0,5 se priguši polovina nota, a preciznost se ne popravlja.

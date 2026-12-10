@@ -42,7 +42,7 @@ class NoteParams:
     max_gap: float = 0.06
     min_dur: float = 0.08
     follow_pitch: bool = True       # centar note prati medijan (melodija) ili ostaje prva visina (bas)
-    nesigurno: float = 0.5          # player prigušuje notu kojoj je sigurnost c ispod ovoga (samo melodija/vokal)
+    nesigurno: float = 0.4          # player prigušuje notu kojoj je sigurnost c ispod ovoga (samo vokal; Elvis 2026-12-10: 0,5 → 0,4)
 
 
 def _bass_notes() -> NoteParams:
@@ -124,7 +124,7 @@ class StereoParams:
     """Stereo razdvajanje gitara po panorami (tools/gitare_stereo.py): samo kad su gitare lijevo i desno."""
     max_corr: float = 0.6          # korelacija lijevog i desnog kanala ispod ovoga: snimak je širok
     min_peak_gap: float = 0.4      # dva vrha panorame (skala −1 lijevo … 1 desno) bar ovoliko razmaknuta
-    min_side_share: float = 0.15   # svaka strana nosi bar ovoliki udio energije gitare
+    min_side_share: float = 0.1    # svaka strana nosi bar ovoliki udio energije gitare (Elvis 2026-12-10: 0,15 → 0,1)
     n_fft: int = 2048
     hop: int = 512
     steepness: float = 10.0        # strmina meke maske oko granice panorame
