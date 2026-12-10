@@ -499,3 +499,20 @@ def test_uz_word_neispravno_ne_dira_tekst(with_times):
     status, _ = _post(c, "uz/word", {"data": _song_data(c), "sec": 1, "li": 0, "word": 4, "text": "dvije riječi"})
     assert status == 400
     assert (p.training / SONG / TEKST).read_text(encoding="utf-8") == UZ_TEKST
+
+
+def test_uz_izmjene_akordi_txt_jedna_po_jedna(uz, restore, monkeypatch):
+    """Čitanje, provjera i upis akordi.txt idu pod ključem pjesme: dva brza klika ne gube izmjenu."""
+    from desktop import review
+    c, p = uz
+    seen = []
+
+    def fake(text, *args):
+        seen.append(review.chart_lock(p.training / SONG).locked())
+        raise ValueError("stop")
+
+    monkeypatch.setattr(review.uzpjesmu, "move_chord", fake)
+    monkeypatch.setattr(review.uzpjesmu, "rename_word", fake)
+    _post(c, "uz/move", {"data": _song_data(c), "sec": 0, "li": 0, "ci": 1, "word": 2})
+    _post(c, "uz/word", {"data": _song_data(c), "sec": 0, "li": 0, "word": 1, "text": "x"})
+    assert seen == [True, True]

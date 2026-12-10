@@ -4,6 +4,8 @@ Server ne drži stanje: GET čita disk (nacrt iz ground_truth ili kandidat iz pr
 Tako stari i novi pregled na istoj pjesmi ne mogu jedan drugom tiho pregaziti nacrt u memoriji.
 """
 import json
+import threading
+from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -102,16 +104,28 @@ def _uz_text(ref: SongRef, data: dict) -> str:
     return text
 
 
+_CHART_LOCKS: dict[str, threading.Lock] = {}
+_CHART_LOCKS_GUARD = threading.Lock()
+
+
+def chart_lock(song_dir: Path) -> threading.Lock:
+    """Ključ za akordi.txt jedne pjesme: izmjene iz pogleda Uz pjesmu čitaju, provjere i pišu jedna po jedna."""
+    with _CHART_LOCKS_GUARD:
+        return _CHART_LOCKS.setdefault(str(Path(song_dir).resolve()), threading.Lock())
+
+
 def _uz(ref: SongRef, cfg, data: dict, fn, *args) -> dict:
-    new = fn(_uz_text(ref, data), *args)
-    return _merged(apply_chart_text(new, data, ref.folder, ref.paths, cfg))
+    with chart_lock(ref.dir):
+        new = fn(_uz_text(ref, data), *args)
+        return _merged(apply_chart_text(new, data, ref.folder, ref.paths, cfg))
 
 
 def _uz_word(ref: SongRef, cfg, data: dict, sec: int, li: int, word: int, new: str) -> dict:
     """Tekst riječi: prvo provjera (novi akordi.txt), pa tekst.txt i vremena riječi (stari stihovi), pa akordi.txt."""
-    text = uzpjesmu.rename_word(_uz_text(ref, data), sec, li, word, new)
-    rename_in_lyrics(ref.dir, ref.work_dir, data["lines"], sec, li, word, new)
-    return _merged(apply_chart_text(text, data, ref.folder, ref.paths, cfg))
+    with chart_lock(ref.dir):  # rename_in_lyrics uzima svoj ključ (rijeci.json), drugi od ovog
+        text = uzpjesmu.rename_word(_uz_text(ref, data), sec, li, word, new)
+        rename_in_lyrics(ref.dir, ref.work_dir, data["lines"], sec, li, word, new)
+        return _merged(apply_chart_text(text, data, ref.folder, ref.paths, cfg))
 
 
 def _word_time(ref: SongRef, data: dict, sec: int, li: int, word: int, s, e) -> dict:

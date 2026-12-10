@@ -102,6 +102,7 @@
   }
 
   async function moveTo(li: number, ci: number, word: number) {
+    if (busy) return; // drugi pritisak strelice dok prvi još radi: ne šalji izmjenu iz starog stanja
     const l = lines[li];
     if (!canMoveTo(l, ci, word)) { err = "Akord ide samo na slobodnu riječ između susjednih akorada."; return; }
     const res = await run("uz/move", { sec: l.sec, li: l.li, ci, word });
