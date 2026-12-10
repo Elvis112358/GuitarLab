@@ -255,3 +255,75 @@ def test_model_download_waits_for_running_analysis():
     # Novi modeli se ne smiju skidati dok razdvajanje koristi stare (Windows ne da zamijeniti otvoren fajl).
     from desktop.jobs import LANE
     assert LANE["modeli"] == LANE["razdvajanje"] == LANE["analiza"]
+
+
+def _venv(root, name=".venv-sep", basic_pitch=True):
+    (root / name / "Scripts").mkdir(parents=True)
+    (root / name / "Scripts" / "python.exe").write_text("")
+    if basic_pitch:
+        (root / name / "Lib" / "site-packages" / "basic_pitch").mkdir(parents=True)
+    return root / name / "Scripts" / "python.exe"
+
+
+def test_analiza_includes_gitara_step(lib):
+    s, root = lib
+    py = _venv(root)
+    q = resolve(s, f"batch2:{QUEEN}")
+    steps = commands_for("analiza", q, root)
+    assert [n for n, _ in steps] == ["razdvajanje", "gitara", "akordi"]
+    cmd = steps[1][1]
+    assert cmd[0] == str(py) and cmd[1:4] == ["-m", "tools.note_gitare", QUEEN]
+    assert cmd[cmd.index("--training") + 1] == str(root / "training" / "batch2") and cmd[-1] == "--progress"
+
+
+def test_analiza_skips_gitara_without_basic_pitch(lib):
+    s, root = lib
+    _venv(root, basic_pitch=False)
+    q = resolve(s, f"batch2:{QUEEN}")
+    assert [n for n, _ in commands_for("analiza", q, root)] == ["razdvajanje", "akordi"]
+
+
+def test_basic_pitch_ready_layouts(tmp_path):
+    from desktop.jobs import basic_pitch_ready
+
+    py = _venv(tmp_path, basic_pitch=False)
+    assert basic_pitch_ready(py) is False
+    (tmp_path / "py" / "Lib" / "site-packages" / "basic_pitch").mkdir(parents=True)  # ugrađeni Python
+    (tmp_path / "py" / "python.exe").write_text("")
+    assert basic_pitch_ready(tmp_path / "py" / "python.exe") is True
+
+
+def test_gitara_failure_does_not_stop_job(lib):
+    s, root = lib
+    a = resolve(s, f"training:{SMAK}")
+    fail = "import sys\nsys.stderr.write('basic-pitch pao\\n');sys.exit(3)"
+    q = queue(root, {("analiza", a.id): [("gitara", script(fail)), ("akordi", script("open('stigao','w')"))]})
+    try:
+        j = q.submit("analiza", a)
+        assert wait_for(lambda: j.state in ("gotovo", "greska"))
+        assert j.state == "gotovo" and j.error is None
+        assert (root / "stigao").exists()
+    finally:
+        q.shutdown()
+
+
+def test_korisnik_analiza_uses_sep_python_for_gitara(lib, monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    import desktop.modeli
+    from desktop.jobs import make_commands
+
+    s, root = lib
+    py = tmp_path / "py" / "python.exe"
+    py.parent.mkdir()
+    py.write_text("")
+    (tmp_path / "py" / "Lib" / "site-packages" / "basic_pitch").mkdir(parents=True)
+    cfg = tmp_path / "v4.json"
+    cfg.write_text("{}")
+    monkeypatch.setattr(desktop.modeli, "engine_config", lambda d: cfg)
+    rt = SimpleNamespace(korisnik=True, sep_python=lambda: py, models=tmp_path / "modeli")
+    q = resolve(s, f"batch2:{QUEEN}")
+    steps = make_commands(rt)("analiza", q, root)
+    assert [n for n, _ in steps] == ["razdvajanje", "gitara", "akordi"]
+    cmd = steps[1][1]
+    assert cmd[0] == str(py) and cmd[cmd.index("--config") + 1] == str(cfg)

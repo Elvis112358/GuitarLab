@@ -44,6 +44,7 @@ describe("library view", () => {
     expect(jobLabel(job({}))).toBe("Razdvajanje traka");
     expect(jobLabel(job({ step: "becruily_guitar" }))).toBe("Razdvajanje traka: gitara (becruily)");
     expect(jobLabel(job({ command: "akordi", step: "akordi" }))).toBe("Akordi i tempo");
+    expect(jobLabel(job({ command: "gitara", step: "gitara" }))).toBe("Note gitare");
     expect(jobLabel(job({ state: "greska", error: "Nema fajla" }))).toBe("Greška: Nema fajla");
     expect(jobLabel(job({ state: "otkazano" }))).toBe("Otkazano");
   });

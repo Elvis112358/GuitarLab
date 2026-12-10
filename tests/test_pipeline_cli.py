@@ -19,11 +19,12 @@ def _run(*args):
 def test_analyze_stems_matches_golden(synth_stems, golden):
     res = analyze_stems(synth_stems[0], AnalysisConfig())
     engine = res.pop("engine")
-    assert set(res) == set(golden)
+    assert set(res) - set(golden) == {"lead", "nesigurno"}  # novo u fazi 11 B
     for key in ("key", "contour"):
         assert res[key] == golden[key], key
-    # note i bas isti kao zlatni; žica i prag su novi raspored (Viterbi, faza 11 B), zato se porede bez njih
-    pos = ("str", "fret", "gp")
+    # note i bas isti kao zlatni; žica i prag su novi raspored (Viterbi, faza 11 B), a c (sigurnost) je novo polje,
+    # zato se porede bez njih
+    pos = ("str", "fret", "gp", "c")
     def strip(notes):
         return [{k: v for k, v in n.items() if k not in pos} for n in notes]
 
@@ -94,3 +95,28 @@ def test_build_viewer_without_audio_keeps_file_button(tmp_path):
     r = _run("build_viewer.py", str(ROOT / "tests" / "fixtures" / "golden_synth.json"), str(tmp_path / "index.html"))
     assert r.returncode == 0, r.stderr
     assert 'const AUDIO_SRC="";' in (tmp_path / "index.html").read_text(encoding="utf-8")
+
+
+def test_analyze_stems_reads_guitar_notes(synth_stems, tmp_path):
+    gn = tmp_path / "note_gitare.json"
+    gn.write_text(json.dumps({"alat": "basic-pitch", "notes": [[0.5, 0.9, 64, 0.8], [0.5, 0.9, 59, 0.4],
+                                                                [1.0, 1.4, 88, 0.9], [2.0, 2.5, 76, 0.6]]}),
+                  encoding="utf-8")
+    res = analyze_stems(synth_stems[0], AnalysisConfig(), guitar_notes=gn)
+    lead = res["lead"]
+    assert [n["p"] for n in lead] == [59, 64, 76]  # 88 je iznad 22. praga, ispada
+    assert all({"str", "fret", "c"} <= set(n) for n in lead)
+    assert {n["str"] for n in lead[:2]} != {lead[0]["str"]}  # istovremene note na različitim žicama
+    assert lead[1]["c"] == 1.0 and lead[0]["c"] < 1.0
+    assert res["nesigurno"] == {"vokal": 0.5, "lead": 0.5}
+
+
+def test_analyze_stems_without_guitar_notes(synth_stems):
+    res = analyze_stems(synth_stems[0], AnalysisConfig())
+    assert res["lead"] == []
+
+
+def test_vocal_notes_have_confidence(synth_stems):
+    res = analyze_stems(synth_stems[0], AnalysisConfig())
+    assert res["notes"] and all(0 <= n["c"] <= 1 for n in res["notes"])
+    assert all("c" not in n for n in res["bass"])
