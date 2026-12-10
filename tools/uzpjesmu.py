@@ -6,7 +6,7 @@ ValueError s porukom za korisnika i tekst se ne mijenja.
 """
 import re
 
-from engine.chart import _HOLD, _TOKEN, line_kind
+from engine.chart import _HOLD, _TOKEN, ChartError, line_kind, parse_chart
 from engine.evaluate import is_chord_label
 
 BOM = "﻿"
@@ -160,6 +160,24 @@ def _set_chords(ln: _Line, tokens: list[tuple[int, str]], want: list[int | None]
         ln.lines[ln.chord_row - 1] = row
 
 
+def _shape(text: str) -> tuple[list[str], list[list[bool]]]:
+    """Akordi redom (prije spajanja) i oblik pjesme: po dijelu, za svaki red ima li stih."""
+    try:
+        chart = parse_chart(text)
+    except ChartError:
+        raise ValueError("Izmjena bi pokvarila tekst: uradi je u pogledu Tekst") from None
+    labels = [lab for sec in chart.sections for ln in sec.lines for _, lab in ln.chords]
+    return labels, [[ln.lyric is None for ln in sec.lines] for sec in chart.sections]
+
+
+def _guard(old: str, new: str, added: int) -> str:
+    """Izmjena smije promijeniti samo ono što traži: isti redovi i dijelovi, a akorada `added` više (ili manje)."""
+    (a, sa), (b, sb) = _shape(old), _shape(new)
+    if sa != sb or len(b) != len(a) + added or (added == 0 and a != b):
+        raise ValueError("Izmjena bi promijenila akorde ili redove pjesme: uradi je u pogledu Tekst")
+    return new
+
+
 def _words_now(ln: _Line) -> list[int | None]:
     return [word_at(ln.spans, col) for col, _ in ln.tokens]
 
@@ -180,7 +198,7 @@ def move_chord(text: str, sec: int, li: int, ci: int, word: int) -> str:
     tokens = list(ln.tokens)
     tokens[ci] = (col, tokens[ci][1])
     _set_chords(ln, tokens, want)
-    return ln.text()
+    return _guard(text, ln.text(), 0)
 
 
 def delete_chord(text: str, sec: int, li: int, ci: int) -> str:
@@ -191,13 +209,17 @@ def delete_chord(text: str, sec: int, li: int, ci: int) -> str:
     row = (row[:col] + " " * len(tok) + row[col + len(tok):]).rstrip()
     if row.strip():
         ln.lines[ln.chord_row - 1] = row
-    else:
+        out = ln.text()
+    else:  # red bez akorada nestaje; ako bi se stih tako vezao za red akorada iznad, ostaje „-“ (akord se drži)
+        hold = _join(ln.bom, ln.lines[:ln.chord_row - 1] + ["-"] + ln.lines[ln.chord_row:], ln.ends)
         del ln.lines[ln.chord_row - 1]
         del ln.ends[ln.chord_row - 1]
-    out = ln.text()
+        out = ln.text()
     if not any(c for sec in line_rows(out) for c, _ in sec if c and _has_chord(out, c)):
         raise ValueError("Pjesma mora imati bar jedan akord")
-    return out
+    if not row.strip() and _shape(out)[1] != _shape(text)[1]:
+        out = hold
+    return _guard(text, out, -1)
 
 
 def _has_chord(text: str, row: int) -> bool:
@@ -215,7 +237,7 @@ def add_chord(text: str, sec: int, li: int, word: int, label: str) -> str:
     if ln.taken(word):
         raise ValueError("Iznad te riječi već je akord")
     _set_chords(ln, ln.tokens + [(col, label.strip())], _words_now(ln) + [word])
-    return ln.text()
+    return _guard(text, ln.text(), 1)
 
 
 def rename_word(text: str, sec: int, li: int, word: int, new: str) -> str:
@@ -231,10 +253,12 @@ def rename_word(text: str, sec: int, li: int, word: int, new: str) -> str:
     ln.lines[ln.lyric_row - 1] = ln.lyric[:start] + new + ln.lyric[end:]
     ln.spans = word_spans(ln.lines[ln.lyric_row - 1])
     if ln.tokens:
-        tokens = [(col + diff if col > start else col, tok) for col, tok in ln.tokens]
+        # akord u sredini riječi ostaje u riječi (nikad lijevo od njenog početka), akordi iza nje se pomjere
+        tokens = [(col + diff if col >= end else start + min(col - start, max(0, len(new) - 1)) if col > start else col, tok)
+                  for col, tok in ln.tokens]
         if ln.holds:  # red s crticama: samo pomjeri tokene akorada, crtice ostaju na mjestu
             if diff:
                 raise ValueError("Red akorada ima i druge oznake: izmijeni ga u pogledu Tekst")
         else:
             _set_chords(ln, tokens, want)
-    return ln.text()
+    return _guard(text, ln.text(), 0)

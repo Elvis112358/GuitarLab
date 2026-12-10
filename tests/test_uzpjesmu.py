@@ -134,3 +134,26 @@ def test_move_ne_prelazi_drugi_akord():
     with pytest.raises(ValueError, match="Akord ne može preći drugi akord"):
         move_chord(text, 0, 0, 0, 3)  # Am preko C na „jako“
     assert move_chord(text, 0, 0, 0, 1).split("\n")[0] == "   Am C"
+
+
+def test_rename_skracena_rijec_akord_u_sredini_ostaje_u_rijeci():
+    assert rename_word("  Am\nabcdefgh ide\n", 0, 0, 0, "abc") == "  Am\nabc ide\n"
+
+
+def test_rename_skracena_rijec_ne_lijepi_akorde():
+    with pytest.raises(ValueError):
+        rename_word("Am   C\nabcdefgh ide\n", 0, 0, 0, "ab")
+
+
+@pytest.mark.parametrize("text,word,new", [("G\nOj\n", 0, "E"), ("G\nA ti\n", 1, "Ti")])
+def test_rename_stih_ne_postaje_red_akorada(text, word, new):
+    with pytest.raises(ValueError):
+        rename_word(text, 0, 0, word, new)
+
+
+def test_delete_zadnjeg_akorda_u_redu_ne_spaja_redove():
+    text = "Bm   F#\nG\nja te volim\n"
+    out = delete_chord(text, 0, 1, 0)
+    assert line_rows(out) == line_rows(text)
+    assert [lab for s in parse_chart(out).sections for ln in s.lines for _, lab in ln.chords] == ["Bm", "F#"]
+    assert parse_chart(out).sections[0].lines[1].lyric == "ja te volim"
