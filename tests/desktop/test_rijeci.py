@@ -119,3 +119,71 @@ def test_arhiva_se_ne_moze_pisati(tmp_path, monkeypatch):
 
     monkeypatch.setattr(r, "_replace", boom)
     assert word_times(c, k, chart()) is None
+
+
+# --- Pogled „Uz pjesmu“ (plan 2A, Task 3): ručna vremena i ispravljen tekst riječi ---
+import math
+
+import pytest
+
+from desktop.rijeci import rename_in_lyrics, set_word_time, word_key
+from tools.rijeci import ucitaj
+
+
+def test_word_key(tmp_path):
+    c, _ = make(tmp_path)
+    assert word_key(c, chart(), 0, 0, 1) == (0, 1)
+    assert word_key(c, chart(), 1, 0, 1) == (2, 1)
+    assert word_key(c, chart(strofa=("Ja ti volim", "jako jako")), 0, 0, 1) is None
+    assert word_key(c, chart(), 0, 0, 9) is None
+
+
+def test_set_word_time_rucno(tmp_path):
+    c, k = make(tmp_path)
+    set_word_time(c, k, chart(), 0, 0, 1, 0.8, 1.6)
+    lyr = read_lyrics(TEXT)
+    entry = next(x for x in ucitaj(k, lyrics_sha(lyr))["words"] if (x["line"], x["i"]) == (0, 1))
+    assert entry == {"line": 0, "i": 1, "s": 0.8, "e": 1.6, "p": 0.9, "rucno": True}
+    assert word_times(c, k, chart())[0][0][1] == {"s": 0.8, "e": 1.6, "p": 0.9}
+
+
+def test_set_word_time_preko_susjeda(tmp_path):
+    c, k = make(tmp_path)
+    with pytest.raises(ValueError, match="Riječ ne može preći susjednu riječ"):
+        set_word_time(c, k, chart(), 0, 0, 2, 0.9, 2.5)  # počinje prije početka „te“ (1.0)
+    with pytest.raises(ValueError, match="Riječ ne može preći susjednu riječ"):
+        set_word_time(c, k, chart(), 0, 0, 0, 0.0, 1.6)  # završava poslije kraja „te“ (1.5)
+
+
+def test_set_word_time_neispravno(tmp_path):
+    c, k = make(tmp_path)
+    for s, e in ((1.2, 1.2), (math.nan, 1.4), (True, 1.4), (-0.1, 0.4)):
+        with pytest.raises(ValueError):
+            set_word_time(c, k, chart(), 0, 0, 1, s, e)
+
+
+def test_set_word_time_bez_rijeci_json(tmp_path):
+    c, k = make(tmp_path)
+    (k / "rijeci.json").unlink()
+    with pytest.raises(ValueError, match="Pjesma nema vremena riječi"):
+        set_word_time(c, k, chart(), 0, 0, 1, 0.8, 1.4)
+
+
+def test_set_word_time_rijec_bez_para(tmp_path):
+    c, k = make(tmp_path)
+    with pytest.raises(ValueError, match="Ova riječ se razlikuje od teksta poravnanja"):
+        set_word_time(c, k, chart(strofa=("Ja ti volim", "jako jako")), 0, 0, 1, 0.8, 1.4)
+
+
+def test_rename_in_lyrics_cuva_vremena(tmp_path):
+    c, k = make(tmp_path)
+    rename_in_lyrics(c, k, chart(), 0, 0, 1, "ti")
+    assert (c / TEKST).read_text(encoding="utf-8") == "[Strofa]\nJa ti volim\njako jako\n[Refren]\nOj ti\n"
+    assert word_times(c, k, chart(strofa=("Ja ti volim", "jako jako"))) == SAME
+
+
+def test_rename_in_lyrics_bez_teksta_ne_radi_nista(tmp_path):
+    c, k = make(tmp_path)
+    (c / TEKST).unlink()
+    rename_in_lyrics(c, k, chart(), 0, 0, 1, "ti")
+    assert not (c / TEKST).exists()

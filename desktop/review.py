@@ -11,7 +11,7 @@ from starlette.concurrency import run_in_threadpool
 
 from desktop.library import SongRef, resolve
 from desktop.priprema import KANDIDAT
-from desktop.rijeci import word_times
+from desktop.rijeci import rename_in_lyrics, set_word_time, word_times
 from engine.align import transpose_label
 from engine.chart import parse_chart, read_chart
 from engine.evaluate import is_chord_label
@@ -66,8 +66,8 @@ def _routes(ref: SongRef, cfg, body: dict, data: dict) -> dict:
         "uz/delete": lambda: _uz(ref, cfg, data, uzpjesmu.delete_chord, *_ints(body, "sec", "li", "ci")),
         "uz/add": lambda: _uz(ref, cfg, data, uzpjesmu.add_chord, *_ints(body, "sec", "li", "word"),
                               _text_label(body, data)),
-        "uz/word": lambda: _uz(ref, cfg, data, uzpjesmu.rename_word, *_ints(body, "sec", "li", "word"),
-                               _text(body, "text")),
+        "uz/word": lambda: _uz_word(ref, cfg, data, *_ints(body, "sec", "li", "word"), _text(body, "text")),
+        "rijeci/rijec": lambda: _word_time(ref, data, *_ints(body, "sec", "li", "word"), body["s"], body["e"]),
     }
 
 
@@ -105,6 +105,19 @@ def _uz_text(ref: SongRef, data: dict) -> str:
 def _uz(ref: SongRef, cfg, data: dict, fn, *args) -> dict:
     new = fn(_uz_text(ref, data), *args)
     return _merged(apply_chart_text(new, data, ref.folder, ref.paths, cfg))
+
+
+def _uz_word(ref: SongRef, cfg, data: dict, sec: int, li: int, word: int, new: str) -> dict:
+    """Tekst riječi: prvo provjera (novi akordi.txt), pa tekst.txt i vremena riječi (stari stihovi), pa akordi.txt."""
+    text = uzpjesmu.rename_word(_uz_text(ref, data), sec, li, word, new)
+    rename_in_lyrics(ref.dir, ref.work_dir, data["lines"], sec, li, word, new)
+    return _merged(apply_chart_text(text, data, ref.folder, ref.paths, cfg))
+
+
+def _word_time(ref: SongRef, data: dict, sec: int, li: int, word: int, s, e) -> dict:
+    """Početak riječi pomjeren rukom; podaci editora se ne mijenjaju, samo vremena riječi."""
+    set_word_time(ref.dir, ref.work_dir, data.get("lines") or [], sec, li, word, s, e)
+    return {"words": word_times(ref.dir, ref.work_dir, data.get("lines")), "words_notice": poruka(ref.work_dir)}
 
 
 def with_words(ref: SongRef, out: dict) -> dict:

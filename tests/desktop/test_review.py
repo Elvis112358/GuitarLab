@@ -452,3 +452,50 @@ def test_review_get_ima_words(uz):
         (p.training / SONG / TEKST).unlink()
         (p.work / SONG / "rijeci.json").unlink()
         c.post(f"{BASE}/chart", json={"data": _song_data(c), "text": UZ_CHART})
+
+
+UZ_TEKST = "prvi red teksta i jos dvije\ndrugi red teksta i jos dvije\n"
+
+
+@pytest.fixture
+def with_times(uz, restore):
+    from tools.groundtruth import TEKST
+    from tools.rijeci import spremi
+    from tools.tekst_pjesme import lyrics_sha, read_lyrics
+    c, p = uz
+    (p.training / SONG / TEKST).write_text(UZ_TEKST, encoding="utf-8")
+    words = [{"line": li, "i": i, "s": 10.0 * li + i, "e": 10.0 * li + i + 0.5, "p": 0.9}
+             for li in range(2) for i in range(6)]
+    spremi(p.work / SONG, {"tekst_sha": lyrics_sha(read_lyrics(UZ_TEKST)), "words": words})
+    yield c, p
+    (p.training / SONG / TEKST).unlink()
+    (p.work / SONG / "rijeci.json").unlink()
+
+
+def test_rijeci_rijec_ruta(with_times):
+    c, _ = with_times
+    status, body = _post(c, "rijeci/rijec", {"data": _song_data(c), "sec": 0, "li": 0, "word": 1, "s": 0.95, "e": 1.5})
+    assert status == 200, body
+    assert body["words"][0][0][1] == {"s": 0.95, "e": 1.5, "p": 0.9} and "words_notice" in body
+    status, body = _post(c, "rijeci/rijec", {"data": _song_data(c), "sec": 0, "li": 0, "word": 1, "s": -1, "e": 1.5})
+    assert status == 400
+    status, body = _post(c, "rijeci/rijec", {"data": _song_data(c), "sec": 0, "li": 0, "word": 1, "s": "1", "e": 1.5})
+    assert status == 400
+
+
+def test_uz_word_cuva_vremena(with_times):
+    from tools.groundtruth import TEKST
+    c, p = with_times
+    before = c.get(BASE).json()["words"]
+    status, body = _post(c, "uz/word", {"data": _song_data(c), "sec": 1, "li": 0, "word": 4, "text": "još"})
+    assert status == 200, body
+    assert body["words"] == before
+    assert (p.training / SONG / TEKST).read_text(encoding="utf-8").split("\n")[1] == "drugi red teksta i još dvije"
+
+
+def test_uz_word_neispravno_ne_dira_tekst(with_times):
+    from tools.groundtruth import TEKST
+    c, p = with_times
+    status, _ = _post(c, "uz/word", {"data": _song_data(c), "sec": 1, "li": 0, "word": 4, "text": "dvije riječi"})
+    assert status == 400
+    assert (p.training / SONG / TEKST).read_text(encoding="utf-8") == UZ_TEKST

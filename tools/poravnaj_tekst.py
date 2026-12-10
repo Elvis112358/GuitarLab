@@ -18,7 +18,7 @@ from pathlib import Path
 
 import numpy as np
 
-from tools.rijeci import RIJECI, NeispravnaVremena, los_unosi, spremi, struktura_ok
+from tools.rijeci import RIJECI, NeispravnaVremena, los_unosi, spremi, struktura_ok, ucitaj
 from tools.tekst_pjesme import Lyrics, lyrics_sha, norm_word, read_lyrics
 
 SR = 16000
@@ -142,6 +142,13 @@ def align_song(lyrics: Lyrics, vocal: Path, model_name: str = "medium", lang: st
             "words": words, "ponovo": again}
 
 
+def keep_manual(new: list[dict], old: list[dict]) -> list[dict]:
+    """Riječi postavljene rukom (`rucno: true`, pogled „Uz pjesmu“) zamijene nova vremena iste riječi."""
+    manual = {(x["line"], x["i"]): x for x in old if x.get("rucno") is True}
+    out = [manual.pop((x["line"], x["i"]), x) for x in new]
+    return sorted(out + list(manual.values()), key=lambda x: (x["line"], x["i"]))
+
+
 def is_current(path: Path, lyrics: Lyrics, model_name: str) -> bool:
     try:
         d = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -177,7 +184,10 @@ def main(argv=None) -> int:
             progress("rijeci", 1.0)
             print(out)
             return 0
+        old = ucitaj(out.parent, lyrics_sha(lyrics))  # oštećen fajl: popravka iz arhive, da ručna vremena ostanu
         data = align_song(lyrics, vocal_path(a.work / a.song), a.model, a.jezik, progress)
+        if old is not None and old.get("tekst_sha") == data["tekst_sha"]:
+            data["words"] = keep_manual(data["words"], old["words"])
         spremi(out.parent, data)  # NeispravnaVremena je ValueError: ništa se ne upiše
     except (ValueError, FileNotFoundError) as e:
         print(f"Greška: {e}", file=sys.stderr)

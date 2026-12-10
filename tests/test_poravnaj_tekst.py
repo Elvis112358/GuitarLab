@@ -127,3 +127,27 @@ def test_main_odbije_neispravan_izlaz(tmp_path, monkeypatch, capsys):
     assert pt.main(args) == 1
     assert "Greška" in capsys.readouterr().err
     assert (work / "rijeci.json").read_text(encoding="utf-8") == old
+
+
+def test_main_cuva_rucno(tmp_path, monkeypatch):
+    lyr, work, args = _song(tmp_path)
+    rucno = {"line": 1, "i": 0, "s": 4.0, "e": 4.4, "p": 0.9, "rucno": True}
+    old = {**_data(lyr), "model": "small", "words": [{"line": 0, "i": 0, "s": 0.5, "e": 0.9, "p": 0.8}, rucno]}
+    (work / "rijeci.json").write_text(json.dumps(old), encoding="utf-8")
+    new_words = [{"line": 0, "i": 0, "s": 1.0, "e": 1.5, "p": 0.9}, {"line": 1, "i": 0, "s": 3.0, "e": 3.5, "p": 0.9},
+                 {"line": 1, "i": 1, "s": 5.0, "e": 5.5, "p": 0.9}]
+    monkeypatch.setattr(pt, "vocal_path", lambda w: w / "vocals.wav")
+    monkeypatch.setattr(pt, "align_song", lambda *a, **k: {**_data(lyr), "words": [dict(x) for x in new_words]})
+    assert pt.main(args) == 0
+    words = json.loads((work / "rijeci.json").read_text(encoding="utf-8"))["words"]
+    assert words == [new_words[0], rucno, new_words[2]]
+
+
+def test_main_ne_uzima_rucno_za_drugi_tekst(tmp_path, monkeypatch):
+    lyr, work, args = _song(tmp_path)
+    old = {**_data(lyr), "tekst_sha": "drugi", "words": [{"line": 0, "i": 0, "s": 9.0, "e": 9.5, "p": 1.0, "rucno": True}]}
+    (work / "rijeci.json").write_text(json.dumps(old), encoding="utf-8")
+    monkeypatch.setattr(pt, "vocal_path", lambda w: w / "vocals.wav")
+    monkeypatch.setattr(pt, "align_song", lambda *a, **k: _data(lyr))
+    assert pt.main(args) == 0
+    assert json.loads((work / "rijeci.json").read_text(encoding="utf-8")) == _data(lyr)
