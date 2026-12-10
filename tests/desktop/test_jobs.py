@@ -270,8 +270,8 @@ def test_analiza_includes_gitara_step(lib):
     py = _venv(root)
     q = resolve(s, f"batch2:{QUEEN}")
     steps = commands_for("analiza", q, root)
-    assert [n for n, _ in steps] == ["razdvajanje", "gitara", "akordi"]
-    cmd = steps[1][1]
+    assert [n for n, _ in steps] == ["razdvajanje", "stereo", "gitara", "akordi"]
+    cmd = steps[2][1]
     assert cmd[0] == str(py) and cmd[1:4] == ["-m", "tools.note_gitare", QUEEN]
     assert cmd[cmd.index("--training") + 1] == str(root / "training" / "batch2") and cmd[-1] == "--progress"
 
@@ -280,7 +280,7 @@ def test_analiza_skips_gitara_without_basic_pitch(lib):
     s, root = lib
     _venv(root, basic_pitch=False)
     q = resolve(s, f"batch2:{QUEEN}")
-    assert [n for n, _ in commands_for("analiza", q, root)] == ["razdvajanje", "akordi"]
+    assert [n for n, _ in commands_for("analiza", q, root)] == ["razdvajanje", "akordi"]  # ni stereo bez nota
 
 
 def test_basic_pitch_ready_layouts(tmp_path):
@@ -327,3 +327,17 @@ def test_korisnik_analiza_uses_sep_python_for_gitara(lib, monkeypatch, tmp_path)
     assert [n for n, _ in steps] == ["razdvajanje", "gitara", "akordi"]
     cmd = steps[1][1]
     assert cmd[0] == str(py) and cmd[cmd.index("--config") + 1] == str(cfg)
+
+
+def test_analiza_admin_has_stereo_step_before_gitara(lib):
+    import sys
+
+    from desktop.jobs import OPTIONAL_STEPS
+
+    s, root = lib
+    _venv(root)
+    q = resolve(s, f"batch2:{QUEEN}")
+    steps = dict(commands_for("analiza", q, root))
+    cmd = steps["stereo"]
+    assert cmd[0] == sys.executable and cmd[1:4] == ["-m", "tools.gitare_stereo", QUEEN] and cmd[-1] == "--progress"
+    assert "stereo" in OPTIONAL_STEPS

@@ -7,6 +7,7 @@ računar preskoči korak i analiza ide dalje.
     python -m tools.note_gitare "Gibonni - Libar" --training training/batch2 --work work/batch2 [--config c.json] [--progress]
 
 --progress ispisuje JSON redove {"korak": "gitara", "gotovo": 0..1} za program za računar (desktop/jobs.py).
+Izlaz: {"trake": {"guitar": [[s, e, p, a], ...], "guitar_a": ..., "guitar_b": ...}}; stereo trake samo kad postoje.
 """
 import argparse
 import dataclasses
@@ -18,6 +19,7 @@ from pathlib import Path
 from engine.config import GuitarNoteParams, load_config
 
 NO_BASIC_PITCH = 3
+STEREO = ("guitar_a", "guitar_b")  # lijeva i desna gitara
 
 
 def guitar_path(work_dir: Path) -> Path | None:
@@ -75,18 +77,22 @@ def main(argv=None) -> int:
         print(f"Greška: {e}", file=sys.stderr)
         return 1
     progress(0.0)
-    try:
-        raw = transcribe(wav, p)
-    except ImportError:
-        print("basic-pitch nije instaliran (treba u .venv-sep), note gitare se preskaču.", file=sys.stderr)
-        return NO_BASIC_PITCH
-    raw.sort(key=lambda n: (n["s"], n["p"]))
+    # cijela gitara, pa stereo gitare kad postoje (tools/gitare_stereo.py)
+    wavs = [wav] + [f for n in STEREO if (f := wav.parent / f"{n}.wav").is_file()]
+    trake = {}
+    for k, f in enumerate(wavs):
+        try:
+            raw = transcribe(f, p)
+        except ImportError:
+            print("basic-pitch nije instaliran (treba u .venv-sep), note gitare se preskaču.", file=sys.stderr)
+            return NO_BASIC_PITCH
+        raw.sort(key=lambda n: (n["s"], n["p"]))
+        trake[f.stem] = [[round(n["s"], 3), round(n["e"], 3), n["p"], round(n["a"], 3)] for n in raw]
+        progress(round((k + 1) / len(wavs), 3))
     out = work_dir / "note_gitare.json"
-    data = {"alat": "basic-pitch", "verzija": _version(), "model": "onnx", "traka": wav.relative_to(work_dir).as_posix(),
-            "params": dataclasses.asdict(p),
-            "notes": [[round(n["s"], 3), round(n["e"], 3), n["p"], round(n["a"], 3)] for n in raw]}
+    data = {"alat": "basic-pitch", "verzija": _version(), "model": "onnx",
+            "mapa": wav.parent.relative_to(work_dir).as_posix(), "params": dataclasses.asdict(p), "trake": trake}
     out.write_text(json.dumps(data), encoding="utf-8")
-    progress(1.0)
     print(out)
     return 0
 

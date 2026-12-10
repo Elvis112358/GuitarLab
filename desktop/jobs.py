@@ -26,8 +26,8 @@ KINDS = ("razdvajanje", "analiza", "priprema")
 SYSTEM_KINDS = ("modeli", "program")  # preuzimanja korisničke verzije, nisu vezana za pjesmu
 # modeli u teškoj traci: ne mijenjaju se dok razdvajanje ili analiza koriste stare fajlove
 LANE = {"razdvajanje": "teski", "analiza": "teski", "priprema": "laki", "modeli": "teski", "program": "laki"}
-# korak koji smije pasti: greška ide u log, a posao nastavlja (note gitare su dodatak, akordi su glavni)
-OPTIONAL_STEPS = {"gitara"}
+# korak koji smije pasti: greška ide u log, a posao nastavlja (stereo i note gitare su dodatak, akordi su glavni)
+OPTIONAL_STEPS = {"stereo", "gitara"}
 log = logging.getLogger(__name__)
 
 
@@ -58,7 +58,10 @@ def commands_for(kind: str, ref: SongRef, root: Path) -> list[tuple[str, list[st
     if kind == "analiza":
         chords = ("akordi", [sys.executable, "-m", "engine", "analyze-stems", str(ref.work_dir / STEMS)])
         guitar = _guitar(split[1][0], ref)
-        return ([] if stems_ready(ref.work_dir) else [split]) + guitar + [chords]
+        # admin: stereo gitare (lijevo, desno) prije nota, samo kad se note gitare računaju; korisnik ga nema
+        stereo = [("stereo", [sys.executable, "-m", "tools.gitare_stereo", ref.folder, "--training", str(src.training),
+                              "--work", str(src.work), "--progress"])] if guitar else []
+        return ([] if stems_ready(ref.work_dir) else [split]) + stereo + guitar + [chords]
     if kind == "priprema":
         prep = [sys.executable, "-m", "desktop.priprema", ref.folder, "--training", str(src.training),
                 "--work", str(src.work), "--gt", str(src.gt)]

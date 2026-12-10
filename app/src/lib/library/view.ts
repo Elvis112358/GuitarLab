@@ -23,7 +23,7 @@ export function groupBySource(songs: SongState[], query: string, order: "naziv" 
   return groups;
 }
 
-const COMMAND: Record<string, string> = { razdvajanje: "Razdvajanje traka", akordi: "Akordi i tempo", gitara: "Note gitare", priprema: "Priprema pregleda", trake: "Trake za tekst", rijeci: "Vremena riječi" };
+const COMMAND: Record<string, string> = { razdvajanje: "Razdvajanje traka", akordi: "Akordi i tempo", stereo: "Stereo gitare", gitara: "Note gitare", priprema: "Priprema pregleda", trake: "Trake za tekst", rijeci: "Vremena riječi" };
 const STEP: Record<string, string> = {
   demucs6s: "Demucs", becruily_guitar: "gitara (becruily)", becruily_demucs6s: "ostatak (Demucs)", spremanje: "spremanje", whisper: "učitavam Whisper", rijeci: "riječi",
 };
