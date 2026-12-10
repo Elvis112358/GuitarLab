@@ -11,11 +11,16 @@ from starlette.concurrency import run_in_threadpool
 
 from desktop.library import SongRef, resolve
 from desktop.priprema import KANDIDAT
-from engine.chart import read_chart
+from desktop.rijeci import word_times
+from engine.align import transpose_label
+from engine.chart import parse_chart, read_chart
+from engine.evaluate import is_chord_label
 from tools.groundtruth import (MAX_CHART_TEXT, apply_chart_text, archive_file, boundary_proposal, change_chord,
                                chart_lines, check_chart_text, editor_text, load_draft, reload_chart,
                                save_ground_truth, solo_proposal, transpose_chart, vocal_suggestions)
+from tools import uzpjesmu
 from tools.lyricfill import fill_lyrics
+from tools.rijeci import poruka
 from tools.tekst_akordi import has_chord_rows
 from tools.tekst_pjesme import read_lyrics
 
@@ -56,7 +61,57 @@ def _routes(ref: SongRef, cfg, body: dict, data: dict) -> dict:
         "chart/check": lambda: check_chart_text(_text(body, "text"), data),
         "chart": lambda: _merged(apply_chart_text(_text(body, "text"), data, song, p, cfg)),
         "save": lambda: _save(ref, data, bool(body.get("confirm"))),
+        # pogled „Uz pjesmu“: akord iznad riječi i tekst riječi, adresa kao u data["lines"]
+        "uz/move": lambda: _uz(ref, cfg, data, uzpjesmu.move_chord, *_ints(body, "sec", "li", "ci", "word")),
+        "uz/delete": lambda: _uz(ref, cfg, data, uzpjesmu.delete_chord, *_ints(body, "sec", "li", "ci")),
+        "uz/add": lambda: _uz(ref, cfg, data, uzpjesmu.add_chord, *_ints(body, "sec", "li", "word"),
+                              _text_label(body, data)),
+        "uz/word": lambda: _uz(ref, cfg, data, uzpjesmu.rename_word, *_ints(body, "sec", "li", "word"),
+                               _text(body, "text")),
     }
+
+
+def _ints(body: dict, *keys: str) -> list[int]:
+    out = []
+    for k in keys:
+        v = body[k]
+        if isinstance(v, bool) or not isinstance(v, int):
+            raise TypeError(f"{k} mora biti cijeli broj")
+        out.append(v)
+    return out
+
+
+def _text_label(body: dict, data: dict) -> str:
+    """Oznaka sa stranice (tonalitet snimka) u tonalitetu teksta, kao ruta chord."""
+    label = body["label"]
+    if not isinstance(label, str) or label in ("N", "X") or not is_chord_label(label):
+        raise ValueError(f"Nepoznat akord: '{label}'")
+    return transpose_label(label, -data.get("transpose", 0))
+
+
+def _uz_text(ref: SongRef, data: dict) -> str:
+    """akordi.txt s diska, samo kad odgovara podacima stranice: inače adrese dio/red/akord/riječ ne vrijede."""
+    if data.get("deleted"):
+        raise ValueError("Na traci su obrisani akordi koji još nisu u tekstu: u pogledu Tekst klikni Primijeni")
+    text = (ref.dir / "akordi.txt").read_text(encoding="utf-8-sig")
+    chart = parse_chart(text)
+    t = data.get("transpose", 0)
+    have = [c["c"] for c in data["chords"] if c["c"] != "X"]
+    if chart_lines(chart, t) != data.get("lines") or [transpose_label(c.label, t % 12) for c in chart.chords] != have:
+        raise ValueError("Tekst na disku se razlikuje od editora: osvježi editor")
+    return text
+
+
+def _uz(ref: SongRef, cfg, data: dict, fn, *args) -> dict:
+    new = fn(_uz_text(ref, data), *args)
+    return _merged(apply_chart_text(new, data, ref.folder, ref.paths, cfg))
+
+
+def with_words(ref: SongRef, out: dict) -> dict:
+    """Vremena riječi uz stihove (rijeci.json preko tools/rijeci.py) i poruka o popravci, kao u playeru."""
+    out["words"] = word_times(ref.dir, ref.work_dir, out.get("lines"))
+    out["words_notice"] = poruka(ref.work_dir)
+    return out
 
 
 def _transpose(ref: SongRef, data: dict, shift) -> dict:
@@ -118,7 +173,7 @@ def make_router(app_state) -> APIRouter:
             raise HTTPException(400, str(e))
         if data is None:
             return JSONResponse({"error": "Pregled nije pripremljen", "priprema": True}, status_code=409)
-        return data
+        return with_words(ref, data)
 
     @router.post("/{route:path}")
     async def post(song_id: str, route: str, request: Request):
@@ -147,7 +202,8 @@ def make_router(app_state) -> APIRouter:
             handler = _routes(ref, app_state.cfg, body, data).get(route)
             if handler is None:
                 raise HTTPException(404, "Nema te adrese")
-            return handler()
+            out = handler()
+            return with_words(ref, out) if isinstance(out, dict) and "lines" in out else out
         except (ValueError, FileNotFoundError, KeyError, TypeError) as e:
             raise HTTPException(400, str(e))
 

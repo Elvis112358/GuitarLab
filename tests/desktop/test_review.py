@@ -327,3 +327,128 @@ def test_slow_review_post_does_not_block_server(server, monkeypatch):
     t.join()
     assert waited < 0.8
 
+
+
+# --- Pogled „Uz pjesmu“ (plan 2A, Task 2): rute za akord i riječ, vremena riječi u podacima editora ---
+
+UZ_CHART = ("[Strofa 1]\nBm   F#   E   D\nprvi red teksta i jos dvije\n\n"
+            "[Strofa 2]\nBm   F#   E   D\ndrugi red teksta i jos dvije\n")
+
+
+def _uz_server(root):
+    p, _ = make_song(root, chart=UZ_CHART)
+    s = Settings([Source("training", "Trening", p.training, p.work, p.gt)], None)
+    assert priprema.main([SONG, "--training", str(p.training), "--work", str(p.work), "--gt", str(p.gt)]) == 0
+    return p, s
+
+
+@pytest.fixture(scope="module")
+def uz(tmp_path_factory):
+    p, s = _uz_server(tmp_path_factory.mktemp("uz"))
+    with make_client(s, dist=p.training / "nema") as c:
+        yield c, p
+
+
+def _real(data):
+    return [ch["c"] for ch in data["chords"] if ch["c"] != "X"]
+
+
+def _chart_rows(p):
+    return (p.training / SONG / "akordi.txt").read_text(encoding="utf-8").split("\n")
+
+
+@pytest.fixture
+def restore(uz):
+    _, p = uz
+    chart = p.training / SONG / "akordi.txt"
+    before = chart.read_text(encoding="utf-8")
+    yield
+    chart.write_text(before, encoding="utf-8")
+
+
+def test_uz_move_isto_kao_pogled_tekst(uz, restore):
+    c, p = uz
+    data = _song_data(c)
+    status, body = _post(c, "uz/move", {"data": data, "sec": 0, "li": 0, "ci": 3, "word": 3})
+    assert status == 200, body
+    assert _chart_rows(p)[1] == "Bm   F#   E     D"
+    assert _real(body) == _real(data) and body["summary"]["zadrzano"] == len(_real(data))
+    assert body["lines"][0]["lines"][0]["chords"][3] == [16, "D"]
+
+
+def test_uz_delete(uz, restore):
+    c, p = uz
+    data = _song_data(c)
+    status, body = _post(c, "uz/delete", {"data": data, "sec": 0, "li": 0, "ci": 3})
+    assert status == 200, body
+    assert _chart_rows(p)[1] == "Bm   F#   E"
+    assert len(_real(body)) == len(_real(data)) - 1
+    ch = body["chords"]
+    assert all(abs(a["e"] - b["s"]) < 1e-6 for a, b in zip(ch, ch[1:]))  # bez rupe: susjed preuzme vrijeme obrisanog
+
+
+def test_uz_word(uz, restore):
+    c, p = uz
+    status, body = _post(c, "uz/word", {"data": _song_data(c), "sec": 1, "li": 0, "word": 4, "text": "još"})
+    assert status == 200, body
+    assert _chart_rows(p)[6] == "drugi red teksta i još dvije"
+    assert body["lines"][1]["lines"][0]["lyric"] == "drugi red teksta i još dvije"
+
+
+def test_uz_greska_400(uz, restore):
+    c, p = uz
+    before = _chart_rows(p)
+    status, body = _post(c, "uz/move", {"data": _song_data(c), "sec": 0, "li": 0, "ci": 3, "word": 0})
+    assert status == 400 and "Iznad te riječi već je akord" in body["error"]
+    assert _chart_rows(p) == before
+
+
+def test_uz_bool_odbijen(uz, restore):
+    c, _ = uz
+    status, _ = _post(c, "uz/delete", {"data": _song_data(c), "sec": True, "li": 0, "ci": 0})
+    assert status == 400
+    status, _ = _post(c, "uz/add", {"data": _song_data(c), "sec": 0, "li": 0, "word": 4, "label": 7})
+    assert status == 400
+
+
+def test_uz_odbija_neuskladjen_tekst(uz, restore):
+    c, _ = uz
+    data = _song_data(c)
+    data["lines"][0]["lines"][0]["lyric"] = "stari tekst sa stranice"
+    status, body = _post(c, "uz/move", {"data": data, "sec": 0, "li": 0, "ci": 3, "word": 3})
+    assert status == 400 and "osvježi" in body["error"]
+
+
+def test_uz_add_u_tonalitetu_teksta(tmp_path):
+    p, s = _uz_server(tmp_path)
+    with make_client(s, dist=tmp_path / "nema") as c:
+        status, body = _post(c, "chart/transpose", {"data": _song_data(c), "shift": 2})
+        assert status == 200 and body["transpose"] == -2
+        data = _song_data(c)
+        status, body = _post(c, "uz/add", {"data": data, "sec": 0, "li": 0, "word": 4, "label": "A"})
+        assert status == 200, body
+        assert _chart_rows(p)[1].split()[-2:] == ["E", "B"]  # A na snimku je B u tekstu (tekst je 2 polutona više)
+        assert body["summary"]["dodano"] == 1 and "A" in _real(body)
+
+
+def test_review_get_ima_words(uz):
+    c, p = uz
+    data = c.get(BASE).json()
+    assert data["words"] is None and data["words_notice"] is None
+    from tools.groundtruth import TEKST
+    from tools.rijeci import spremi
+    from tools.tekst_pjesme import lyrics_sha, read_lyrics
+    text = "prvi red teksta i jos dvije\ndrugi red teksta i jos dvije\n"
+    (p.training / SONG / TEKST).write_text(text, encoding="utf-8")
+    spremi(p.work / SONG, {"tekst_sha": lyrics_sha(read_lyrics(text)),
+                           "words": [{"line": 0, "i": 1, "s": 1.0, "e": 1.4, "p": 0.9}]})
+    try:
+        data = c.get(BASE).json()
+        assert data["words"][0][0][1] == {"s": 1.0, "e": 1.4, "p": 0.9}
+        assert data["words"][1][0] == [None] * 6
+        status, body = _post(c, "uz/delete", {"data": _song_data(c), "sec": 1, "li": 0, "ci": 3})
+        assert status == 200 and body["words"][0][0][1]["s"] == 1.0 and "words_notice" in body
+    finally:
+        (p.training / SONG / TEKST).unlink()
+        (p.work / SONG / "rijeci.json").unlink()
+        c.post(f"{BASE}/chart", json={"data": _song_data(c), "text": UZ_CHART})
