@@ -398,7 +398,7 @@ def test_uz_word(uz, restore):
 def test_uz_greska_400(uz, restore):
     c, p = uz
     before = _chart_rows(p)
-    status, body = _post(c, "uz/move", {"data": _song_data(c), "sec": 0, "li": 0, "ci": 3, "word": 0})
+    status, body = _post(c, "uz/move", {"data": _song_data(c), "sec": 0, "li": 0, "ci": 1, "word": 0})
     assert status == 400 and "Iznad te riječi već je akord" in body["error"]
     assert _chart_rows(p) == before
 
