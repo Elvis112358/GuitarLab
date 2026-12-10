@@ -20,17 +20,38 @@ describe("tekst uz akorde", () => {
   it("akordi dobijaju tokene svog dijela redom; X se preskače", () => {
     const d = data([ch("X", 0, 1, -1), ch("Am", 1, 2, 0), ch("C", 2, 3, 0), ch("G", 3, 4, 0), ch("F", 4, 5, 1), ch("E", 5, 6, 1)]);
     const m = tokenMap(d);
-    expect(m.get(1)).toEqual({ line: [0, 0], k: 0 });
-    expect(m.get(3)).toEqual({ line: [0, 1], k: 0 });
-    expect(m.get(5)).toEqual({ line: [1, 0], k: 1 });
+    expect(m.get(1)).toEqual([{ line: [0, 0], k: 0 }]);
+    expect(m.get(3)).toEqual([{ line: [0, 1], k: 0 }]);
+    expect(m.get(5)).toEqual([{ line: [1, 0], k: 1 }]);
     expect(m.has(0)).toBe(false);
+  });
+
+  it("isti uzastopni akordi su jedan akord na traci (kao _merge): preko redova i dijelova", () => {
+    const d = data([ch("Bm", 0, 1, 0), ch("F#", 1, 3, 0), ch("Bm", 3, 5, 0), ch("A", 5, 6, 1)]);
+    d.lines = [
+      { name: "S", lines: [{ chords: [[0, "Bm"], [8, "F#"]], lyric: "ja te volim" }, { chords: [[0, "F#"], [8, "Bm"]], lyric: "ti me ne" }] },
+      { name: "R", lines: [{ chords: [[0, "Bm"], [5, "A"]], lyric: "novi dio" }] },
+    ];
+    const m = tokenMap(d);
+    expect(m.get(0)).toEqual([{ line: [0, 0], k: 0 }]);
+    expect(m.get(1)).toEqual([{ line: [0, 0], k: 1 }, { line: [0, 1], k: 0 }]);
+    expect(m.get(2)).toEqual([{ line: [0, 1], k: 1 }, { line: [1, 0], k: 0 }]);
+    expect(m.get(3)).toEqual([{ line: [1, 0], k: 1 }]);
+  });
+
+  it("takt koji ponavlja akord je isti akord", () => {
+    const d = data([ch("X", 0, 1, -1), ch("Am", 1, 3, 0), ch("F#", 3, 4, 0)]);
+    d.lines = [{ name: "Intro", lines: [{ chords: [[2, "Am"], [7, "Am"], [12, "F#"]], lyric: null }] }];
+    const m = tokenMap(d);
+    expect(m.get(1)).toEqual([{ line: [0, 0], k: 0 }, { line: [0, 0], k: 1 }]);
+    expect(m.get(2)).toEqual([{ line: [0, 0], k: 2 }]);
   });
 
   it("dio s izbrisanim akordom mapira redom koliko ima; akord van teksta nema token", () => {
     const d = data([ch("Am", 0, 1, 0), ch("G", 1, 2, 0), ch("F", 2, 3, 1), ch("E", 3, 4, 1), ch("E", 4, 5, 1), ch("D", 5, 6, 7)]);
     const m = tokenMap(d);
-    expect(m.get(1)).toEqual({ line: [0, 0], k: 1 });
-    expect(m.get(3)).toEqual({ line: [1, 0], k: 1 });
+    expect(m.get(1)).toEqual([{ line: [0, 0], k: 1 }]);
+    expect(m.get(3)).toEqual([{ line: [1, 0], k: 1 }]);
     expect(m.has(4)).toBe(false);
     expect(m.has(5)).toBe(false);
   });
@@ -214,5 +235,16 @@ describe("tekst uz pjesmu: i podaci editora", () => {
     const d = data([ch("Am", 1, 2, 0), ch("C", 2, 3, 0), ch("G", 3, 4, 0), ch("F", 4, 5, 1), ch("E", 5, 6, 1)]);
     const slim = { chords: d.chords, lines: d.lines, words: null };
     expect(timedLines(slim).map((l) => l.words.length)).toEqual(timedLines(d).map((l) => l.words.length));
+  });
+});
+
+describe("timedLines sa spojenim akordom", () => {
+  it("nastavak spojenog akorda nosi isti akord, ali nije sidro vremena", () => {
+    const ls = timedLines(pd([{ name: "S", lines: [L("ja te volim", [[0, "Bm"], [6, "F#"]]), L("ti me ne", [[0, "F#"], [6, "Bm"]])] }],
+      [ch("Bm", 10, 12, 0), ch("F#", 12, 16, 0), ch("Bm", 16, 18, 0)]));
+    expect(ls[1].chords.map((c) => [c.chord, c.cont])).toEqual([[1, true], [2, false]]);
+    expect(ls[0].chords.map((c) => c.cont)).toEqual([false, false]);
+    expect(ls[1].words[0].s).toBeGreaterThanOrEqual(ls[0].words[2].s); // „ti“ nije usidren na početak F# (12 s)
+    expect(ls[1].words[2].s).toBe(16);
   });
 });

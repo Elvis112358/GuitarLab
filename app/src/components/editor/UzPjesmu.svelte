@@ -7,7 +7,7 @@
   import type { ReviewData, PlayerData } from "../../lib/types";
   import { currentLine, currentWord, lineLabel, playingChord, seekTarget, timedLines, type TimedLine } from "../../lib/player/lyrics";
   import { noticeIcon, noticeText } from "../../lib/player/poruka";
-  import { canMoveTo, chordAbove, chordOptions, neighborWord, nudgeStart } from "../../lib/review/uzpjesmu";
+  import { canMoveTo, chordAbove, chordOptions, neighborWord, nudgeStart, startAt } from "../../lib/review/uzpjesmu";
   import * as GL from "../../lib/review/timeline";
   import Tip from "../Tip.svelte";
 
@@ -92,9 +92,10 @@
 
   /** Poslije pomjeranja ili dodavanja: akord počinje s riječi (kad riječ ima pravo vrijeme) i potvrđen je. */
   function alignTo(li: number, word: number) {
-    const l = lines[li], c = l?.chords.find((x) => x.word === word), w = l?.words[word];
+    const l = lines[li], c = l?.chords.find((x) => x.word === word);
     if (!c || c.chord === null) return;
-    if (w && !w.est && !GL.setBoundary(data.chords, c.chord, w.s))
+    const at = startAt(l, word); // nastavak spojenog akorda ili riječ bez vremena: početak na traci ostaje
+    if (at && !GL.setBoundary(data.chords, at.chord, at.s))
       store.say("Akord je pomjeren u tekstu, a početak na traci je ostao: riječ je preblizu susjednom akordu.", "err");
     data.chords[c.chord].confirmed = true;
     store.touch();

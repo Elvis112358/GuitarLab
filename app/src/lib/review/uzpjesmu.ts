@@ -17,6 +17,12 @@ export function chordAbove(line: TimedLine, word: number): number | null {
   return k < 0 ? null : k;
 }
 
+/** Akord iznad riječi i novi početak na traci, kad akord tu počinje (nije nastavak spojenog) i riječ ima pravo vrijeme. */
+export function startAt(line: TimedLine, word: number): { chord: number; s: number } | null {
+  const c = line.chords.find((x) => x.word === word), w = line.words[word];
+  return c && c.chord !== null && !c.cont && w && !w.est ? { chord: c.chord, s: w.s } : null;
+}
+
 /** Susjedna riječ u smjeru `dir`, ako iznad nje nema akorda (akord ne preskače drugi akord); inače null. */
 export function neighborWord(line: TimedLine, word: number, dir: -1 | 1): number | null {
   const i = word + dir;

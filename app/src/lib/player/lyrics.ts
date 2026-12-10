@@ -1,4 +1,4 @@
-// Veza akorda na traci i akorda u tekstu: i-ti akord dijela dobija i-ti akord teksta tog dijela.
+// Veza akorda na traci i akorda u tekstu: tokeni redom, a isti uzastopni tokeni su jedan akord (kao _merge u engine/chart.py).
 import type { PlayerData, Word } from "../types";
 
 /** Ono što tekst uz pjesmu treba: dijele ga player (PlayerData) i editor (ReviewData). */
@@ -9,19 +9,33 @@ export interface TokenRef {
   k: number;
 }
 
-/** Ključ je indeks u `data.chords`. */
-export function tokenMap(data: LyricsData): Map<number, TokenRef> {
-  const out = new Map<number, TokenRef>();
-  const tokens = (data.lines ?? []).map((sec, si) =>
-    sec.lines.flatMap((l, li) => l.chords.map((_, k) => ({ line: [si, li] as [number, number], k }))));
+/** Ključ je indeks u `data.chords`; vrijednost su svi tokeni tog akorda u tekstu (spojeni akord ih ima više). */
+export function tokenMap(data: LyricsData): Map<number, TokenRef[]> {
+  const groups: { sec: number; refs: TokenRef[] }[] = [];
+  let prev: string | null = null;
+  (data.lines ?? []).forEach((sec, si) => sec.lines.forEach((l, li) => l.chords.forEach(([, label], k) => {
+    const ref: TokenRef = { line: [si, li], k };
+    if (groups.length && label === prev) groups[groups.length - 1].refs.push(ref);
+    else groups.push({ sec: si, refs: [ref] });
+    prev = label;
+  })));
+  const out = new Map<number, TokenRef[]>();
+  const real = data.chords.flatMap((c, i) => (c.c === "X" ? [] : [i]));
+  if (real.length === groups.length) { // kao _attach_sections: akordi bez X idu redom kao u tekstu
+    real.forEach((ci, j) => out.set(ci, groups[j].refs));
+    return out;
+  }
+  // traka i tekst se još razlikuju (npr. izbrisan akord prije „Primijeni“): po dijelu, redom koliko ima
+  const bySec = new Map<number, TokenRef[][]>();
+  for (const g of groups) bySec.set(g.sec, [...(bySec.get(g.sec) ?? []), g.refs]);
   const used = new Map<number, number>();
   data.chords.forEach((c, i) => {
-    if (c.c === "X" || c.sec < 0 || c.sec >= tokens.length) return;
+    if (c.c === "X" || c.sec < 0) return;
     const n = used.get(c.sec) ?? 0;
-    const tok = tokens[c.sec][n];
-    if (!tok) return;
+    const refs = bySec.get(c.sec)?.[n];
+    if (!refs) return;
     used.set(c.sec, n + 1);
-    out.set(i, tok);
+    out.set(i, refs);
   });
   return out;
 }
@@ -29,7 +43,8 @@ export function tokenMap(data: LyricsData): Map<number, TokenRef> {
 // --- Tekst uz pjesmu (spec 2026-12-09, tačke 1–2): vremena stihova i riječi za prozor teksta ---
 
 export interface TimedWord { text: string; s: number; e: number; low: boolean; est: boolean }
-export interface TimedChord { label: string; chord: number | null; word: number | null; flag: boolean }
+// cont: nastavak spojenog akorda (isti akord kao prethodni token): nosi isti akord, ali nije njegov početak
+export interface TimedChord { label: string; chord: number | null; word: number | null; flag: boolean; cont: boolean }
 export interface TimedLine {
   sec: number; li: number; name: string; first: boolean; // first: prvi red dijela (natpis dijela iznad)
   bars: boolean; // instrumentalni red (lyric null ili prazan): akordi kao taktovi
@@ -56,13 +71,13 @@ interface Draft { line: TimedLine; real: (Word | null)[]; anchors: [number, numb
 
 /** Ravna lista svih redova teksta s vremenima; riječi bez vremena (ili bez rijeci.json) se procjenjuju iz akorada. */
 export function timedLines(data: LyricsData): TimedLine[] {
-  const byLine = new Map<string, number[]>(); // "si,li" -> k -> indeks u data.chords
-  for (const [ci, ref] of tokenMap(data)) {
+  const byLine = new Map<string, [number, boolean][]>(); // "si,li" -> k -> [indeks u data.chords, nastavak]
+  for (const [ci, refs] of tokenMap(data)) refs.forEach((ref, n) => {
     const key = ref.line.join(",");
     const arr = byLine.get(key) ?? [];
-    arr[ref.k] = ci;
+    arr[ref.k] = [ci, n > 0];
     byLine.set(key, arr);
-  }
+  });
   const drafts: Draft[] = [];
   (data.lines ?? []).forEach((sec, si) => sec.lines.forEach((ln, li) => {
     const lyric = ln.lyric ?? "";
@@ -70,8 +85,8 @@ export function timedLines(data: LyricsData): TimedLine[] {
     const spans = [...lyric.matchAll(/\S+/g)].map((m) => [m.index, m.index + m[0].length] as [number, number]);
     const idx = byLine.get(`${si},${li}`) ?? [];
     const chords: TimedChord[] = ln.chords.map(([col, label], k) => {
-      const chord = idx[k] ?? null;
-      return { label, chord, word: bars ? null : wordAt(spans, col), flag: chord !== null && !!data.chords[chord]?.flag };
+      const [chord, cont] = idx[k] ?? [null, false];
+      return { label, chord, cont, word: bars ? null : wordAt(spans, col), flag: chord !== null && !!data.chords[chord]?.flag };
     });
     // prava vremena imaju prednost; ono koje ide unazad se odbaci, pa je ta riječ procjena
     let last = -Infinity;
@@ -80,16 +95,17 @@ export function timedLines(data: LyricsData): TimedLine[] {
       return w && w.s >= last ? ((last = w.s), w) : null;
     });
     const mapped = chords.filter((c) => c.chord !== null).map((c) => data.chords[c.chord!]);
+    const starts = chords.filter((c) => c.chord !== null && !c.cont).map((c) => data.chords[c.chord!]);
     const anchors: [number, number][] = [];
     if (bars) {
-      if (mapped.length) anchors.push([0, mapped[0].s]);
+      if (starts.length) anchors.push([0, starts[0].s]);
     } else {
       // sidro akorda samo za riječ bez pravog vremena, i samo između susjednih pravih vremena
       const nextReal: number[] = Array(real.length + 1).fill(Infinity);
       for (let wi = real.length - 1; wi >= 0; wi--) nextReal[wi] = real[wi + 1]?.s ?? nextReal[wi + 1];
       real.forEach((w, wi) => {
         if (w) { anchors.push([wi, w.s]); return; }
-        const c = chords.find((x) => x.word === wi && x.chord !== null);
+        const c = chords.find((x) => x.word === wi && x.chord !== null && !x.cont);
         if (!c) return;
         const t = data.chords[c.chord!].s;
         if ((!anchors.length || t >= anchors[anchors.length - 1][1]) && t <= nextReal[wi]) anchors.push([wi, t]);

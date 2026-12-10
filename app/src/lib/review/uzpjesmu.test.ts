@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TimedLine } from "../player/lyrics";
-import { canMoveTo, chordAbove, chordOptions, neighborWord, nudgeStart } from "./uzpjesmu";
+import { canMoveTo, chordAbove, startAt, chordOptions, neighborWord, nudgeStart } from "./uzpjesmu";
 
 const w = (text: string, s: number, e: number, est = false) => ({ text, s, e, low: false, est });
 
@@ -8,7 +8,7 @@ function line(): TimedLine {
   return {
     sec: 0, li: 0, name: "Strofa", first: true, bars: false, whole: false, s: 1, e: 3,
     words: [w("Ja", 1, 1.4), w("te", 1.5, 1.9), w("volim", 2, 2.6), w("jako", 2.7, 3)],
-    chords: [{ label: "Am", chord: 0, word: 0, flag: false }, { label: "C", chord: 1, word: 2, flag: true }],
+    chords: [{ label: "Am", chord: 0, word: 0, flag: false, cont: false }, { label: "C", chord: 1, word: 2, flag: true, cont: false }],
   };
 }
 
@@ -50,5 +50,16 @@ describe("pogled Uz pjesmu: pomoćne funkcije", () => {
   it("akord iznad riječi", () => {
     expect(chordAbove(line(), 2)).toBe(1);
     expect(chordAbove(line(), 1)).toBeNull();
+  });
+
+  it("početak akorda na traci prati riječ samo kad akord tu počinje i riječ ima pravo vrijeme", () => {
+    expect(startAt(line(), 2)).toEqual({ chord: 1, s: 2 });
+    expect(startAt(line(), 1)).toBeNull(); // nema akorda
+    const cont = line();
+    cont.chords[1].cont = true; // nastavak spojenog akorda: početak je u ranijem redu
+    expect(startAt(cont, 2)).toBeNull();
+    const est = line();
+    est.words[2].est = true;
+    expect(startAt(est, 2)).toBeNull();
   });
 });
