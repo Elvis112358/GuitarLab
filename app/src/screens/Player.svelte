@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from "svelte";
+  import { onDestroy, untrack } from "svelte";
   import { keyAction } from "../lib/player/keys";
   import * as api from "../lib/api";
   import type { PlayerData } from "../lib/types";
@@ -25,7 +25,7 @@
   import { STARA, guitarTracks, layerDef, layerEmpty, layerNotes, layerThreshold, namedLayers, pickSource, usableSources } from "../lib/player/layers";
   import { loadSource, loadView, saveSource, saveView } from "../lib/player/view";
 
-  let { id }: { id: string } = $props();
+  let { id, t }: { id: string; t?: number } = $props();
 
   let data = $state<PlayerData | null>(null);
   let error = $state("");
@@ -108,6 +108,8 @@
       if (allTracks.length) mix = fitMix(loadMix(songId, allTracks), tracks); // jačine primjenjuje $effect iznad
       duration = tr.duration;
       ready = true;
+      const at = untrack(() => t); // „Nazad u player“ iz editora: isto mjesto, bez puštanja
+      if (at !== undefined) seek(Math.min(at, duration));
     } catch (e) {
       error = e instanceof api.ApiError ? e.message : `Pjesma se ne može učitati: ${(e as Error).message}`;
     } finally {
@@ -120,6 +122,12 @@
     if (!data) return;
     data.words_notice = null;
     api.closeWordsNotice(data.id).catch((e) => console.warn("Poruka o vremenima riječi nije zatvorena:", e));
+  }
+  // „Ispravi ovdje“: editor u pogledu Uz pjesmu na istom mjestu u pjesmi
+  function fixHere() {
+    if (!data) return;
+    if (tr.playing) { tr.pause(); playing = false; }
+    location.hash = href({ name: "editor", id: data.id, t: tr.time(), pogled: "uz" });
   }
   onDestroy(() => { cancelAnimationFrame(raf); tr.dispose(); tr.ctx.close(); });
 
@@ -227,7 +235,8 @@
     {/if}
 
     {#if data.lines?.length}<LyricsWindow {data} {time} mode={view.hidden ? "bez_vrata" : "vrat"} onseek={seek}
-      notice={data.words_notice ?? null} onnoticeclose={closeNotice} />{/if}
+      notice={data.words_notice ?? null} onnoticeclose={closeNotice}
+      onfix={data.akordi !== "nema" && !isUser() ? fixHere : undefined} />{/if}
 
     <section class="neck" aria-label="Vrat gitare">
       <div class="neckbar">

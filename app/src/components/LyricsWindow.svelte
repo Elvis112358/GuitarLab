@@ -7,8 +7,9 @@
     type TimedLine, type WindowMode } from "../lib/player/lyrics";
   import Tip from "./Tip.svelte";
 
-  let { data, time, mode, onseek, notice = null, onnoticeclose }: { data: PlayerData; time: number; mode: WindowMode;
-    onseek: (t: number) => void; notice?: WordsNotice | null; onnoticeclose?: () => void } = $props();
+  let { data, time, mode, onseek, notice = null, onnoticeclose, onfix }: { data: PlayerData; time: number; mode: WindowMode;
+    onseek: (t: number) => void; notice?: WordsNotice | null; onnoticeclose?: () => void;
+    onfix?: () => void } = $props(); // onfix: „Ispravi ovdje“ (samo admin program, ne u Fokusu)
 
   const lines = $derived(timedLines(data));
   const size = $derived(windowSize(mode));
@@ -85,6 +86,10 @@
           <span class="icon" aria-hidden="true">my_location</span>{follow ? "Prati pjesmu" : "Vrati na trenutni stih"}
         </button>
         <Tip label="Prati pjesmu" text="Prozor sam drži stih koji se pjeva na sredini. Kad sam skroluješ, praćenje stane, a ovo dugme ga vraća." />
+        {#if onfix}
+          <button type="button" class="btn follow" onclick={onfix}><span class="icon" aria-hidden="true">edit</span>Ispravi ovdje</button>
+          <Tip label="Ispravi ovdje" text="Otvara editor na ovom stihu i vremenu. Kad ispraviš akord ili riječ, „Nazad u player“ vraća tačno ovdje." />
+        {/if}
       </span>
     </div>
     {#if notice}
@@ -131,7 +136,7 @@
   .lw.fokus { padding: 0; border: 0; }
   .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
   .where { font-weight: 400; text-transform: none; letter-spacing: 0; margin-left: 6px; }
-  .ctl { display: inline-flex; align-items: center; gap: 2px; }
+  .ctl { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
   .follow { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
   .follow .icon { font-size: 20px; }
   .follow.on { border-color: var(--text); }

@@ -49,7 +49,7 @@
   {#if route.name === "biblioteka"}
     <Biblioteka />
   {:else if route.name === "player"}
-    {#key route.id}<Player id={route.id} />{/key}
+    {#key route.id}<Player id={route.id} t={route.t} />{/key}
   {:else if isUser()}
     <Biblioteka /><!-- korisnička verzija nema editor akorada ni Iz zajednice -->
   {:else if route.name === "zajednica"}
