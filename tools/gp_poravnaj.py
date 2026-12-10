@@ -26,8 +26,8 @@ SONG_OK = 0.5       # najmanji udio dobrih taktova
 SNAP_TOL = 0.05
 SR, HOP = 22050, 512
 STEM_DIRS = ("stems_model", "stems")
-ROLE_STEM = {"vokal": "vocals", "lead": "guitar", "gitara": "guitar", "bas": "bass"}
-ROLE_ORDER = ("lead", "gitara", "vokal", "bas", "ostalo")
+ROLE_STEM = {"vokal": "vocals", "lead": "guitar", "gitara": "guitar", "ritam": "guitar", "bas": "bass"}
+ROLE_ORDER = ("lead", "ritam", "gitara", "vokal", "bas", "ostalo")
 TRACKS_MAP = Path(__file__).resolve().parents[1] / "docs" / "trening-modela" / "gp-trake.json"
 
 

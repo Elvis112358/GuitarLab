@@ -101,5 +101,5 @@ def test_tracks_map_is_names_only():
     m = json.loads((ROOT / "docs" / "trening-modela" / "gp-trake.json").read_text(encoding="utf-8"))
     assert len(m) == 12
     roles = {r for song in m.values() for r in song.values()}
-    assert roles <= {"vokal", "lead", "gitara", "bas", "ostalo"}
+    assert roles <= {"vokal", "lead", "ritam", "gitara", "bas", "ostalo"}
     assert all(k.isdigit() for song in m.values() for k in song)

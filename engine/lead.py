@@ -14,13 +14,16 @@ from engine.config import GuitarNoteParams
 from engine.notes import PitchTrack
 
 
-def read_guitar_notes(path: Path) -> list[dict] | None:
-    """Note iz note_gitare.json kao [{s, e, p, a}]; None kad fajla nema (alat nije pokrenut ili nema gitare)."""
+def read_guitar_notes(path: Path) -> dict[str, list[dict]] | None:
+    """Note iz note_gitare.json po trakama ({"guitar": [{s, e, p, a}], "guitar_a": ...}); stari format (jedna traka,
+    ključ "notes") je traka "guitar". None kad fajla nema (alat nije pokrenut ili nema gitare)."""
     try:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
     except FileNotFoundError:
         return None
-    return [{"s": float(s), "e": float(e), "p": int(p), "a": float(a)} for s, e, p, a in data.get("notes", [])]
+    trake = data.get("trake") if isinstance(data.get("trake"), dict) else {"guitar": data.get("notes", [])}
+    return {str(name): [{"s": float(s), "e": float(e), "p": int(p), "a": float(a)} for s, e, p, a in notes]
+            for name, notes in trake.items()}
 
 
 def _merge(notes: list[dict], gap: float) -> list[dict]:

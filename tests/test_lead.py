@@ -63,8 +63,16 @@ def test_read_missing_file_is_none(tmp_path):
 
 def test_read_file(tmp_path):
     f = tmp_path / "note_gitare.json"
+    f.write_text(json.dumps({"alat": "basic-pitch", "trake": {"guitar": [[0.1, 0.4, 64, 0.5]],
+                                                                "guitar_a": [[0.2, 0.3, 60, 0.7]]}}), encoding="utf-8")
+    assert read_guitar_notes(f) == {"guitar": [{"s": 0.1, "e": 0.4, "p": 64, "a": 0.5}],
+                                    "guitar_a": [{"s": 0.2, "e": 0.3, "p": 60, "a": 0.7}]}
+
+
+def test_read_old_format_as_guitar_track(tmp_path):
+    f = tmp_path / "note_gitare.json"
     f.write_text(json.dumps({"alat": "basic-pitch", "notes": [[0.1, 0.4, 64, 0.5]]}), encoding="utf-8")
-    assert read_guitar_notes(f) == [{"s": 0.1, "e": 0.4, "p": 64, "a": 0.5}]
+    assert read_guitar_notes(f) == {"guitar": [{"s": 0.1, "e": 0.4, "p": 64, "a": 0.5}]}
 
 
 def test_note_confidence_median_prob():

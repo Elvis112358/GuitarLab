@@ -227,7 +227,8 @@ def _note(md: bool) -> None:
         bars = gp.get("taktovi", [])
         cases = [("Vokal", "vokal", ("vokal",), an.get("notes", []), cfg.melody.nesigurno),
                  ("Lead → GP lead", "lead", ("lead",), an.get("lead", []), cfg.guitar.nesigurno),
-                 ("Lead → GP sve gitare", None, ("lead", "ritam", "gitara"), an.get("lead", []), cfg.guitar.nesigurno),
+                 ("Gitara (Lead+Ritam) → GP sve gitare", None, ("lead", "ritam", "gitara"),
+                  an.get("lead", []) + an.get("ritam", []), cfg.guitar.nesigurno),
                  ("pyin na gitari → GP sve gitare", None, ("lead", "ritam", "gitara"), None, 0.0)]
         for name, layer, roles, est, thr in cases:
             ref = _gp_notes(gp, roles, roles_map.get(song_dir.name))
@@ -243,7 +244,7 @@ def _note(md: bool) -> None:
             unsure = [n for n in est if n.get("c", 1.0) < thr]
             rows.append((song_dir.name, name, m, mo, note_metrics(ref, sure)["f1"],
                          note_metrics(ref, unsure)["f1"] if unsure else None, len(unsure) / len(est)))
-            if layer == "vokal" or name == "Lead → GP sve gitare":
+            if layer == "vokal" or name.startswith("Gitara (Lead+Ritam)"):
                 sweeps["vokal" if layer == "vokal" else "lead"].append(
                     (len(est), threshold_sweep(ref, est, GRID)))
     pct = lambda x: "–" if x is None else f"{100 * x:.0f} %"  # noqa: E731
