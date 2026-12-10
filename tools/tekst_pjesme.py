@@ -19,6 +19,11 @@ class Lyrics:
         return self.lines[i].split()
 
 
+def norm_word(s: str) -> str:
+    """Riječ za poređenje: mala slova, bez interpunkcije (poravnanje s vokalom i spajanje sa stihovima nacrta)."""
+    return re.sub(r"[^\w]", "", s.lower())
+
+
 def read_lyrics(text: str) -> Lyrics:
     lines: list[str] = []
     sections: dict[int, str] = {}

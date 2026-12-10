@@ -13,13 +13,12 @@ vokal tih; uzastopni sumnjivi stihovi se poravnaju još jednom, samo u prozoru i
 """
 import argparse
 import json
-import re
 import sys
 from pathlib import Path
 
 import numpy as np
 
-from tools.tekst_pjesme import Lyrics, lyrics_sha, read_lyrics
+from tools.tekst_pjesme import Lyrics, lyrics_sha, norm_word, read_lyrics
 
 SR = 16000
 FPS = 20           # okvira glasnoće u sekundi
@@ -28,21 +27,17 @@ MAX_GAP = 3.0      # s; rupa unutar stiha duža od ovoga znači da riječi nisu 
 STEM_DIRS = ("stems_model", "stems")
 
 
-def _norm(s: str) -> str:
-    return re.sub(r"[^\w]", "", s.lower())
-
-
 def map_words(words, lines: list[str], offset: float = 0.0, line0: int = 0) -> list[dict]:
     """Riječi iz poravnanja (`.word`, `.start`, `.end`, `.probability`) -> stih i riječ, po slovima bez interpunkcije.
 
     Whisper riječ zna podijeliti ili spojiti drugačije od teksta; slova su ista, pa se broje slova.
     """
-    target = [(li + line0, wi, _norm(w)) for li, l in enumerate(lines) for wi, w in enumerate(l.split())]
+    target = [(li + line0, wi, norm_word(w)) for li, l in enumerate(lines) for wi, w in enumerate(l.split())]
     target = [t for t in target if t[2]]
     out: list[dict] = []
     k, buf, start, probs = 0, "", None, []
     for w in words:
-        n = _norm(w.word)
+        n = norm_word(w.word)
         if not n:
             continue
         if start is None:
