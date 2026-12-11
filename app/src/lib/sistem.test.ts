@@ -4,7 +4,7 @@ import type { Info, Job } from "./types";
 
 const job = (state: Job["state"], progress = 0, error: string | null = null): Job => ({
   id: "p1", song_id: "sistem:modeli", kind: "modeli", lane: "laki", steps: ["modeli"], state, command: "modeli",
-  step: "modeli", progress, error,
+  step: "modeli", progress, error, nivo: null, phases: [], pocetak: 0, korak_pocetak: null,
 });
 
 function info(modeli: Partial<NonNullable<Info["modeli"]>> | null, program: Info["program"] = null): Info {

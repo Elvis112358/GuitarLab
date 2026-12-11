@@ -1,5 +1,6 @@
 // Biblioteka: grupisanje, pretraga, oznake poslova i tonaliteta.
-import type { Job, SongState } from "../types";
+import type { Faza, Job, SongState } from "../types";
+import { oko } from "./nivoi";
 
 export function fold(s: string): string {
   return s.toLowerCase().replace(/đ/g, "dj").normalize("NFD").replace(/[̀-ͯ]/g, "");
@@ -27,7 +28,67 @@ const COMMAND: Record<string, string> = { razdvajanje: "Razdvajanje traka", akor
 const STEP: Record<string, string> = {
   demucs6s: "Demucs", becruily_guitar: "gitara (becruily)", becruily_demucs6s: "ostatak (Demucs)", spremanje: "spremanje", whisper: "učitavam Whisper", rijeci: "riječi",
   karaoke: "glavni vokal (karaoke)", klavir_sw: "klavir (SW)",
+  udarci: "udarci i takt", akordi: "akordi", melodija: "melodija vokala", bas: "bas", gitare: "note na vratu", tonalitet: "tonalitet",
 };
+
+// Faze analize: naziv na kartici i rečenica za tooltip (spec „Rečenice faza“).
+export const FAZE: Record<string, { naziv: string; opis: string }> = {
+  razdvajanje: { naziv: "Razdvajanje traka", opis: "Model sluša cijelu pjesmu i dijeli je na šest traka: vokal, gitaru, bas, bubnjeve, klavir i ostalo." },
+  vokali: { naziv: "Glavni i prateći vokal", opis: "Odvajam glavni glas od pratećih, za karaoke i sloj Vokal na vratu." },
+  klavir: { naziv: "Klavir (SW)", opis: "Drugi model izdvaja klavir i klavijature čistije od Demucsa." },
+  gitare: { naziv: "Note gitara", opis: "Na gitarskoj traci tražim svaku notu i dijelim gitare na lijevu i desnu, za slojeve Lead i Ritam." },
+  akordi: { naziv: "Ritam, akordi i tonalitet", opis: "Iz traka tražim udarce i takt, prepoznajem akorde i tonalitet, pa pratim melodiju vokala i bas i raspoređujem note po vratu." },
+  tekst: { naziv: "Tekst uz pjesmu", opis: "Slušam glavni vokal i tražim kad počinje svaka riječ teksta." },
+};
+
+const fazaNaziv = (id: string) => FAZE[id]?.naziv ?? COMMAND[id] ?? id;
+
+export interface FazeView {
+  faze: { id: string; naziv: string; stanje: Faza["stanje"]; fill: number; puls: boolean }[];
+  tekuca: { naziv: string; pod: string; opis: string } | null;
+  ostalo: string;
+}
+
+/** Trake po fazi i red ispod njih; now u epoch sekundama (kao pocetak i korak_pocetak sa servera). */
+export function fazeView(j: Job, now: number): FazeView {
+  const pod = j.step && j.step !== j.command && STEP[j.step] ? STEP[j.step] : "";
+  if (!j.phases?.length) {  // stari server: faze su koraci
+    const faze = stepStates(j).map((s, i) => ({ id: j.steps[i], naziv: s.label, stanje: s.state, fill: s.state === "gotovo" ? 1 : 0,
+      puls: s.state === "radi" }));
+    const cur = faze.find((f) => f.stanje === "radi");
+    return { faze, tekuca: cur ? { naziv: cur.naziv, pod, opis: FAZE[cur.id]?.opis ?? "" } : null, ostalo: "" };
+  }
+  let preostalo: number | null = 0;
+  const faze = j.phases.map((p) => {
+    let fill = p.stanje === "gotovo" ? 1 : 0, puls = false;
+    if (p.stanje === "radi") {
+      if (p.procjena_s && j.korak_pocetak !== null) {
+        const proteklo = (p.trajanje_s ?? 0) + Math.max(0, now - j.korak_pocetak); // trajanje_s: gotovi koraci iste faze
+        fill = Math.min(0.95, proteklo / p.procjena_s);
+        if (preostalo !== null) preostalo += Math.max(0, p.procjena_s - proteklo);
+      } else {
+        puls = true;
+        preostalo = null;
+      }
+    } else if (p.stanje === "ceka") {
+      preostalo = p.procjena_s === null || preostalo === null ? null : preostalo + p.procjena_s;
+    }
+    return { id: p.id, naziv: fazaNaziv(p.id), stanje: p.stanje, fill, puls };
+  });
+  const cur = j.phases.find((p) => p.stanje === "radi");
+  return {
+    faze,
+    tekuca: cur ? { naziv: fazaNaziv(cur.id), pod, opis: FAZE[cur.id]?.opis ?? "" } : null,
+    ostalo: preostalo === null ? "" : `još oko ${oko(preostalo)}`,
+  };
+}
+
+/** „Analizirano za 12:40.“ iz zbira izmjerenih trajanja faza. */
+export function gotovoRed(j: Job): string {
+  const s = Math.round((j.phases ?? []).reduce((a, p) => a + (p.trajanje_s ?? 0), 0));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = String(s % 60).padStart(2, "0");
+  return `Analizirano za ${h ? `${h}:${String(m).padStart(2, "0")}` : m}:${sec}.`;
+}
 
 export function jobLabel(j: Job): string {
   if (j.state === "ceka") return "Čeka na red";

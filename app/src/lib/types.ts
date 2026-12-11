@@ -1,9 +1,21 @@
 // Oblici JSON-a sa servera (desktop/library.py, player.py, jobs.py, review.py).
 
+// Nivo analize (admin, spec 2026-12-11-nivoi-analize).
+export type Nivo = "brza" | "srednja" | "duboka";
+
+// Faza posla: uzastopni koraci iste faze (npr. stereo + gitara = note gitara), s procjenom i izmjerenim trajanjem.
+export interface Faza {
+  id: string;
+  koraci: string[];
+  procjena_s: number | null;
+  trajanje_s: number | null;
+  stanje: "ceka" | "radi" | "gotovo" | "greska";
+}
+
 export interface Job {
   id: string;
   song_id: string;
-  kind: "razdvajanje" | "analiza" | "priprema" | "vokali" | "klavir" | "rijeci" | "modeli" | "program";
+  kind: "razdvajanje" | "analiza" | "priprema" | "vokali" | "klavir" | "rijeci" | "gitare" | "modeli" | "program";
   lane: "teski" | "laki";
   steps: string[];
   state: "ceka" | "radi" | "gotovo" | "greska" | "otkazano";
@@ -11,6 +23,10 @@ export interface Job {
   step: string | null;
   progress: number;
   error: string | null;
+  nivo: Nivo | null;
+  phases: Faza[];
+  pocetak: number; // epoch sekunde
+  korak_pocetak: number | null;
 }
 
 // GET /api/info (desktop/sistem.py): admin ili korisnička verzija, modeli i nova verzija programa.
@@ -71,6 +87,7 @@ export interface SongState {
   tempo: number | null;
   chords: string[];
   posao: Job | null;
+  dodaci?: { vokali: boolean; klavir: boolean; gitare: boolean }; // samo admin
 }
 
 export interface Chord {
