@@ -10,6 +10,10 @@
 3. work/<pjesma>/stems_model/: trake za engine, bez_gitare.wav (backing track), bez_vokala.wav (karaoke)
    i info.json (udio gitare, koji model je dao gitaru).
 
+Dodatni koraci, samo admin, na dugme (faza 11 C), na već razdvojenoj pjesmi: --samo karaoke (glavni vokal iz
+karaoke modela; prateći = vokal − glavni; vocals.wav ostaje cijeli vokal za analizu) i --samo klavir (klavir iz
+BS-RoFormer SW; „ostalo“ = Demucs ostalo + Demucs klavir − SW klavir, pa zbir traka ostaje cijela pjesma).
+
 Folder koraka koji je u toku nosi oznaku .nedovrseno (MARKER); prekinut korak se zato ponovi, ne uzima se kao gotov.
 --progress ispisuje JSON redove {"korak": ..., "gotovo": 0..1} za program za računar (desktop/jobs.py).
 
@@ -31,6 +35,14 @@ DEMUCS = "htdemucs_6s.yaml"
 OUT_DIR = "stems_model"
 MARKER = ".nedovrseno"  # folder koraka u toku; nestaje tek kad korak završi
 GUITAR_MAIN = 0.10  # udio energije Demucs gitare; Bajaga 1,9 %, Smak 37,5 %. Doraditi na više pjesama.
+# faza 11 C (samo admin, na dugme): glavni vokal (karaoke, GPL-3.0) i klavir (BS-RoFormer SW, licenca nejasna)
+KARAOKE_CKPT, KARAOKE_YAML = "bs_roformer_karaoke_anvuew.ckpt", "config_bs_roformer_karaoke_anvuew.yaml"
+SW_CKPT, SW_YAML = "BS-Roformer-SW.ckpt", "BS-Roformer-SW.yaml"
+# postavke kao u probama koje je Elvis slušao (docs/trening-modela/razdvajanje-traka.md)
+ROFORMER_PARAMS = {"segment_size": 256, "override_model_segment_size": False, "batch_size": 1, "overlap": 2,
+                   "pitch_shift": 0}
+NO_NORMALIZE = 1e9  # audio-separator inače spušta izlaz na vrh 0,9; za oduzimanje traka jačina mora ostati ista
+STEPS = ("karaoke", "klavir")
 _LABEL = re.compile(r"_\(([^)]+)\)")
 
 
@@ -59,8 +71,18 @@ def guitar_share(stems: dict[str, np.ndarray]) -> float:
     return energy.get("guitar", 0.0) / total if total > 0 else 0.0
 
 
+def split_vocals(vocals: np.ndarray, lead: np.ndarray) -> dict[str, np.ndarray]:
+    """Glavni vokal (iz karaoke modela, na dužinu vokala) i prateći = vokal − glavni, pa je zbir cijeli vokal."""
+    n = len(vocals)
+    lead = lead[:n]
+    if len(lead) < n:
+        lead = np.concatenate([lead, np.zeros((n - len(lead),) + lead.shape[1:], dtype=lead.dtype)])
+    return {"vocals_lead": lead, "vocals_back": vocals - lead}
+
+
 def _sum_without(stems: dict[str, np.ndarray], skip: str) -> np.ndarray:
-    acc = sum(a for k, a in stems.items() if k != skip)
+    # glavni i prateći vokal su dio traka vocals: ne sabiraju se još jednom
+    acc = sum(a for k, a in stems.items() if k != skip and k not in ("vocals_lead", "vocals_back"))
     peak = float(np.abs(acc).max()) if np.size(acc) else 0.0
     return acc * (0.99 / peak) if peak > 0.99 else acc
 
@@ -85,12 +107,23 @@ def has_guitar_model() -> bool:
     return (MODELS / GUITAR_CKPT).is_file() and (MODELS / GUITAR_YAML).is_file()
 
 
-def _separator(out: Path, local: tuple[str, str] | None = None):
+def has_karaoke_model() -> bool:
+    """Karaoke model (glavni vokal) je samo u admin programu."""
+    return (MODELS / KARAOKE_CKPT).is_file() and (MODELS / KARAOKE_YAML).is_file()
+
+
+def has_sw_model() -> bool:
+    """BS-RoFormer SW (klavir) je samo u admin programu."""
+    return (MODELS / SW_CKPT).is_file() and (MODELS / SW_YAML).is_file()
+
+
+def _separator(out: Path, local: tuple[str, str] | None = None, params: dict | None = None):
     import types
 
     from audio_separator.separator import Separator
 
-    sep = Separator(model_file_dir=str(MODELS), output_dir=str(out), output_format="WAV", log_level=30)
+    kw = {"mdxc_params": {**ROFORMER_PARAMS, **params}, "normalization_threshold": NO_NORMALIZE} if params else {}
+    sep = Separator(model_file_dir=str(MODELS), output_dir=str(out), output_format="WAV", log_level=30, **kw)
     if local:  # model koji audio-separator nema na spisku: ckpt + yaml iz MODELS
         ckpt, yaml_name = local
 
@@ -130,7 +163,7 @@ def _patch_mask_estimator(yaml_path: Path) -> None:
     mbr.MaskEstimator = lambda *a, **k: orig(*a, **{"mlp_expansion_factor": factor, **k})
 
 
-def _run(out: Path, src: Path, local=None) -> dict[str, Path]:
+def _run(out: Path, src: Path, local=None, params: dict | None = None) -> dict[str, Path]:
     if (out / MARKER).exists():
         shutil.rmtree(out)  # prekinut korak: ispočetka
     have = {stem_name(p): p for p in out.glob("*.wav") if stem_name(p)}
@@ -138,7 +171,7 @@ def _run(out: Path, src: Path, local=None) -> dict[str, Path]:
         return have  # već urađeno; obriši folder za ponovno razdvajanje
     out.mkdir(parents=True, exist_ok=True)
     (out / MARKER).write_text("", encoding="utf-8")
-    _separator(out, local).separate(str(src))
+    _separator(out, local, params).separate(str(src))
     (out / MARKER).unlink()
     return {stem_name(p): p for p in out.glob("*.wav") if stem_name(p)}
 
@@ -198,6 +231,48 @@ def separate_song(song: str, training: Path, work: Path, progress=None) -> tuple
     return out, info
 
 
+def _stems_ready(out: Path) -> bool:
+    return (out / "info.json").is_file() and not (out / MARKER).exists()
+
+
+def _write(out: Path, tracks: dict[str, np.ndarray], info: dict, sr: int) -> None:
+    """Upiše trake i info.json uz MARKER (prekid ostavi oznaku, pa program trake ne uzima kao gotove)."""
+    import soundfile as sf
+
+    (out / MARKER).write_text("", encoding="utf-8")
+    for name, a in tracks.items():
+        sf.write(str(out / f"{name}.wav"), a, sr)
+    (out / "info.json").write_text(json.dumps(info, ensure_ascii=False, indent=1), encoding="utf-8")
+    (out / MARKER).unlink()
+
+
+def add_step(song: str, training: Path, work: Path, step: str, progress=None) -> dict:
+    """Dodatni korak na već razdvojenoj pjesmi (admin, na dugme): karaoke (glavni i prateći vokal) ili klavir (SW).
+    Demucs se ne pokreće ponovo; izlaz modela ostaje u keš folderu u sep/."""
+    import soundfile as sf
+
+    progress = progress or (lambda korak, gotovo: None)
+    out = work / song / OUT_DIR
+    if not _stems_ready(out):
+        raise FileNotFoundError("Prvo razdvoji trake pjesme")
+    if step not in STEPS:
+        raise ValueError(f"Nepoznat korak: {step}")
+    info = json.loads((out / "info.json").read_text(encoding="utf-8"))
+    audio = _audio(training / song)
+    sep_dir = work / song / "sep"
+    if step == "karaoke":
+        if not has_karaoke_model():
+            raise FileNotFoundError(f"Nema karaoke modela ({KARAOKE_CKPT}) u {MODELS}")
+        files = _step(progress, "karaoke", lambda: _run(sep_dir / "karaoke_anvuew", audio,
+                                                        (KARAOKE_CKPT, KARAOKE_YAML), ROFORMER_PARAMS))
+        voc, sr = sf.read(str(out / "vocals.wav"), dtype="float32")
+        lead, _ = sf.read(str(files["vocals"]), dtype="float32")
+        tracks = split_vocals(voc, lead)
+        info["vokali"] = "anvuew"
+    _step(progress, "spremanje", lambda: _write(out, tracks, info, sr))
+    return info
+
+
 def main(argv=None) -> int:
     global MODELS
     sys.stdout.reconfigure(encoding="utf-8")
@@ -208,6 +283,7 @@ def main(argv=None) -> int:
     ap.add_argument("--work", type=Path, default=Path("work"))
     ap.add_argument("--models", type=Path, help=f"folder s modelima (zadano {MODELS})")
     ap.add_argument("--progress", action="store_true", help="JSON redovi napretka na stdout")
+    ap.add_argument("--samo", choices=STEPS, help="samo dodatni korak na već razdvojenoj pjesmi (admin)")
     a = ap.parse_args(argv)
     if a.models:
         MODELS = a.models
@@ -216,6 +292,10 @@ def main(argv=None) -> int:
     for song in a.songs:
         t0 = time.time()
         try:
+            if a.samo:
+                info = add_step(song, a.training, a.work, a.samo, report)
+                print(f"{song} | {a.samo} | {time.time() - t0:.0f} s", flush=True)
+                continue
             out, info = separate_song(song, a.training, a.work, report)
             print(f"{song} | gitara {100 * info['guitar_share']:.1f} % → {info['guitar_model']} | "
                   f"{time.time() - t0:.0f} s | {out}", flush=True)
