@@ -235,11 +235,13 @@ def sync_lyrics(chart_dir: Path, work_dir: Path, lines: list[dict]) -> bool:
 
 
 def set_line_start(chart_dir: Path, work_dir: Path, lines: list[dict], si: int, li: int,
-                   s: float | None, izvor_: str) -> None:
+                   s: float | None, izvor_: str) -> int:
     """Početak stiha iz kucanja ili .lrc: prva riječ dobija vrijeme, ostale riječi stiha se procjenjuju.
 
     s=None briše vremena stiha. Riječi prethodnih stihova koje bi prešle novi početak se skrate ili brišu, a kasniji
-    stihovi koji po starim vremenima počinju prije s gube vremena (kucanje ide naprijed, oni čekaju svoj udarac)."""
+    stihovi koji po starim vremenima počinju prije s gube vremena (kucanje ide naprijed, oni čekaju svoj udarac).
+    Ručno postavljena riječ (rucno) se nikad ne briše ni skraćuje: tada greška, ništa se ne upiše.
+    Vraća broj kasnijih stihova koji su izgubili vremena."""
     if izvor_ not in ("kucanje", "lrc"):
         raise ValueError("Početak stiha dolazi iz kucanja ili .lrc")
     if s is not None:
@@ -266,6 +268,10 @@ def set_line_start(chart_dir: Path, work_dir: Path, lines: list[dict], si: int, 
             if before and s <= max(before):
                 raise ValueError("Početak stiha ne može preći prethodni stih")
             late = {k for k, v in starts.items() if k > line and v <= s}
+            for x in others:
+                if x.get("rucno") is True and (x["line"] in late or (x["line"] < line and x["e"] > s)):
+                    raise ValueError(f"Stih „{lyr.lines[x['line']]}“ ima ručno postavljeno vrijeme poslije ovog udarca: "
+                                     "kucni kasnije ili to vrijeme ispravi u pogledu Uz pjesmu")
             after = [v for k, v in starts.items() if k > line and k not in late]
             kept = []
             for x in others:
@@ -277,8 +283,11 @@ def set_line_start(chart_dir: Path, work_dir: Path, lines: list[dict], si: int, 
             n = len(lyr.lines[line].split())
             span = (min(after) if after else s + 4.0) - s
             others = kept + [{"line": line, "i": 0, "s": s, "e": round(s + span / n, 3), "p": 1.0, "izvor": izvor_}]
+        else:
+            late = set()
         data["words"] = sorted(others, key=lambda x: (x["line"], x["i"]))
         spremi(work_dir, data)
+        return len(late)
 
 
 def _first_word(line: int, s: float, nxt: float | None, n: int, izvor_: str) -> dict:

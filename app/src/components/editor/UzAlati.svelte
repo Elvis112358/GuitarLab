@@ -3,7 +3,7 @@
   // Uvezi .lrc, Kucaj uz pjesmu i Zalijepi tekst (samo nacrt bez stihova, npr. iz GP-a). Rute tekst/* u desktop/review.py.
   import type { ReviewStore, Summary } from "../../lib/review/store.svelte";
   import type { PlayerData, ReviewData } from "../../lib/types";
-  import { runJob } from "../../lib/review/posao";
+  import { pasteLyrics, runJob } from "../../lib/review/posao";
   import { wordCounts } from "../../lib/review/uzpjesmu";
   import Tip from "../Tip.svelte";
 
@@ -74,12 +74,8 @@
     if (!pasted.trim()) return;
     busy = "Spremam tekst…";
     try {
-      const r = await store.post<(ReviewData & { summary?: Summary }) | { tekst: "ceka_poravnanje" }>("tekst/zalijepi", { text: pasted });
-      if ("tekst" in r && r.tekst === "ceka_poravnanje") {
-        if (!(await align())) return;
-        busy = "Stavljam akorde iznad riječi…";
-        store.apply(await store.post<ReviewData & { summary?: Summary }>("tekst/akordi"));
-      } else store.apply(r as ReviewData & { summary?: Summary });
+      store.apply(await pasteLyrics<ReviewData & { summary?: Summary }>((route, body) => store.post(route, body),
+        () => runJob(store.id, "rijeci", (l) => (busy = l)), pasted));
       pasting = false;
       pasted = "";
       store.say("Tekst je u pjesmi, akordi nacrta su iznad riječi koja se pjeva. akordi.txt sačuvan. Provjeri pa Spremi nacrt.");

@@ -75,12 +75,20 @@ export function count(n: number, one: string, few: string, many: string): string
 
 /** Zašto akord k ne može dobiti oznaku iz palete (null kad može). Ista oznaka kao susjedni akord bi u akordi.txt
  *  spojila dva akorda u jedan (isti uzastopni akordi su jedan akord), pa bi se kucanje i poništavanje pomjerili. */
-export function paletteBlocked(chords: Chord[], k: number, label: string): string | null {
+export function paletteBlocked(chords: Chord[], k: number, label: string | undefined): string | null {
   const c = chords[k];
-  if (!c) return "Kucanje je stiglo do kraja pjesme.";
+  if (!c) return "Kucanje je stiglo do kraja pjesme: Završi kucanje.";
+  if (!label) return "Paleta ima samo prikazane akorde: taj broj nije u njoj.";
   if (c.c === "X") return "Ovdje je dio van teksta: oznaka se ne mijenja. Razmaknica za kucanje.";
   if (label === c.c) return null;
   if (chords[k - 1]?.c === label || chords[k + 1]?.c === label)
     return `${label} bi se spojio sa susjednim ${label}: kucaj razmaknicom, a oznaku ispravi u pogledu Uz pjesmu.`;
   return null;
+}
+
+/** Dopuna poruke kad je udarac na početak stiha obrisao vremena kasnijih stihova (n iz rute rijeci/stih). */
+export function lineCleared(n: number): string {
+  if (n <= 0) return "";
+  return ` ${n === 1 ? "Kasniji stih koji je počinjao" : "Kasniji stihovi koji su počinjali"} prije ovog udarca ${
+    n === 1 ? "čeka svoj udarac" : "čekaju svoj udarac"} (${count(n, "stih", "stiha", "stihova")}).`;
 }

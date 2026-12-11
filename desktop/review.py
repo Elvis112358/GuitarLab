@@ -221,8 +221,8 @@ def _line_start(ref: SongRef, data: dict, sec: int, li: int, s) -> dict:
     """Kucaj uz pjesmu, Početak stihova: stih počinje u s (izvor „kucanje“); s=None briše vremena stiha."""
     with chart_lock(ref.dir):
         _uz_text(ref, data)  # tekst.txt se usklađuje sa stihovima sa stranice: moraju biti oni s diska
-        set_line_start(ref.dir, ref.work_dir, data.get("lines") or [], sec, li, s, "kucanje")
-    return _words(ref, data)
+        cleared = set_line_start(ref.dir, ref.work_dir, data.get("lines") or [], sec, li, s, "kucanje")
+    return {**_words(ref, data), "obrisano": cleared}
 
 
 def with_words(ref: SongRef, out: dict) -> dict:

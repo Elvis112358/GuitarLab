@@ -201,10 +201,14 @@ def main(argv=None) -> int:
             progress("rijeci", 1.0)
             print(out)
             return 0
-        old = ucitaj(out.parent, lyrics_sha(lyrics))  # oštećen fajl: popravka iz arhive, da ručna vremena ostanu
         vocal = vocal_path(a.work / a.song)
         data = align_song(lyrics, vocal, a.model, a.jezik, progress)
         data["vokal_traka"] = "glavni" if vocal.name == "vocals_lead.wav" else "cijeli"
+        # Whisper traje minutama, a pogled Uz pjesmu za to vrijeme smije mijenjati tekst i vremena riječi:
+        # tekst i ručna vremena se čitaju tek sada, pa izmjena tokom poravnanja ne nestaje.
+        if lyrics_sha(read_lyrics(_lyrics_text(a.training / a.song, a.tekst))) != data["tekst_sha"]:
+            raise ValueError("Tekst je mijenjan tokom poravnanja: pokreni Poravnaj s vokalom ponovo")
+        old = ucitaj(out.parent, data["tekst_sha"])  # oštećen fajl: popravka iz arhive, da ručna vremena ostanu
         if old is not None and old.get("tekst_sha") == data["tekst_sha"]:
             data["words"] = keep_manual(data["words"], old["words"])
         spremi(out.parent, data)  # NeispravnaVremena je ValueError: ništa se ne upiše

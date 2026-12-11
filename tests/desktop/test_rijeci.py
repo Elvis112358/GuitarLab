@@ -254,7 +254,7 @@ def test_set_line_start_ne_prelazi_prethodni_stih(tmp_path):
 def test_set_line_start_kasniji_stihovi_prije_kucnutog_gube_vremena(tmp_path):
     """Kucanje ide naprijed: stih koji po starim vremenima počinje prije kucnutog mjesta je pogrešan i čeka svoj udarac."""
     c, k = make(tmp_path)
-    set_line_start(c, k, chart(), 0, 1, 25.0, "kucanje")  # poslije početka „Oj ti“ (20 s)
+    assert set_line_start(c, k, chart(), 0, 1, 25.0, "kucanje") == 1  # poslije početka „Oj ti“ (20 s): 1 stih obrisan
     got = _words(k, TEXT)
     assert got[(1, 0)]["s"] == 25.0 and got[(1, 0)]["e"] == 27.0  # bez sljedećeg stiha: 4 s / 2 riječi
     assert not any(line == 2 for line, _ in got)
@@ -300,3 +300,28 @@ def test_set_line_starts_zamijeni_sva_vremena(tmp_path):
                    (2, 0): {"line": 2, "i": 0, "s": 9.0, "e": 11.0, "p": 1.0, "izvor": "lrc"}}
     with pytest.raises(ValueError, match="redom"):
         set_line_starts(c, k, chart(), [(0, 3.0), (2, 3.0)], "lrc")
+
+
+def _rucno(k, line, i):
+    d = json.loads((k / "rijeci.json").read_text(encoding="utf-8"))
+    for x in d["words"]:
+        if (x["line"], x["i"]) == (line, i):
+            x["rucno"] = True
+    (k / "rijeci.json").write_text(json.dumps(d), encoding="utf-8")
+    return (k / "rijeci.json").read_text(encoding="utf-8")
+
+
+def test_set_line_start_ne_brise_rucna_vremena_kasnijeg_stiha(tmp_path):
+    c, k = make(tmp_path)
+    before = _rucno(k, 2, 1)  # „ti“ u „Oj ti“ (21 s) postavljen rukom
+    with pytest.raises(ValueError, match="Oj ti"):
+        set_line_start(c, k, chart(), 0, 1, 25.0, "kucanje")
+    assert (k / "rijeci.json").read_text(encoding="utf-8") == before
+
+
+def test_set_line_start_ne_brise_rucna_vremena_prethodnog_stiha(tmp_path):
+    c, k = make(tmp_path)
+    before = _rucno(k, 0, 2)  # „volim“ (2 s) postavljen rukom
+    with pytest.raises(ValueError, match="Ja te volim"):
+        set_line_start(c, k, chart(), 0, 1, 1.2, "kucanje")
+    assert (k / "rijeci.json").read_text(encoding="utf-8") == before

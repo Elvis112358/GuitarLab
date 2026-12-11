@@ -6,7 +6,7 @@
   import type { PlayerData, ReviewData } from "../../lib/types";
   import { currentLine, playingChord, timedLines } from "../../lib/player/lyrics";
   import { lineState } from "../../lib/review/uzpjesmu";
-  import { count, firstChordOfLine, moveFor, nextLyricLine, palette, paletteBlocked, restore, snapTap, snapshot, tapChord, TAP_LATENCY,
+  import { count, firstChordOfLine, lineCleared, moveFor, nextLyricLine, palette, paletteBlocked, restore, snapTap, snapshot, tapChord, TAP_LATENCY,
     type Snap } from "../../lib/review/kucanje";
   import { tapStartIndex } from "../../lib/review/timeline";
   import Tip from "../Tip.svelte";
@@ -60,9 +60,10 @@
 
   async function paletteTap(i: number) {
     const lab = pal[i], raw = time - TAP_LATENCY;
-    if (!lab || k >= data.chords.length || busy) return;
-    const old = data.chords[k].c, why = paletteBlocked(data.chords, k, lab);
-    if (why) { store.say(why, "err"); return; }
+    if (busy) return;
+    const why = paletteBlocked(data.chords, k, lab);
+    if (why || !lab) { store.say(why ?? "", "err"); return; }
+    const old = data.chords[k].c;
     if (lab !== old && !(await relabel(k, lab))) return;
     tapAt(raw, lab !== old ? old : undefined);
   }
@@ -97,9 +98,10 @@
   async function tapLine(raw: number) {
     if (target === null) { store.say("Svi stihovi su kucnuti. Završi kucanje.", "err"); return; }
     const l = lines[target], t = snapTap(data.beat_grid, raw, half, snap);
-    if (!(await lineTime(l.sec, l.li, t))) return;
+    const cleared = await lineTime(l.sec, l.li, t);
+    if (cleared === null) return;
     lineTaps.push(target);
-    store.say(`Stih kucnut u ${t.toFixed(2).replace(".", ",")} s.`);
+    store.say(`Stih kucnut u ${t.toFixed(2).replace(".", ",")} s.${lineCleared(cleared)}`);
     target = nextLyricLine(lines, target + 1);
   }
 
@@ -107,22 +109,23 @@
     const last = lineTaps.at(-1);
     if (last === undefined) { store.say("Nema udarca za poništiti.", "err"); return; }
     const l = lines[last];
-    if (!(await lineTime(l.sec, l.li, null))) return;
+    if ((await lineTime(l.sec, l.li, null)) === null) return;
     lineTaps.pop();
     target = last;
     store.say("Poništeno: stih opet čeka.");
   }
 
-  async function lineTime(s: number, li: number, t: number | null): Promise<boolean> {
+  /** Vrati broj kasnijih stihova koji su izgubili vremena (počinjali su prije udarca), ili null kad nije uspjelo. */
+  async function lineTime(s: number, li: number, t: number | null): Promise<number | null> {
     busy = true;
     try {
-      const r = await store.post<Pick<PlayerData, "words" | "words_notice">>("rijeci/stih", { sec: s, li, s: t });
+      const r = await store.post<Pick<PlayerData, "words" | "words_notice"> & { obrisano?: number }>("rijeci/stih", { sec: s, li, s: t });
       data.words = r.words;
       data.words_notice = r.words_notice;
-      return true;
+      return r.obrisano ?? 0;
     } catch (e) {
       store.say((e as Error).message, "err");
-      return false;
+      return null;
     } finally {
       busy = false;
     }

@@ -657,7 +657,7 @@ def test_rijeci_stih_ruta(with_times):
     status, body = _post(c, "rijeci/stih", {"data": _song_data(c), "sec": 1, "li": 0, "s": 9.0})
     assert status == 200, body
     assert body["words"][1][0][0] == {"s": 9.0, "e": 9.667, "p": 1.0, "izvor": "kucanje"}
-    assert body["words"][1][0][1] is None
+    assert body["words"][1][0][1] is None and body["obrisano"] == 0
     status, body = _post(c, "rijeci/stih", {"data": _song_data(c), "sec": 1, "li": 0, "s": None})
     assert status == 200 and body["words"][1][0] == [None] * 6
     status, body = _post(c, "rijeci/stih", {"data": _song_data(c), "sec": 1, "li": 0, "s": 0.0})

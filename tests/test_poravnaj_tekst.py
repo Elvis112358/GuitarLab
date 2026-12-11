@@ -210,3 +210,33 @@ def test_main_radi_bez_engine_paketa(tmp_path):
         f"sys.exit(pt.main({json.dumps(args + ['--tekst'])}))\n")
     r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, encoding="utf-8")
     assert r.returncode == 0, r.stderr
+
+
+def test_main_cuva_rucno_postavljeno_tokom_poravnanja(tmp_path, monkeypatch):
+    """Whisper traje minutama, a pogled Uz pjesmu za to vrijeme smije pomjeriti riječ (rucno): ne smije nestati."""
+    from tools.rijeci import spremi
+    lyr, work, args = _song(tmp_path)
+    monkeypatch.setattr(pt, "vocal_path", lambda w: w / "vocals.wav")
+
+    def align(*a, **k):
+        spremi(work, {"tekst_sha": lyrics_sha(lyr), "model": "medium",
+                      "words": [{"line": 1, "i": 0, "s": 5.0, "e": 5.5, "p": 1.0, "rucno": True}]})
+        return _data(lyr)
+    monkeypatch.setattr(pt, "align_song", align)
+    assert pt.main(args) == 0
+    words = json.loads((work / "rijeci.json").read_text(encoding="utf-8"))["words"]
+    assert {"line": 1, "i": 0, "s": 5.0, "e": 5.5, "p": 1.0, "rucno": True} in words
+
+
+def test_main_odustane_kad_se_tekst_promijeni_tokom_poravnanja(tmp_path, monkeypatch, capsys):
+    lyr, work, args = _song(tmp_path)
+    song_dir = tmp_path / "training" / "Pjesma"
+    monkeypatch.setattr(pt, "vocal_path", lambda w: w / "vocals.wav")
+
+    def align(*a, **k):
+        (song_dir / "akordi.txt").write_text("prvi stih\nizmijenjen stih\n", encoding="utf-8")
+        return _data(lyr)
+    monkeypatch.setattr(pt, "align_song", align)
+    assert pt.main(args) == 1
+    assert "mijenjan tokom poravnanja" in capsys.readouterr().err
+    assert not (work / "rijeci.json").exists()

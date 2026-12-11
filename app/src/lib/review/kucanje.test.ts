@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Chord } from "../types";
 import type { TimedLine } from "../player/lyrics";
-import { count, firstChordOfLine, moveFor, paletteBlocked, nextLyricLine, palette, restore, snapTap, snapshot, tapChord, wordAtTime } from "./kucanje";
+import { count, firstChordOfLine, lineCleared, moveFor, paletteBlocked, nextLyricLine, palette, restore, snapTap, snapshot, tapChord, wordAtTime } from "./kucanje";
 
 const C = (c: string, s: number, e: number): Chord => ({ c, s, e, sec: 0, flag: false, confirmed: false });
 
@@ -94,5 +94,18 @@ describe("Paleta ne spaja akorde", () => {
     expect(paletteBlocked(ch, 2, "C")).toMatch(/spojio/); // prethodni je C
     expect(paletteBlocked(ch, 1, "Gm")).toMatch(/spojio/);
     expect(paletteBlocked(ch, 0, "Gm")).toMatch(/van teksta/);
+  });
+});
+
+describe("Poruke kucanja", () => {
+  it("kasniji stihovi koji su izgubili vremena", () => {
+    expect(lineCleared(0)).toBe("");
+    expect(lineCleared(1)).toBe(" Kasniji stih koji je počinjao prije ovog udarca čeka svoj udarac (1 stih).");
+    expect(lineCleared(3)).toMatch(/\(3 stiha\)/);
+  });
+  it("broj palete veći od palete i kraj pjesme imaju poruku", () => {
+    const ch = [C("C", 0, 1), C("Gm", 1, 2)];
+    expect(paletteBlocked(ch, 0, undefined)).toMatch(/Paleta ima samo/);
+    expect(paletteBlocked(ch, 2, "C")).toMatch(/kraja pjesme/);
   });
 });
