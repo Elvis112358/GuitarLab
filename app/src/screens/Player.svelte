@@ -21,6 +21,9 @@
   import LayerSwitch from "../components/LayerSwitch.svelte";
   import Tab from "../components/Tab.svelte";
   import Fokus from "../components/Fokus.svelte";
+  import AnalizaIzbor from "../components/AnalizaIzbor.svelte";
+  import { lokativ, mozeUrediti, porukaPreuzeto } from "../lib/player/analize";
+  import type { Nivo } from "../lib/types";
   import { downbeatPhase } from "../lib/player/beats";
   import { neckFrets, noteWindow } from "../lib/player/neck";
   import { STARA, guitarTracks, layerDef, layerEmpty, layerNotes, layerThreshold, namedLayers, pickSource, usableSources } from "../lib/player/layers";
@@ -32,6 +35,7 @@
   let error = $state("");
   let loading = $state("");
   let notice = $state("");
+  let zauzeta = $state(false); // posao na pjesmi čeka ili radi: aktivna analiza se ne mijenja
   let ready = $state(false);
   let playing = $state(false);
   let time = $state(0);
@@ -100,6 +104,8 @@
     try {
       const d = await api.player(songId);
       data = d;
+      api.jobs().then((js) => { zauzeta = js.some((j) => j.song_id === songId && (j.state === "ceka" || j.state === "radi")); })
+        .catch(() => { zauzeta = false; });
       savedSource = loadSource(songId);
       const stems = d.stems.filter((s): s is { name: Track; url: string } => (TRACKS as readonly string[]).includes(s.name));
       const urls: Record<string, string> = stems.length ? Object.fromEntries(stems.map((s) => [s.name, s.url])) : { audio: d.audio };
@@ -118,6 +124,18 @@
     }
   }
   $effect(() => { open(id); });
+  // Izbor aktivne analize (admin): server vrati kopiju, pa se player učita iznova na istom mjestu u pjesmi
+  async function setAktivna(n: Nivo) {
+    const at = tr.time();
+    if (tr.playing) { tr.pause(); playing = false; }
+    try {
+      await api.setAktivna(id, n);
+      await open(id);
+      if (ready) seek(Math.min(at, duration));
+    } catch (e) {
+      notice = (e as Error).message;
+    }
+  }
   // „U redu“ na poruci o vraćenim vremenima riječi: skloni odmah; ako server ne uspije, poruka se vrati pri sljedećem otvaranju
   function closeNotice() {
     if (!data) return;
@@ -197,13 +215,22 @@
         <div><dt>Tonalitet</dt><dd>{keyName(data.key)}</dd></div>
         <div><dt>Tempo</dt><dd>{data.tempo ? `${data.tempo} BPM` : "–"}</dd></div>
         <div><dt>Štimanje</dt><dd>EADGBE</dd></div>
+        {#if data.analize?.length}
+          <AnalizaIzbor analize={data.analize} aktivna={data.aktivna ?? null} disabled={zauzeta} onchange={setAktivna} />
+        {/if}
       </dl>
-      {#if data.akordi !== "nema" && !isUser()}<a class="btn" href={href({ name: "editor", id: data.id })}>Uredi akorde i tekst</a>{/if}
+      {#if data.akordi !== "nema" && !isUser()}
+        {#if mozeUrediti(data.aktivna ?? null, data.osnova ?? null)}<a class="btn" href={href({ name: "editor", id: data.id })}>Uredi akorde i tekst</a>
+        {:else}<span class="lock"><span class="icon" aria-hidden="true">lock</span>Akordi se uređuju na {lokativ(data.osnova as Nivo)}</span>{/if}
+      {/if}
       {#if data.chords.length}<Objavi id={data.id} />{/if}
     </header>
 
     <TransportBar {playing} {time} {duration} {rate} {loopA} {loopB} disabled={!ready}
       ontoggle={toggle} onseek={seek} onrate={setRate} onloop={loop} onfocus={() => (focus = true)} />
+    {#if data.aktivna && porukaPreuzeto(data.aktivna, data.preuzeto ?? [])}
+      <p class="preuzeto muted">{porukaPreuzeto(data.aktivna, data.preuzeto ?? [])}</p>
+    {/if}
     {#if loading}<p class="muted" role="status">{loading}…</p>{/if}
     {#if notice}<p role="status">{notice}</p>{/if}
 
@@ -310,6 +337,10 @@
   dt { font-size: 13px; color: var(--muted); }
   dd { margin: 0; font-weight: 600; font-size: 17px; }
   .btn { min-height: 44px; }
+  .lock { min-height: 44px; padding: 0 14px; border-radius: 8px; border: 1px dashed var(--line); display: inline-flex;
+    align-items: center; gap: 8px; color: var(--muted); font-size: 15px; }
+  .lock .icon { font-size: 20px; }
+  .preuzeto { margin: -8px 0 0; font-size: 14px; }
   .mid { display: flex; flex-wrap: wrap; gap: 18px; align-items: stretch; }
   .chords { flex: 999 1 640px; min-width: 0; display: flex; gap: 14px; align-items: flex-end; }
   .next { flex: 1 1 0; min-width: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
