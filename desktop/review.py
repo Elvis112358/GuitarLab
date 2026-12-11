@@ -284,7 +284,13 @@ def make_router(app_state) -> APIRouter:
 
     @router.get("")
     def get(song_id: str):
+        from desktop.analize import zakljucaj
+
         ref = song(song_id)
+        with zakljucaj(ref.work_dir):  # kuka na kraju posla ili promjena startne ne smiju biti napola pročitane
+            return _get(ref)
+
+    def _get(ref: SongRef):
         # izbor startne analize (spec 2026-12-11-aktivna-analiza): uz pregled i uz 409 „pripremi“
         izbor = {k: v for k, v in _analize(ref, True, getattr(app_state, "model", "?")).items() if k != "preuzeto"}
         if not (ref.dir / "akordi.txt").is_file():  # prvo zalijepi tekst (faza 11)

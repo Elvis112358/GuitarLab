@@ -315,3 +315,57 @@ def test_kuke_tekst_postavi_osnovu(tmp_path):
     postavi(w, aktivna="brza")
     Kuke("v4", ima_nacrt=lambda job: False).kraj(_job(w, kind="tekst", nivo=None, state="gotovo"))
     assert stanje(w)["osnova"] == "brza"
+
+
+# --- završni pregled: brava po pjesmi, prenos, oporavak aktivne ---
+def test_kuke_kraj_drzi_bravu_pjesme(tmp_path, monkeypatch):
+    import threading
+
+    w = _work(tmp_path)
+    vidjeno = []
+    pravi = analize.sacuvaj
+
+    def sacuvaj(*a, **kw):
+        t = threading.Thread(target=lambda: vidjeno.append(analize.zakljucaj(w).acquire(blocking=False)))
+        t.start()
+        t.join()
+        return pravi(*a, **kw)
+
+    monkeypatch.setattr(analize, "sacuvaj", sacuvaj)
+    Kuke("v4", ima_nacrt=lambda job: False).kraj(_job(w, state="gotovo"))
+    assert vidjeno == [False]
+
+
+def test_prenesi_samo_trake_ne_cuva(tmp_path):
+    w = _work(tmp_path)
+    (w / "analysis.json").unlink()
+    assert prenesi(w, ima_nacrt=False, model="v4") is False
+    assert not (w / "analize").exists()
+
+
+def test_pocetak_zatvara_prenos(tmp_path):
+    w = tmp_path / "work" / "p"
+    w.mkdir(parents=True)
+    Kuke("v4", ima_nacrt=lambda job: False).pocetak(_job(w, kind="razdvajanje", nivo=None))
+    _work(tmp_path)  # posao je napravio izlaze: GET ih ne smije prenijeti kao sačuvanu analizu
+    assert prenesi(w, ima_nacrt=False, model="v4") is False and stanje(w)["analize"] == []
+
+
+def test_kuke_dodatak_neuspjeh_vrati_aktivnu(tmp_path):
+    w = _work(tmp_path)
+    sacuvaj(w, "brza", "v4")
+    postavi(w, aktivna="brza", osnova="brza", preuzeto={})
+    shutil.rmtree(w / "stems_model")  # cleanup_unfinished poslije pale trake
+    Kuke("v4", ima_nacrt=lambda job: False).kraj(_job(w, kind="vokali", nivo=None, state="greska"))
+    assert stems_ready(w) and (w / "stems_model" / "guitar.wav").read_bytes() == b"guitar-traka"
+
+
+def test_popravi_prekinut_vrati(tmp_path):
+    w = _work(tmp_path)
+    sacuvaj(w, "brza", "v4")
+    postavi(w, aktivna="brza", osnova="brza", preuzeto={})
+    assert analize.popravi(w) is False
+    (w / "stems_model" / MARKER).write_text("")
+    (w / "stems_model" / "bass.wav").write_bytes(b"pola")
+    assert analize.popravi(w) is True
+    assert stems_ready(w) and (w / "stems_model" / "bass.wav").read_bytes() == b"bass-traka"

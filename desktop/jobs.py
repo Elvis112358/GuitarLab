@@ -299,6 +299,11 @@ class JobQueue:
             for j in self.jobs:
                 if j.song_id == ref.id and j.kind == kind and j.state in ("ceka", "radi"):
                     return j
+            # admin (kuke): jedan posao po pjesmi, jer kuke sklanjaju i vraćaju aktivnu analizu iste pjesme
+            drugi = next((j for j in self.jobs if self.kuke is not None and j.song_id == ref.id
+                          and j.state in ("ceka", "radi")), None)
+            if drugi is not None:
+                raise ValueError("Na pjesmi već radi drugi posao; sačekaj da završi")
             cmds = self.commands(kind, ref, self.root) if nivo is None else self.commands(kind, ref, self.root, nivo=nivo)
             job = Job(ref.id, kind, cmds, ref.work_dir, nivo=nivo)
             self._estimate(job, ref)

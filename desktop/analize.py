@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 import shutil
+import threading
 from datetime import datetime
 from pathlib import Path
 
@@ -187,10 +188,22 @@ def nivo_po_sadrzaju(work_dir: Path) -> str:
     return "brza"
 
 
+_BRAVE: dict[str, threading.RLock] = {}
+_BRAVE_STRAZA = threading.Lock()
+
+
+def zakljucaj(work_dir: Path) -> threading.RLock:
+    """Brava pjesme: kuke posla, promjena aktivne ili startne i čitanje playera ne miješaju fajlove iste pjesme."""
+    key = os.path.normcase(os.path.abspath(work_dir))
+    with _BRAVE_STRAZA:
+        return _BRAVE.setdefault(key, threading.RLock())
+
+
 def prenesi(work_dir: Path, ima_nacrt: bool, model: str) -> bool:
-    """Stara pjesma: postojeća analiza postaje prva sačuvana (jednom). Vraća da li je nešto preneseno."""
+    """Stara pjesma: postojeća analiza (s akordima) postaje prva sačuvana (jednom). Vraća da li je nešto preneseno.
+    Prvi posao na pjesmi napravi folder analiza, pa se poslije ništa ne prenosi (njegov rezultat čuva kuka)."""
     work_dir = Path(work_dir)
-    if (work_dir / FOLDER).exists() or not _izlazi(work_dir):
+    if (work_dir / FOLDER).exists() or not (work_dir / "analysis.json").is_file() or not _izlazi(work_dir):
         return False
     nivo = nivo_po_sadrzaju(work_dir)
     sacuvaj(work_dir, nivo, model, prenesena=True)
@@ -219,6 +232,21 @@ def _vrati_s_preuzetim(work_dir: Path, nivo: str, preuzeto: dict) -> None:
     vrati(work_dir, nivo)
 
 
+def popravi(work_dir: Path) -> bool:
+    """Aktivna je pokvarena (prekinuto vraćanje: oznaka .nedovrseno, ili fali njen fajl), a kopija postoji: vrati je."""
+    work_dir = Path(work_dir)
+    st = stanje(work_dir)
+    meta = next((a for a in st["analize"] if a["nivo"] == st["aktivna"]), None)
+    if meta is None:
+        return False
+    fali = any(not (work_dir / rel).is_file() for rel in meta.get("fajlovi", []))
+    if not fali and not (work_dir / STEMS / MARKER).exists():
+        return False
+    skloni(work_dir)
+    _vrati_s_preuzetim(work_dir, st["aktivna"], st["preuzeto"])
+    return True
+
+
 class Kuke:
     """pocetak: stara pjesma se prenese; analiza sklanja aktivnu. kraj: analiza se sačuva i vrati se zadana;
     dodatak dopuni aktivnu; priprema postavi startnu; greška ili otkaz vrati aktivnu."""
@@ -228,12 +256,18 @@ class Kuke:
 
     def pocetak(self, job) -> None:
         w = Path(job.work_dir)
-        prenesi(w, ima_nacrt=bool(self.ima_nacrt(job)), model=self.model)
-        if job.kind == "analiza":
-            skloni(w)
+        with zakljucaj(w):
+            prenesi(w, ima_nacrt=bool(self.ima_nacrt(job)), model=self.model)
+            (w / FOLDER).mkdir(parents=True, exist_ok=True)  # ono što posao napravi čuva kraj, ne prenos u playeru
+            if job.kind == "analiza":
+                skloni(w)
 
     def kraj(self, job) -> None:
         w = Path(job.work_dir)
+        with zakljucaj(w):
+            self._kraj(job, w)
+
+    def _kraj(self, job, w: Path) -> None:
         st = stanje(w)
         if job.kind == "analiza":
             if job.state == "gotovo":
@@ -250,7 +284,10 @@ class Kuke:
                 skloni(w)
                 _vrati_s_preuzetim(w, st["aktivna"], st["preuzeto"])
             return
-        if job.state != "gotovo" or not st["aktivna"]:
+        if job.state != "gotovo":
+            popravi(w)  # npr. pala traka dodatka: cleanup_unfinished je obrisao stems_model aktivne
+            return
+        if not st["aktivna"]:
             return
         if job.kind in DODACI:
             meta = next((a for a in st["analize"] if a["nivo"] == st["aktivna"]), None)

@@ -1,5 +1,6 @@
 """FastAPI aplikacija programa za računar."""
 import json
+import logging
 import shutil
 import time
 from contextlib import asynccontextmanager
@@ -29,6 +30,8 @@ from desktop.sistem import Sistem, SistemError
 from desktop.trajanja import Brzine, duzina_pjesme
 from engine.config import AnalysisConfig
 from tools.rijeci import zatvori_poruku
+
+log = logging.getLogger(__name__)
 
 ROOT = Path(__file__).resolve().parent.parent
 DIST = ROOT / "app" / "dist"
@@ -347,12 +350,23 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
 
     @app.get("/api/songs/{song_id}/player")
     def player(song_id: str):
-        return player_data(song(song_id), admin=not rt.korisnik, models=models_dir, model=model)
+        ref = song(song_id)
+        if rt.korisnik:
+            return player_data(ref, models=models_dir, model=model)
+        from desktop.analize import popravi, zakljucaj
+
+        with zakljucaj(ref.work_dir):  # kraj posla (kuka) ili promjena aktivne ne smiju biti napola pročitani
+            if not radi_posao(ref):
+                try:
+                    popravi(ref.work_dir)  # prekinuto vraćanje aktivne (zatvoren program, zauzet fajl)
+                except OSError as e:
+                    log.warning("Aktivna analiza %s se ne može popraviti: %s", ref.id, e)
+            return player_data(ref, admin=True, models=models_dir, model=model)
 
     @app.post("/api/songs/{song_id}/aktivna")
     def set_aktivna(song_id: str, body: dict):
         """Admin: sačuvana analiza postaje aktivna (spec 2026-12-11-aktivna-analiza)."""
-        from desktop.analize import NIVOI_SVI, vrati
+        from desktop.analize import NIVOI_SVI, stanje, vrati, zakljucaj
 
         if rt.korisnik:
             raise HTTPException(403, "Samo u admin programu")
@@ -360,18 +374,21 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
         if nivo not in NIVOI_SVI:
             raise HTTPException(400, f"Nepoznat nivo analize: {nivo}")
         ref = song(song_id)
-        zauzeta(ref)
-        try:
-            vrati(ref.work_dir, nivo)
-        except FileNotFoundError:
-            raise HTTPException(404, "Ta analiza nije urađena")
-        return player_data(ref, admin=True, models=models_dir, model=model)
+        with zakljucaj(ref.work_dir):
+            zauzeta(ref)
+            if not any(a["nivo"] == nivo for a in stanje(ref.work_dir)["analize"]):
+                raise HTTPException(404, "Ta analiza nije urađena")
+            try:
+                vrati(ref.work_dir, nivo)
+            except OSError as e:
+                raise HTTPException(500, f"Analiza se nije mogla vratiti ({e}). Izaberi je ponovo kad fajl bude slobodan.")
+            return player_data(ref, admin=True, models=models_dir, model=model)
 
     @app.post("/api/songs/{song_id}/osnova")
     def set_osnova(song_id: str, body: dict):
         """Admin: startna analiza za akorde u editoru. Postojeći nacrt se arhivira (.arhiva) i pravi iznova iz nove
         analize: nacrt iz teksta zadrži oznake akorada, a nacrt modela kreće od teksta (tekst.txt)."""
-        from desktop.analize import NIVOI_SVI, postavi, stanje, vrati
+        from desktop.analize import NIVOI_SVI, postavi, stanje, vrati, zakljucaj
         from desktop.priprema import KANDIDAT
         from tools.groundtruth import TEKST, archive_file
 
@@ -381,29 +398,37 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
         if nivo not in NIVOI_SVI:
             raise HTTPException(400, f"Nepoznat nivo analize: {nivo}")
         ref = song(song_id)
-        zauzeta(ref)
-        if not any(a["nivo"] == nivo for a in stanje(ref.work_dir)["analize"]):
-            raise HTTPException(404, "Ta analiza nije urađena")
-        gt = ref.source.gt / f"{ref.folder}.json"
-        nacrt = gt.is_file()
-        kandidat = ref.work_dir / KANDIDAT
-        prijedlog = kandidat.is_file() and (ref.dir / "akordi.txt").is_file()  # priprema stare startne analize
-        if nacrt:
-            try:
-                source = json.loads(gt.read_text(encoding="utf-8")).get("source")
-            except (OSError, ValueError, AttributeError):
-                source = None
-            chart, tekst = ref.dir / "akordi.txt", ref.dir / TEKST
-            archive_file(gt, ref.folder)
-            archive_file(chart, "akordi")
-            gt.unlink()
-            if source == "model" and tekst.is_file():
-                chart.write_text(tekst.read_text(encoding="utf-8"), encoding="utf-8")
-        kandidat.unlink(missing_ok=True)
-        vrati(ref.work_dir, nivo)
-        postavi(ref.work_dir, aktivna=nivo, osnova=nivo)
+        with zakljucaj(ref.work_dir):
+            zauzeta(ref)
+            if not any(a["nivo"] == nivo for a in stanje(ref.work_dir)["analize"]):
+                raise HTTPException(404, "Ta analiza nije urađena")
+            try:  # prvo analiza: ako vraćanje pukne, nacrt ostaje netaknut
+                vrati(ref.work_dir, nivo)
+            except OSError as e:
+                raise HTTPException(500, f"Analiza se nije mogla vratiti ({e}). Nacrt nije diran.")
+            postavi(ref.work_dir, aktivna=nivo, osnova=nivo)
+            gt = ref.source.gt / f"{ref.folder}.json"
+            nacrt = gt.is_file()
+            kandidat = ref.work_dir / KANDIDAT
+            prijedlog = kandidat.is_file() and (ref.dir / "akordi.txt").is_file()  # priprema stare startne analize
+            if nacrt:
+                try:
+                    source = json.loads(gt.read_text(encoding="utf-8")).get("source")
+                except (OSError, ValueError, AttributeError):
+                    source = None
+                chart, tekst = ref.dir / "akordi.txt", ref.dir / TEKST
+                archive_file(gt, ref.folder)
+                archive_file(chart, "akordi")
+                gt.unlink()
+                if source == "model" and tekst.is_file():
+                    chart.write_text(tekst.read_text(encoding="utf-8"), encoding="utf-8")
+            kandidat.unlink(missing_ok=True)
         posao = jobs.submit("priprema", ref).to_dict() if nacrt or prijedlog else None
         return {"posao": posao, "aktivna": nivo, "osnova": nivo}
+
+    def radi_posao(ref: SongRef) -> bool:
+        j = jobs.for_song(ref.id)
+        return j is not None and j.state in ("ceka", "radi")
 
     def zauzeta(ref: SongRef) -> None:
         j = jobs.for_song(ref.id)

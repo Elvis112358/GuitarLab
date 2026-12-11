@@ -120,3 +120,60 @@ def test_osnova_prijedlog_bez_nacrta_pripremi_iznova(song):
     assert not (ref.work_dir / "pregled_kandidat.json").exists()
     assert (ref.dir / "akordi.txt").read_text(encoding="utf-8") == CHART
     wait_for(lambda: seen == ["priprema"])
+
+
+def test_osnova_vrati_pukne_nacrt_ostaje(song, monkeypatch):
+    import desktop.analize as an
+
+    c, ref, root, seen, _ = song
+    _gt(ref, root, "model")
+    (ref.dir / "tekst.txt").write_text("prvi red\n", encoding="utf-8")
+
+    def pukne(*a, **kw):
+        raise OSError("fajl je zauzet")
+
+    monkeypatch.setattr(an, "vrati", pukne)
+    r = c.post(f"{URL}/osnova", json={"nivo": "brza"})
+    assert r.status_code == 500 and "zauzet" in r.json()["error"]
+    assert (root / "gt" / f"{SONG}.json").is_file() and (ref.dir / "akordi.txt").read_text(encoding="utf-8") == CHART
+    assert seen == []
+
+
+def test_aktivna_vrati_pukne_500(song, monkeypatch):
+    import desktop.analize as an
+
+    c, ref, root, seen, _ = song
+    monkeypatch.setattr(an, "vrati", lambda *a, **kw: (_ for _ in ()).throw(OSError("disk je pun")))
+    r = c.post(f"{URL}/aktivna", json={"nivo": "brza"})
+    assert r.status_code == 500 and "disk je pun" in r.json()["error"]
+
+
+def test_player_popravi_prekinut_vrati(song):
+    from desktop.library import MARKER
+
+    c, ref, root, seen, _ = song
+    (ref.work_dir / "stems_model" / MARKER).write_text("")
+    assert c.get(f"{URL}/player").status_code == 200
+    assert not (ref.work_dir / "stems_model" / MARKER).exists()
+
+
+def test_review_get_drzi_bravu(song, monkeypatch):
+    import threading
+
+    import desktop.analize as an
+    import desktop.review as rv
+
+    c, ref, root, seen, _ = song
+    _gt(ref, root, "tekst")
+    vidjeno = []
+    pravi = rv.review_data
+
+    def citaj(r):
+        t = threading.Thread(target=lambda: vidjeno.append(an.zakljucaj(ref.work_dir).acquire(blocking=False)))
+        t.start()
+        t.join()
+        return pravi(r)
+
+    monkeypatch.setattr(rv, "review_data", citaj)
+    c.get(f"{URL}/review")
+    assert vidjeno == [False]

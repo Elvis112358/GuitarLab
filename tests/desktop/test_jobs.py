@@ -912,3 +912,18 @@ def test_commands_tekst_odbija_akorde(lib):
     (q.dir / "akordi.txt").write_text("[Strofa]\nAm   C\nprvi red\n", encoding="utf-8")
     with pytest.raises(ValueError):
         commands_for("tekst", q, root)
+
+
+def test_kuke_jedan_posao_po_pjesmi(lib):
+    s, root = lib
+    a = resolve(s, f"training:{SMAK}")
+    q = kuke_queue(root, {("razdvajanje", a.id): [("razdvajanje", script(waits_for(root / "kraj")))],
+                          ("priprema", a.id): [("priprema", script("pass"))]}, Kuke())
+    try:
+        j = q.submit("razdvajanje", a)
+        assert q.submit("razdvajanje", a) is j
+        with pytest.raises(ValueError):
+            q.submit("priprema", a)
+    finally:
+        (root / "kraj").write_text("")
+        q.shutdown()
