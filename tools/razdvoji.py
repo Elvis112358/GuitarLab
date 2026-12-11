@@ -215,7 +215,8 @@ def _step(progress, name: str, fn):
     return out
 
 
-def separate_song(song: str, training: Path, work: Path, progress=None) -> tuple[Path, dict]:
+def separate_song(song: str, training: Path, work: Path, progress=None, becruily: bool = True) -> tuple[Path, dict]:
+    """becruily=False (Brza i Srednja analiza): glavna gitara ostaje iz Demucsa, info.json bilježi „preskočeno“."""
     import soundfile as sf
 
     progress = progress or (lambda korak, gotovo: None)
@@ -224,7 +225,7 @@ def separate_song(song: str, training: Path, work: Path, progress=None) -> tuple
     full, sr = _step(progress, "demucs6s", lambda: _read(_run(sep_dir / "demucs6s", audio)))
     share = guitar_share(full)
     info = {"guitar_share": round(share, 4), "threshold": GUITAR_MAIN}
-    if share >= GUITAR_MAIN and has_guitar_model():
+    if share >= GUITAR_MAIN and becruily and has_guitar_model():
         g = _step(progress, "becruily_guitar", lambda: _run(sep_dir / "becruily_guitar", audio, (GUITAR_CKPT, GUITAR_YAML)))
         rest, _ = _step(progress, "becruily_demucs6s", lambda: _read(_run(sep_dir / "becruily_demucs6s", g["other"])))
         guitar, sr = sf.read(str(g["guitar"]), dtype="float32")
@@ -235,7 +236,7 @@ def separate_song(song: str, training: Path, work: Path, progress=None) -> tuple
         stems = {k: a[:n] for k, a in full.items()}
         info["guitar_model"] = "htdemucs_6s"
         if share >= GUITAR_MAIN:
-            info["becruily"] = "nema modela"
+            info["becruily"] = "preskočeno" if not becruily else "nema modela"
     out = work / song / OUT_DIR
     _reapply(stems, info, _old_info(out), sep_dir)
 
@@ -349,6 +350,7 @@ def main(argv=None) -> int:
     ap.add_argument("--work", type=Path, default=Path("work"))
     ap.add_argument("--models", type=Path, help=f"folder s modelima (zadano {MODELS})")
     ap.add_argument("--progress", action="store_true", help="JSON redovi napretka na stdout")
+    ap.add_argument("--bez-becruily", action="store_true", help="glavna gitara iz Demucsa i kad postoji becruily")
     ap.add_argument("--samo", choices=STEPS, help="samo dodatni korak na već razdvojenoj pjesmi (admin)")
     a = ap.parse_args(argv)
     if a.models:
@@ -362,7 +364,7 @@ def main(argv=None) -> int:
                 info = add_step(song, a.training, a.work, a.samo, report)
                 print(f"{song} | {a.samo} | {time.time() - t0:.0f} s", flush=True)
                 continue
-            out, info = separate_song(song, a.training, a.work, report)
+            out, info = separate_song(song, a.training, a.work, report, becruily=not a.bez_becruily)
             print(f"{song} | gitara {100 * info['guitar_share']:.1f} % → {info['guitar_model']} | "
                   f"{time.time() - t0:.0f} s | {out}", flush=True)
         except Exception as e:  # jedna pjesma ne smije zaustaviti ostale

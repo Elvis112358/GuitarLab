@@ -349,3 +349,21 @@ def test_level_gain_is_clamped():
     a = np.ones((100, 2), "float32")
     assert razdvoji.level_gain(10 * a, a) == 1.5 and razdvoji.level_gain(0 * a, a) == 0.5
     assert razdvoji.level_gain(a, 0 * a) == 1.0  # tišina: bez promjene
+
+
+def test_bez_becruilyja_preskace_model_i_biljezi(tmp_path, fake_sep):
+    # Brza i Srednja analiza (nivoi analize): glavna gitara ostaje iz Demucsa, uz zabilješku u info.json.
+    fake_sep["loud"] = True
+    training, work = _song(tmp_path)
+    rec = []
+    out, info = razdvoji.separate_song("P", training, work, progress=lambda k, g: rec.append(k), becruily=False)
+    assert sorted(set(rec)) == ["demucs6s", "spremanje"]
+    assert info["guitar_model"] == "htdemucs_6s" and info["becruily"] == "preskočeno"
+
+
+def test_cli_bez_becruilyja(tmp_path, fake_sep):
+    fake_sep["loud"] = True
+    training, work = _song(tmp_path)
+    assert razdvoji.main(["P", "--training", str(training), "--work", str(work), "--bez-becruily"]) == 0
+    info = json.loads((work / "P" / razdvoji.OUT_DIR / "info.json").read_text(encoding="utf-8"))
+    assert info["becruily"] == "preskočeno"
