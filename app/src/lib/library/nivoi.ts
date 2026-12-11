@@ -5,6 +5,7 @@ export const NIVOI: { id: Nivo; naziv: string; opis: string }[] = [
   { id: "brza", naziv: "Brza", opis: "Trake (Demucs), pa akordi, tempo i tonalitet. Vrat ima Vokal i Bas, bez Lead i Ritam gitare." },
   { id: "srednja", naziv: "Srednja", opis: "Brza i note gitara za Lead i Ritam. Glavni vokal, klavir i becruily se dodaju kasnije iz playera." },
   { id: "duboka", naziv: "Duboka", opis: "Sve: becruily gitara, glavni i prateći vokal, SW klavir, note gitara, akordi i tekst ako postoji." },
+  { id: "korisnicka", naziv: "Korisnička", opis: "Isto što dobija korisnik: Demucs trake i akordi s modelom koji korisnici imaju (sada v4), bez nota gitara." },
 ];
 
 const KEY = "guitarlab.nivo";

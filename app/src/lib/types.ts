@@ -1,7 +1,11 @@
 // Oblici JSON-a sa servera (desktop/library.py, player.py, jobs.py, review.py).
 
 // Nivo analize (admin, spec 2026-12-11-nivoi-analize).
-export type Nivo = "brza" | "srednja" | "duboka";
+export type Nivo = "brza" | "srednja" | "duboka" | "korisnicka";
+
+// Sačuvana analiza (admin, spec 2026-12-11-aktivna-analiza): startna je osnova za akorde u editoru.
+export interface AnalizaInfo { nivo: Nivo; datum: string; model: string; dodaci: string[]; startna: boolean }
+export interface IzborAnalize { analize?: AnalizaInfo[]; aktivna?: Nivo | null; osnova?: Nivo | null }
 
 // Faza posla: uzastopni koraci iste faze (npr. stereo + gitara = note gitara), s procjenom i izmjerenim trajanjem.
 export interface Faza {
@@ -15,7 +19,7 @@ export interface Faza {
 export interface Job {
   id: string;
   song_id: string;
-  kind: "razdvajanje" | "analiza" | "priprema" | "vokali" | "klavir" | "rijeci" | "gitare" | "becruily" | "modeli" | "program";
+  kind: "razdvajanje" | "analiza" | "priprema" | "vokali" | "klavir" | "rijeci" | "gitare" | "becruily" | "tekst" | "modeli" | "program";
   lane: "teski" | "laki";
   steps: string[];
   state: "ceka" | "radi" | "gotovo" | "greska" | "otkazano";
@@ -150,7 +154,7 @@ export interface Word { s: number; e: number; p: number; izvor?: Izvor }
 // Šta je popravka oštećenih vremena riječi vratila (tools/rijeci.py); stoji dok korisnik ne klikne „U redu“.
 export interface WordsNotice { vrsta: "fajl" | "rijeci" | "nema"; verzija: string | null; vraceno: number; procjena: number }
 
-export interface PlayerData {
+export interface PlayerData extends IzborAnalize {
   id: string;
   title: string;
   artist: string;
@@ -165,8 +169,9 @@ export interface PlayerData {
   guitar_model: string | null;
   vokali?: string | null; // "anvuew": pjesma ima glavni i prateći vokal (faza 11 C)
   klavir?: string | null; // "sw": klavir iz BS-RoFormer SW
-  dodaci?: { vokali: boolean; klavir: boolean; gitare: boolean; becruily?: boolean }; // admin: glavni/prateći vokal, SW klavir, note gitara, becruily gitara
-  chords_source: "ground_truth" | "analiza" | null;
+  dodaci?: { vokali: boolean; klavir: boolean; gitare: boolean; becruily?: boolean; tekst?: boolean }; // admin: glavni/prateći vokal, SW klavir, note gitara, becruily gitara, Dodaj tekst
+  chords_source: "ground_truth" | "prijedlog" | "analiza" | null; // prijedlog: tekst iz pripreme, još nije pregledan
+  preuzeto?: { sta: string; iz: Nivo }[]; // admin: šta aktivna analiza uzima iz druge
   akordi: SongState["akordi"];
   notes: Note[];
   lead: Note[];
@@ -182,7 +187,7 @@ export interface PlayerData {
   words_notice?: WordsNotice | null;
 }
 
-export interface ReviewData {
+export interface ReviewData extends IzborAnalize {
   song: string;
   source?: string;
   transpose: number;

@@ -3,7 +3,7 @@
   import type { Nivo } from "../lib/types";
   import NivoPrekidac from "./NivoPrekidac.svelte";
 
-  let { onfiles, admin = false, nivo = "srednja", procjene = { brza: null, srednja: null, duboka: null }, onnivo = () => {} }: {
+  let { onfiles, admin = false, nivo = "srednja", procjene = { brza: null, srednja: null, duboka: null, korisnicka: null }, onnivo = () => {} }: {
     onfiles: (files: File[]) => void; admin?: boolean; nivo?: Nivo; procjene?: Record<Nivo, number | null>;
     onnivo?: (n: Nivo) => void;
   } = $props();

@@ -20,7 +20,7 @@
   // nivo analize (admin): zapamćen u pregledniku, procjene za tooltip jednom pri učitavanju
   const admin = $derived(sistem.info?.nacin === "admin");
   let nivo: Nivo = $state(loadNivo(localStorage));
-  let procjene: Record<Nivo, number | null> = $state({ brza: null, srednja: null, duboka: null });
+  let procjene: Record<Nivo, number | null> = $state({ brza: null, srednja: null, duboka: null, korisnicka: null });
   let procjeneUcitane = false;
   $effect(() => {
     if (!admin || procjeneUcitane) return;

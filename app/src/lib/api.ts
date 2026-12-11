@@ -37,6 +37,9 @@ export const startJob = (id: string, vrsta: Job["kind"], nivo?: Nivo) =>
 export const nivoi = (songId?: string) =>
   call<{ trajanje_s: number | null; nivoi: { id: Nivo; procjena_s: number | null }[] }>(
     songId ? `/api/analiza/nivoi?song=${encodeURIComponent(songId)}` : "/api/analiza/nivoi");
+export const setAktivna = (id: string, nivo: Nivo) => post<PlayerData>(songUrl(id, "aktivna"), { nivo });
+export const setOsnova = (id: string, nivo: Nivo) =>
+  post<{ posao: Job | null; aktivna: Nivo; osnova: Nivo }>(songUrl(id, "osnova"), { nivo });
 export const cancelJob = (jobId: string) => post<Job>(`/api/jobs/${encodeURIComponent(jobId)}/cancel`, {});
 export const review = (id: string) => call<ReviewData>(songUrl(id, "review"));
 export const reviewPost = <T>(id: string, route: string, body: Record<string, unknown>) =>

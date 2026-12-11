@@ -10,7 +10,8 @@ function store(): Storage {
 }
 
 describe("nivoi", () => {
-  test("tri nivoa redom", () => expect(NIVOI.map((n) => n.id)).toEqual(["brza", "srednja", "duboka"]));
+  test("četiri nivoa redom", () => expect(NIVOI.map((n) => n.id)).toEqual(["brza", "srednja", "duboka", "korisnicka"]));
+  test("korisnička: tooltip", () => expect(NIVOI[3]).toEqual({ id: "korisnicka", naziv: "Korisnička", opis: "Isto što dobija korisnik: Demucs trake i akordi s modelom koji korisnici imaju (sada v4), bez nota gitara." }));
   test("prazno je srednja", () => expect(loadNivo(store())).toBe("srednja"));
   test("pamti izbor", () => {
     const s = store();
