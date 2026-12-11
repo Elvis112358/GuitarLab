@@ -22,10 +22,11 @@ from desktop.library import MARKER, STEMS, SongRef, stems_ready
 from desktop.runtime import NeedModels, Runtime
 from tools.poravnaj_tekst import STEM_DIRS
 
-KINDS = ("razdvajanje", "analiza", "priprema")
+KINDS = ("razdvajanje", "analiza", "priprema", "vokali", "klavir")  # vokali i klavir: dodatni koraci, samo admin
 SYSTEM_KINDS = ("modeli", "program")  # preuzimanja korisničke verzije, nisu vezana za pjesmu
 # modeli u teškoj traci: ne mijenjaju se dok razdvajanje ili analiza koriste stare fajlove
-LANE = {"razdvajanje": "teski", "analiza": "teski", "priprema": "laki", "modeli": "teski", "program": "laki"}
+LANE = {"razdvajanje": "teski", "analiza": "teski", "vokali": "teski", "klavir": "teski", "priprema": "laki",
+        "modeli": "teski", "program": "laki"}
 # korak koji smije pasti: greška ide u log, a posao nastavlja (stereo i note gitare su dodatak, akordi su glavni)
 OPTIONAL_STEPS = {"stereo", "gitara"}
 log = logging.getLogger(__name__)
@@ -62,6 +63,13 @@ def commands_for(kind: str, ref: SongRef, root: Path) -> list[tuple[str, list[st
         stereo = [("stereo", [sys.executable, "-m", "tools.gitare_stereo", ref.folder, "--training", str(src.training),
                               "--work", str(src.work), "--progress"])] if guitar else []
         return ([] if stems_ready(ref.work_dir) else [split]) + stereo + guitar + [chords]
+    if kind in ("vokali", "klavir"):
+        step = {"vokali": "karaoke", "klavir": "klavir"}[kind]
+        extra = ("karaoke" if kind == "vokali" else "klavir_sw",
+                 split[1][:-1] + ["--samo", step, "--progress"])
+        # glavni vokal mijenja sloj Vokal, pa analiza ide ponovo; klavir ne mijenja analizu
+        chords = ("akordi", [sys.executable, "-m", "engine", "analyze-stems", str(ref.work_dir / STEMS)])
+        return [extra, chords] if kind == "vokali" else [extra]
     if kind == "priprema":
         prep = [sys.executable, "-m", "desktop.priprema", ref.folder, "--training", str(src.training),
                 "--work", str(src.work), "--gt", str(src.gt)]
@@ -99,6 +107,8 @@ def make_commands(rt: Runtime):
                                  "--work", str(src.work), "--models", str(rt.models), "--progress"])
         if kind == "priprema":
             raise ValueError("Pregled akorada nije dio korisničke verzije")
+        if kind in ("vokali", "klavir"):
+            raise ValueError("Glavni i prateći vokal i SW klavir nisu dio korisničke verzije")
         if kind not in ("razdvajanje", "analiza"):
             raise ValueError(f"Nepoznata vrsta posla: {kind}")
         cfg = engine_config(rt.models)

@@ -126,3 +126,18 @@ def test_title_and_artist_split(tmp_path):
     write_wav(tmp_path / "moje" / "Bez izvodjaca" / "audio.wav")
     st = song_state(resolve(s, "moje:Bez izvodjaca"))
     assert (st["artist"], st["title"]) == ("", "Bez izvodjaca")
+
+
+def test_song_state_reports_vokali_and_klavir(tmp_path):
+    from desktop.library import resolve, song_state
+    from tests.desktop.conftest import SMAK, make_library, write_wav
+
+    s = make_library(tmp_path)
+    ref = resolve(s, f"training:{SMAK}")
+    from desktop.library import REQUIRED_STEMS
+    for n in REQUIRED_STEMS:
+        write_wav(ref.work_dir / "stems_model" / f"{n}.wav", seconds=0.1)
+    (ref.work_dir / "stems_model" / "info.json").write_text(json.dumps({"vokali": "anvuew", "klavir": "sw"}))
+    assert stems_ready(ref.work_dir)
+    st = song_state(ref)
+    assert (st["vokali"], st["klavir"]) == ("anvuew", "sw")

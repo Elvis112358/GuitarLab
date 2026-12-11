@@ -5,7 +5,7 @@ from urllib.parse import quote
 from desktop.library import STEMS, SongRef, song_state, stems_ready
 from tools.groundtruth import load_draft
 
-MIX_STEMS = ("guitar", "guitar_a", "guitar_b", "vocals", "bass", "drums", "piano", "other")  # redoslijed u mikseru;
+MIX_STEMS = ("guitar", "guitar_a", "guitar_b", "vocals", "vocals_lead", "vocals_back", "bass", "drums", "piano", "other")  # redoslijed u mikseru;
 # guitar_a / guitar_b: stereo gitare (lijevo, desno), tools/gitare_stereo.py
 SERVED_STEMS = MIX_STEMS + ("bez_gitare", "bez_vokala")
 NOTE_KEYS = ("s", "e", "p", "gp", "str", "fret", "c")  # nota za vrat i tab; c je sigurnost 0–1 (nema = 1)
@@ -89,11 +89,35 @@ def _guitars(g) -> dict | None:
     return {"zadano": zadano, "izvori": izvori}
 
 
-def player_data(ref: SongRef, admin: bool = False) -> dict:
+LEAD_BACK = ("vocals_lead", "vocals_back")  # glavni i prateći vokal (faza 11 C): zajedno zamjenjuju vocals u mikseru
+
+
+def _mix_stems(stem_dir) -> list[str]:
+    """Trake za mikser: glavni i prateći vokal umjesto cijelog vokala samo kad postoje oba (inače bi pola vokala
+    falilo ili bi se čulo dvaput)."""
+    have = [n for n in MIX_STEMS if (stem_dir / f"{n}.wav").is_file()]
+    if all(n in have for n in LEAD_BACK):
+        return [n for n in have if n != "vocals"]
+    return [n for n in have if n not in LEAD_BACK]
+
+
+def _dodaci(st: dict, models) -> dict:
+    """Dugmad admina za dodatne korake: trake su gotove, korak nije urađen, model postoji."""
+    from tools import razdvoji
+
+    ok = st["trake"] == "gotove" and models is not None
+    have = lambda *names: all((models / n).is_file() for n in names)  # noqa: E731
+    return {"vokali": bool(ok and not st["vokali"] and have(razdvoji.KARAOKE_CKPT, razdvoji.KARAOKE_YAML)),
+            "klavir": bool(ok and st["klavir"] != "sw" and have(razdvoji.SW_CKPT, razdvoji.SW_YAML))}
+
+
+def player_data(ref: SongRef, admin: bool = False, models=None) -> dict:
+    """models: folder s modelima admina (.venv-sep/models); bez njega nema dugmadi za vokale i klavir."""
     st = song_state(ref)
     out = {"id": ref.id, "title": st["title"], "artist": st["artist"], "key": st["key"], "tempo": st["tempo"],
            "transpose": 0, "chords": [], "lines": None, "sections": [], "audio": song_url(ref.id, "audio"),
-           "stems": [], "guitar_model": st["guitar_model"], "chords_source": None, "akordi": st["akordi"]}
+           "stems": [], "guitar_model": st["guitar_model"], "chords_source": None, "akordi": st["akordi"],
+           "vokali": st["vokali"], "klavir": st["klavir"], "dodaci": _dodaci(st, models if admin else None)}
     an = _analysis(ref)
     draft = song_draft(ref)
     if draft:
@@ -115,5 +139,5 @@ def player_data(ref: SongRef, admin: bool = False) -> dict:
         out["gp"] = gp
     if stems_ready(ref.work_dir):
         out["stems"] = [{"name": n, "url": song_url(ref.id, "stems", n)}
-                        for n in MIX_STEMS if (ref.work_dir / STEMS / f"{n}.wav").is_file()]
+                        for n in _mix_stems(ref.work_dir / STEMS)]
     return out

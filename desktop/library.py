@@ -100,6 +100,8 @@ def song_state(ref: SongRef, job: dict | None = None) -> dict:
         "akordi": akordi, "trake": "gotove" if ready else "nema",
         "guitar_share": info.get("guitar_share") if info else None,
         "guitar_model": info.get("guitar_model") if info else None,
+        "vokali": info.get("vokali") if info else None,  # glavni i prateći vokal (faza 11 C)
+        "klavir": info.get("klavir") if info else None,
         "key": key if isinstance(key, str) and key != "N" else None,
         "tempo": round(tempo) if isinstance(tempo, (int, float)) and tempo > 0 else None,
         "chords": chords[:8],
