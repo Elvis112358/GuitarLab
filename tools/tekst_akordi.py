@@ -207,3 +207,32 @@ def place_chords(lyrics: Lyrics, words: list[dict], chords: list[dict], beats: l
             lyric_line(j)
     text = "\n".join(out).strip() + "\n"
     return Placed(text, unsure, instr, above)
+
+
+def place_draft_chords(lyrics: Lyrics, words: list[dict], data: dict) -> str:
+    """Pogled Uz pjesmu, Zalijepi tekst: akordi nacrta (ne modela) iznad riječi koja se pjeva pri promjeni.
+
+    data su podaci editora: akordi u tonalitetu snimka, pa se vraćaju u tonalitet teksta (transpose)."""
+    from engine.align import transpose_label
+    from engine.chart import parse_chart
+
+    t = data.get("transpose", 0)
+    chords = [{"c": c["c"] if c["c"] == "N" else transpose_label(c["c"], -t), "s": float(c["s"]), "e": float(c["e"])}
+              for c in data["chords"] if c["c"] != "X"]
+    if not chords:
+        raise ValueError("Nacrt nema akorda")
+    placed = place_chords(lyrics, words, chords, data.get("beat_grid") or [], max(c["e"] for c in chords))
+    parse_chart(placed.text)  # izlaz mora biti ispravan akordi.txt prije nego što se išta upiše
+    return placed.text
+
+
+def spread_words(lyrics: Lyrics, starts: list[tuple[int, float]]) -> list[dict]:
+    """Procjena riječi iz početaka stihova (.lrc): ravnomjerno, najviše pola sekunde po riječi."""
+    out = []
+    for k, (line, s) in enumerate(starts):
+        n = len(lyrics.lines[line].split())
+        gap = (starts[k + 1][1] if k + 1 < len(starts) else s + 4.0) - s
+        step = min(gap, max(1.0, 0.5 * n)) / n
+        out.extend({"line": line, "i": i, "s": round(s + i * step, 3), "e": round(s + (i + 1) * step, 3), "p": 1.0}
+                   for i in range(n))
+    return out

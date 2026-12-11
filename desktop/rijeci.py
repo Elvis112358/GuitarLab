@@ -282,14 +282,17 @@ def _first_word(line: int, s: float, nxt: float | None, n: int, izvor_: str) -> 
     return {"line": line, "i": 0, "s": s, "e": round(s + span / max(1, n), 3), "p": 1.0, "izvor": izvor_}
 
 
-def set_line_starts(chart_dir: Path, work_dir: Path, lines: list[dict], starts: list[tuple[int, float]],
+def set_line_starts(chart_dir: Path, work_dir: Path, lines: list[dict] | None, starts: list[tuple[int, float]],
                     izvor_: str) -> None:
-    """Uvoz .lrc: vremena riječi postaju samo počeci stihova (stih, s) redom; prethodna verzija ide u arhivu."""
+    """Uvoz .lrc: vremena riječi postaju samo počeci stihova (stih, s) redom; prethodna verzija ide u arhivu.
+
+    lines=None: tekst.txt se ne usklađuje s nacrtom (Zalijepi tekst u nacrt bez stihova ga je upravo upisao)."""
     times = [_time(s, "Početak") for _, s in starts]
     if any(b <= a for a, b in zip(times, times[1:])) or any(t < 0 for t in times):
         raise ValueError("Počeci stihova moraju ići redom")
     with _lock(work_dir):
-        _sync(chart_dir, work_dir, lines)
+        if lines is not None:
+            _sync(chart_dir, work_dir, lines)
         lyr = read_lyrics((chart_dir / TEKST).read_text(encoding="utf-8"))
         if any(not 0 <= line < len(lyr.lines) for line, _ in starts):
             raise ValueError("Stih ne postoji u tekstu")

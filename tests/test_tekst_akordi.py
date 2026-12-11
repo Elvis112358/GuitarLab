@@ -129,3 +129,12 @@ def test_candidate_from_lyrics_needs_matching_word_times(tmp_path):
     with pytest.raises(FileNotFoundError, match="rijeci.json"):
         build_candidate_any(SONG, p, AnalysisConfig())
     assert not (p.training / SONG / TEKST).exists()
+
+
+def test_spread_words_iz_pocetaka_stihova():
+    from tools.tekst_akordi import spread_words
+    from tools.tekst_pjesme import read_lyrics
+    lyr = read_lyrics("jedan dva tri\nčetiri\n")
+    ws = spread_words(lyr, [(0, 10.0), (1, 30.0)])
+    assert [(w["line"], w["i"], w["s"], w["e"]) for w in ws] == [(0, 0, 10.0, 10.5), (0, 1, 10.5, 11.0),
+                                                               (0, 2, 11.0, 11.5), (1, 0, 30.0, 31.0)]

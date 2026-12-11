@@ -565,3 +565,78 @@ def test_tekst_lrc(with_times):
     assert status == 400 and "Nijedan red" in body["error"]
     status, body = _post(c, "tekst/lrc", {"data": _song_data(c), "text": "obican tekst"})
     assert status == 400 and ".lrc" in body["error"]
+
+
+# --- plan 2B: Zalijepi tekst u nacrt bez stihova (npr. nacrt iz GP-a) ---
+
+INSTR_CHART = "[Intro]\n| Bm | F# | E | D |\n| Bm | F# | E | D |\n"
+
+
+@pytest.fixture
+def instr(tmp_path):
+    p, s = _uz_server_with(tmp_path, INSTR_CHART)
+    with make_client(s, dist=tmp_path / "nema") as c:
+        yield c, p
+
+
+def _uz_server_with(root, chart):
+    p, _ = make_song(root, chart=chart)
+    s = Settings([Source("training", "Trening", p.training, p.work, p.gt)], None)
+    assert priprema.main([SONG, "--training", str(p.training), "--work", str(p.work), "--gt", str(p.gt)]) == 0
+    return p, s
+
+
+def test_zalijepi_odbija_nacrt_sa_stihovima(uz, restore):
+    from tools.groundtruth import TEKST
+    c, p = uz
+    status, body = _post(c, "tekst/zalijepi", {"data": _song_data(c), "text": "novi tekst\n"})
+    assert status == 400 and "već ima tekst" in body["error"]
+    assert not (p.training / SONG / TEKST).exists()
+
+
+def test_zalijepi_pa_akordi_iznad_rijeci(instr):
+    from tools.groundtruth import TEKST
+    from tools.rijeci import spremi
+    from tools.tekst_pjesme import lyrics_sha, read_lyrics
+    c, p = instr
+    data = _song_data(c)
+    status, body = _post(c, "tekst/zalijepi", {"data": data, "text": "[Strofa]\nprvi red\ndrugi red\n"})
+    assert status == 200, body
+    assert body == {"tekst": "ceka_poravnanje"}
+    text = (p.training / SONG / TEKST).read_text(encoding="utf-8")
+    assert read_lyrics(text).lines == ["prvi red", "drugi red"]
+    assert "|" in (p.training / SONG / "akordi.txt").read_text(encoding="utf-8")  # akordi.txt još nije diran
+    ch = [x for x in data["chords"] if x["c"] != "X"]
+    words = [{"line": 0, "i": 0, "s": ch[0]["s"] + 0.05, "e": ch[0]["s"] + 0.4, "p": 0.9},
+             {"line": 0, "i": 1, "s": ch[1]["s"] + 0.05, "e": ch[1]["s"] + 0.4, "p": 0.9},
+             {"line": 1, "i": 0, "s": ch[2]["s"] + 0.05, "e": ch[2]["s"] + 0.4, "p": 0.9},
+             {"line": 1, "i": 1, "s": ch[3]["s"] + 0.05, "e": ch[3]["s"] + 0.4, "p": 0.9}]
+    spremi(p.work / SONG, {"tekst_sha": lyrics_sha(read_lyrics(text)), "words": words})
+    status, body = _post(c, "tekst/akordi", {"data": _song_data(c)})
+    assert status == 200, body
+    lyr = [ln["lyric"] for sec in body["lines"] for ln in sec["lines"] if ln["lyric"]]
+    assert lyr == ["prvi red", "drugi red"]
+    first = next(ln for sec in body["lines"] for ln in sec["lines"] if ln["lyric"] == "prvi red")
+    assert [lab for _, lab in first["chords"]] == [ch[0]["c"], ch[1]["c"]]
+    assert body["words"] is not None
+
+
+def test_zalijepi_lrc_odmah_stavlja_akorde(instr):
+    from tools.groundtruth import TEKST
+    c, p = instr
+    data = _song_data(c)
+    ch = [x for x in data["chords"] if x["c"] != "X"]
+    lrc = f"[00:{ch[0]['s'] + 0.05:05.2f}]prvi red\n[00:{ch[2]['s'] + 0.05:05.2f}]drugi red\n"
+    status, body = _post(c, "tekst/zalijepi", {"data": data, "text": lrc})
+    assert status == 200, body
+    assert [ln["lyric"] for sec in body["lines"] for ln in sec["lines"] if ln["lyric"]] == ["prvi red", "drugi red"]
+    assert body["words"][0] is not None
+    assert (p.training / SONG / TEKST).read_text(encoding="utf-8") == "prvi red\ndrugi red\n"
+
+
+def test_tekst_akordi_bez_vremena(instr):
+    c, _ = instr
+    status, body = _post(c, "tekst/zalijepi", {"data": _song_data(c), "text": "prvi red\n"})
+    assert status == 200
+    status, body = _post(c, "tekst/akordi", {"data": _song_data(c)})
+    assert status == 400 and "Poravnaj s vokalom" in body["error"]

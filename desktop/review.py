@@ -17,15 +17,15 @@ from desktop.rijeci import chart_lyrics, rename_in_lyrics, set_line_starts, set_
 from engine.align import transpose_label
 from engine.chart import parse_chart, read_chart
 from engine.evaluate import is_chord_label
-from tools.groundtruth import (MAX_CHART_TEXT, apply_chart_text, archive_file, boundary_proposal, change_chord,
+from tools.groundtruth import (TEKST, MAX_CHART_TEXT, apply_chart_text, archive_file, boundary_proposal, change_chord,
                                chart_lines, check_chart_text, editor_text, load_draft, reload_chart,
                                save_ground_truth, solo_proposal, transpose_chart, vocal_suggestions)
 from tools import uzpjesmu
 from tools.lrc import match_lines, parse_lrc
 from tools.lyricfill import fill_lyrics
-from tools.rijeci import poruka
-from tools.tekst_akordi import has_chord_rows
-from tools.tekst_pjesme import read_lyrics
+from tools.rijeci import poruka, ucitaj
+from tools.tekst_akordi import has_chord_rows, place_draft_chords, spread_words
+from tools.tekst_pjesme import lyrics_sha, read_lyrics
 
 BOM, CRLF = "\ufeff", "\r\n"
 
@@ -72,6 +72,8 @@ def _routes(ref: SongRef, cfg, body: dict, data: dict) -> dict:
         "uz/word": lambda: _uz_word(ref, cfg, data, *_ints(body, "sec", "li", "word"), _text(body, "text")),
         "tekst/pripremi": lambda: _tekst_pripremi(ref, data),
         "tekst/lrc": lambda: _tekst_lrc(ref, data, _text(body, "text")),
+        "tekst/zalijepi": lambda: _tekst_zalijepi(ref, cfg, data, _text(body, "text")),
+        "tekst/akordi": lambda: _tekst_akordi(ref, cfg, data),
         "rijeci/rijec": lambda: _word_time(ref, data, *_ints(body, "sec", "li", "word"), body["s"], body["e"]),
     }
 
@@ -161,6 +163,51 @@ def _tekst_lrc(ref: SongRef, data: dict, text: str) -> dict:
             raise ValueError("Nijedan red iz .lrc ne odgovara stihovima pjesme: provjeri da li je to .lrc ove pjesme")
         set_line_starts(ref.dir, ref.work_dir, data["lines"], starts, "lrc")
     return {"lrc": {"poklopljeno": len(starts), "stihova": len(lyric)}, **_words(ref, data)}
+
+
+def _tekst_zalijepi(ref: SongRef, cfg, data: dict, text: str) -> dict:
+    """Tekst u nacrt bez stihova (npr. iz GP-a): tekst.txt, pa akordi nacrta iznad riječi.
+
+    .lrc ima vremena stihova, pa akordi idu odmah; običan tekst čeka Poravnaj s vokalom (posao „rijeci“),
+    a onda ruta tekst/akordi."""
+    with chart_lock(ref.dir):
+        if chart_lyrics(data.get("lines") or [])[1]:
+            raise ValueError("Pjesma već ima tekst: riječi ispravljaš klikom, a vremena Kucaj uz pjesmu "
+                             "ili Poravnaj s vokalom")
+        _uz_text(ref, data)
+        try:
+            lrc = parse_lrc(text)
+        except ValueError:
+            lrc = None
+        lyrics_text = "".join(f"{w}\n" for _, w in lrc) if lrc else text
+        lyr = read_lyrics(lyrics_text)
+        if not lyr.lines:
+            raise ValueError("Tekst nema nijednog stiha")
+        starts = []
+        for line, (t, _) in enumerate(lrc or []):
+            if not starts or t > starts[-1][1]:
+                starts.append((line, t))
+        new = place_draft_chords(lyr, spread_words(lyr, starts), data) if lrc else None
+        (ref.dir / TEKST).write_text(lyrics_text, encoding="utf-8")
+        if not lrc:
+            return {"tekst": "ceka_poravnanje"}
+        set_line_starts(ref.dir, ref.work_dir, None, starts, "lrc")  # tekst.txt je upravo upisan
+        return _merged(apply_chart_text(new, data, ref.folder, ref.paths, cfg))
+
+
+def _tekst_akordi(ref: SongRef, cfg, data: dict) -> dict:
+    """Poslije Poravnaj s vokalom: akordi nacrta iznad riječi zalijepljenog teksta (tekst.txt)."""
+    with chart_lock(ref.dir):
+        _uz_text(ref, data)
+        try:
+            lyr = read_lyrics((ref.dir / TEKST).read_text(encoding="utf-8"))
+        except OSError:
+            raise ValueError("Pjesma nema teksta: prvo Zalijepi tekst")
+        words = ucitaj(ref.work_dir, lyrics_sha(lyr))
+        if words is None or words.get("tekst_sha") != lyrics_sha(lyr):
+            raise ValueError("Nema vremena riječi za ovaj tekst: klikni Poravnaj s vokalom")
+        new = place_draft_chords(lyr, words["words"], data)
+        return _merged(apply_chart_text(new, data, ref.folder, ref.paths, cfg))
 
 
 def _words(ref: SongRef, data: dict) -> dict:
