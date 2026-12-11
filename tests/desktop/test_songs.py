@@ -359,13 +359,13 @@ def test_player_dodaci_admin_and_user(lib, tmp_path):
     models.mkdir()
     for n in (razdvoji.KARAOKE_CKPT, razdvoji.KARAOKE_YAML, razdvoji.SW_CKPT, razdvoji.SW_YAML):
         (models / n).write_text("x")
-    assert player_data(ref, admin=True, models=models)["dodaci"] == {"vokali": False, "klavir": False, "gitare": False}  # nema traka
+    assert player_data(ref, admin=True, models=models)["dodaci"] == {"vokali": False, "klavir": False, "gitare": False, "becruily": False}  # nema traka
     _stems(ref.work_dir)
-    assert player_data(ref, admin=True, models=models)["dodaci"] == {"vokali": True, "klavir": True, "gitare": True}
-    assert player_data(ref, admin=False)["dodaci"] == {"vokali": False, "klavir": False, "gitare": False}
+    assert player_data(ref, admin=True, models=models)["dodaci"] == {"vokali": True, "klavir": True, "gitare": True, "becruily": False}
+    assert player_data(ref, admin=False)["dodaci"] == {"vokali": False, "klavir": False, "gitare": False, "becruily": False}
     (ref.work_dir / "stems_model" / "info.json").write_text(json.dumps({"vokali": "anvuew", "klavir": "sw"}))
     d = player_data(ref, admin=True, models=models)
-    assert d["dodaci"] == {"vokali": False, "klavir": False, "gitare": True} and (d["vokali"], d["klavir"]) == ("anvuew", "sw")
+    assert d["dodaci"] == {"vokali": False, "klavir": False, "gitare": True, "becruily": False} and (d["vokali"], d["klavir"]) == ("anvuew", "sw")
     (models / razdvoji.SW_CKPT).unlink()
     (ref.work_dir / "stems_model" / "info.json").write_text("{}")
-    assert player_data(ref, admin=True, models=models)["dodaci"] == {"vokali": True, "klavir": False, "gitare": True}
+    assert player_data(ref, admin=True, models=models)["dodaci"] == {"vokali": True, "klavir": False, "gitare": True, "becruily": False}

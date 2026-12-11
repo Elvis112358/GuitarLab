@@ -20,6 +20,11 @@ export function saveNivo(st: Storage, n: Nivo): void {
   try { st.setItem(KEY, n); } catch { /* izbor se samo ne pamti */ }
 }
 
+/** Nivo za posao iz playera: admin analiza uzima nivo zapamćen uz drop zonu; ostali poslovi i korisnik ga nemaju. */
+export function nivoPosla(vrsta: string, admin: boolean, st: Storage): Nivo | undefined {
+  return admin && vrsta === "analiza" ? loadNivo(st) : undefined;
+}
+
 export function oko(sekunde: number | null): string {
   if (sekunde === null || !Number.isFinite(sekunde)) return "";
   const m = Math.max(1, Math.round(sekunde / 60));

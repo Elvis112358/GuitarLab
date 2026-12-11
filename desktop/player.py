@@ -106,14 +106,18 @@ def _mix_stems(stem_dir) -> list[str]:
 
 def dodaci(st: dict, models, work_dir: Path) -> dict:
     """Dugmad admina za dodatne korake: trake su gotove, korak nije urađen, model postoji (models=None: korisnik).
-    gitare: note gitara (Lead i Ritam) još nisu izračunate, npr. poslije Brze analize."""
+    gitare: note gitara (Lead i Ritam) još nisu izračunate, npr. poslije Brze analize.
+    becruily: gitara je glavni instrument, a trake imaju Demucs gitaru (Brza i Srednja razdvajaju bez becruilyja)."""
     from tools import razdvoji
 
     ok = st["trake"] == "gotove" and models is not None
     have = lambda *names: all((models / n).is_file() for n in names)  # noqa: E731
     return {"vokali": bool(ok and not st["vokali"] and have(razdvoji.KARAOKE_CKPT, razdvoji.KARAOKE_YAML)),
             "klavir": bool(ok and st["klavir"] != "sw" and have(razdvoji.SW_CKPT, razdvoji.SW_YAML)),
-            "gitare": bool(ok and not (Path(work_dir) / "note_gitare.json").is_file())}
+            "gitare": bool(ok and not (Path(work_dir) / "note_gitare.json").is_file()),
+            "becruily": bool(ok and st.get("guitar_model") != "becruily"
+                             and (st.get("guitar_share") or 0) >= razdvoji.GUITAR_MAIN
+                             and have(razdvoji.GUITAR_CKPT, razdvoji.GUITAR_YAML))}
 
 
 def player_data(ref: SongRef, admin: bool = False, models=None) -> dict:

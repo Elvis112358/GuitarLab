@@ -498,6 +498,29 @@ def test_duboka_preskace_gotove_dodatke(lib):
     assert [n for n, _ in commands_for("analiza", q, root, "duboka")] == ["stereo", "gitara", "akordi"]
 
 
+def test_commands_becruily(lib, monkeypatch, tmp_path):
+    """Dodatak „Becruily gitara“ poslije Brze ili Srednje: ponovo razdvaja s becruilyjem, pa note (ako ih je bilo) i akordi."""
+    from types import SimpleNamespace
+
+    import desktop.modeli
+    from desktop.jobs import make_commands
+
+    s, root = lib
+    _venv(root)
+    _models(root, "becruily")
+    q = resolve(s, f"batch2:{QUEEN}")
+    _stems(q, guitar_model="htdemucs_6s", guitar_share=0.5)
+    steps = commands_for("becruily", q, root)
+    assert [n for n, _ in steps] == ["razdvajanje", "akordi"]
+    assert "--bez-becruily" not in steps[0][1] and "--samo" not in steps[0][1]
+    (q.work_dir / "note_gitare.json").write_text("{}", encoding="utf-8")  # note su s Demucs gitare: računaju se ponovo
+    assert [n for n, _ in commands_for("becruily", q, root)] == ["razdvajanje", "stereo", "gitara", "akordi"]
+    monkeypatch.setattr(desktop.modeli, "engine_config", lambda d: tmp_path / "v4.json")
+    rt = SimpleNamespace(korisnik=True, sep_python=lambda: tmp_path / "py.exe", models=tmp_path / "modeli")
+    with pytest.raises(ValueError):
+        make_commands(rt)("becruily", q, root)
+
+
 def test_commands_gitare(lib, monkeypatch, tmp_path):
     from types import SimpleNamespace
 
@@ -547,6 +570,47 @@ def test_posao_biljezi_faze_i_brzinu(lib, tmp_path):
         assert {"nivo", "phases", "pocetak", "korak_pocetak"} <= set(d)
     finally:
         q.shutdown()
+
+
+def test_becruily_procjena_s_becruily_brzinom(lib, tmp_path):
+    from desktop.trajanja import Brzine
+
+    s, root = lib
+    a = resolve(s, f"training:{SMAK}")
+    q = _queue_b(root, {("becruily", a.id): [("razdvajanje", script("pass")), ("akordi", script("pass"))]},
+                 Brzine(tmp_path / "t.json"))
+    try:
+        j = q.submit("becruily", a)
+        assert j.phases[0]["procjena_s"] == 650.0
+        assert wait_for(lambda: j.state == "gotovo")
+    finally:
+        q.shutdown()
+
+
+def test_brzine_iz_dvije_trake_istovremeno(tmp_path):
+    """Teška i laka traka bilježe brzine u isto vrijeme: fajl ostaje ispravan i nijedan upis ne pada."""
+    import json
+    import threading
+
+    from desktop.trajanja import Brzine
+
+    b = Brzine(tmp_path / "t.json")
+    errors = []
+
+    def rec(prefix):
+        try:
+            for i in range(300):
+                b.zabiljezi(f"{prefix}{i}", 1.0, 10.0)
+        except Exception as e:  # noqa: BLE001
+            errors.append(e)
+
+    ts = [threading.Thread(target=rec, args=(p,)) for p in ("a", "b", "c", "d")]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join()
+    assert errors == []
+    assert len(json.loads((tmp_path / "t.json").read_text(encoding="utf-8"))) == 1200
 
 
 def test_brzina_samo_za_uspjesan_korak(lib, tmp_path):
@@ -660,9 +724,26 @@ def test_dodaci_gitare(lib):
     (ref.work_dir / "note_gitare.json").write_text("{}", encoding="utf-8")
     assert dodaci(st, root, ref.work_dir)["gitare"] is False
     assert dodaci({**st, "trake": "nema"}, root, ref.work_dir)["gitare"] is False
-    assert dodaci(st, None, ref.work_dir) == {"vokali": False, "klavir": False, "gitare": False}
+    assert dodaci(st, None, ref.work_dir) == {"vokali": False, "klavir": False, "gitare": False, "becruily": False}
     with make_client(s, dist=root / "nema") as c:
         assert all("dodaci" in x for x in c.get("/api/songs").json()["songs"])
+
+
+def test_dodaci_becruily(lib):
+    """Dugme „Becruily gitara“: gitara je glavni instrument, trake su s Demucs gitarom, model postoji."""
+    from desktop.player import dodaci
+
+    s, root = lib
+    ref = resolve(s, f"training:{SMAK}")
+    models = root / ".venv-sep" / "models"
+    st = {"trake": "gotove", "vokali": None, "klavir": None, "guitar_model": "htdemucs_6s", "guitar_share": 0.37}
+    assert dodaci(st, models, ref.work_dir)["becruily"] is False  # nema modela
+    _models(root, "becruily")
+    assert dodaci(st, models, ref.work_dir)["becruily"] is True
+    assert dodaci({**st, "guitar_model": "becruily"}, models, ref.work_dir)["becruily"] is False
+    assert dodaci({**st, "guitar_share": 0.05}, models, ref.work_dir)["becruily"] is False
+    assert dodaci({**st, "guitar_share": None}, models, ref.work_dir)["becruily"] is False
+    assert dodaci({**st, "trake": "nema"}, models, ref.work_dir)["becruily"] is False
 
 
 def test_admin_brzine_u_folderu_podataka(lib, monkeypatch, tmp_path):

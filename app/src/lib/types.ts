@@ -15,7 +15,7 @@ export interface Faza {
 export interface Job {
   id: string;
   song_id: string;
-  kind: "razdvajanje" | "analiza" | "priprema" | "vokali" | "klavir" | "rijeci" | "gitare" | "modeli" | "program";
+  kind: "razdvajanje" | "analiza" | "priprema" | "vokali" | "klavir" | "rijeci" | "gitare" | "becruily" | "modeli" | "program";
   lane: "teski" | "laki";
   steps: string[];
   state: "ceka" | "radi" | "gotovo" | "greska" | "otkazano";
@@ -87,7 +87,7 @@ export interface SongState {
   tempo: number | null;
   chords: string[];
   posao: Job | null;
-  dodaci?: { vokali: boolean; klavir: boolean; gitare: boolean }; // samo admin
+  dodaci?: { vokali: boolean; klavir: boolean; gitare: boolean; becruily?: boolean }; // samo admin
 }
 
 export interface Chord {
@@ -165,7 +165,7 @@ export interface PlayerData {
   guitar_model: string | null;
   vokali?: string | null; // "anvuew": pjesma ima glavni i prateći vokal (faza 11 C)
   klavir?: string | null; // "sw": klavir iz BS-RoFormer SW
-  dodaci?: { vokali: boolean; klavir: boolean; gitare: boolean }; // admin: glavni/prateći vokal, SW klavir, note gitara
+  dodaci?: { vokali: boolean; klavir: boolean; gitare: boolean; becruily?: boolean }; // admin: glavni/prateći vokal, SW klavir, note gitara, becruily gitara
   chords_source: "ground_truth" | "analiza" | null;
   akordi: SongState["akordi"];
   notes: Note[];

@@ -7,7 +7,7 @@
   import JobSteps from "./JobSteps.svelte";
   import { isUser } from "../lib/info.svelte";
 
-  type Vrsta = "razdvajanje" | "analiza" | "vokali" | "klavir" | "gitare";
+  type Vrsta = "razdvajanje" | "analiza" | "vokali" | "klavir" | "gitare" | "becruily";
   let { song, onjob, oncancel, nivo = "srednja", sklonjen = true, onsakrij = () => {} }: {
     song: SongState; onjob: (vrsta: Vrsta, nivo?: Nivo) => void; oncancel: (jobId: string) => void;
     nivo?: Nivo; // zapamćeni nivo iz biblioteke (admin)
@@ -92,7 +92,7 @@
   </div>
   {#if showJob && song.posao}
     <JobSteps job={song.posao} oncancel={() => oncancel(song.posao!.id)}
-      onretry={["razdvajanje", "analiza", "vokali", "klavir", "gitare"].includes(song.posao.kind) ? retry : undefined} />
+      onretry={["razdvajanje", "analiza", "vokali", "klavir", "gitare", "becruily"].includes(song.posao.kind) ? retry : undefined} />
   {:else if done}
     <div class="done">
       <p><span class="icon ok" aria-hidden="true">check_circle</span>{gotovoRed(done)}{doneInfo ? ` ${doneInfo}.` : ""}</p>
@@ -100,6 +100,7 @@
         {#if song.dodaci?.vokali}<button class="btn" type="button" onclick={() => onjob("vokali")}><span class="icon" aria-hidden="true">add</span>Glavni vokal</button>{/if}
         {#if song.dodaci?.klavir}<button class="btn" type="button" onclick={() => onjob("klavir")}><span class="icon" aria-hidden="true">add</span>Klavir (SW)</button>{/if}
         {#if song.dodaci?.gitare}<button class="btn" type="button" onclick={() => onjob("gitare")}><span class="icon" aria-hidden="true">add</span>Note gitara</button>{/if}
+        {#if song.dodaci?.becruily}<button class="btn" type="button" onclick={() => onjob("becruily")} title="Gitara je glavni instrument: becruily je daje čistije od Demucsa"><span class="icon" aria-hidden="true">add</span>Becruily gitara</button>{/if}
         <button class="btn ghost" type="button" onclick={onsakrij}>U redu</button>
       </div>
     </div>

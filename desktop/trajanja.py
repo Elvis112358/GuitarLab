@@ -5,6 +5,7 @@ pokvari procjenu. Pokvaren fajl daje početne vrijednosti (izmjerene 9. i 10. 12
 """
 import json
 import os
+import threading
 from pathlib import Path
 
 from desktop.library import SongRef, audio_file
@@ -18,6 +19,7 @@ class Brzine:
     def __init__(self, path: Path):
         self.path = Path(path)
         self.vals: dict[str, float] = {}
+        self.lock = threading.Lock()  # teška i laka traka bilježe istovremeno
         try:
             raw = json.loads(self.path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -32,11 +34,12 @@ class Brzine:
     def zabiljezi(self, key: str, rad_s: float, pjesma_s: float) -> None:
         if not pjesma_s or pjesma_s <= 0 or rad_s < 0:
             return
-        self.vals[key] = round((self.get(key) + rad_s / pjesma_s) / 2, 4)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self.vals, ensure_ascii=False, indent=1), encoding="utf-8")
-        os.replace(tmp, self.path)
+        with self.lock:
+            self.vals[key] = round((self.get(key) + rad_s / pjesma_s) / 2, 4)
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(self.vals, ensure_ascii=False, indent=1), encoding="utf-8")
+            os.replace(tmp, self.path)
 
     def procjena(self, keys: list[str], pjesma_s: float | None) -> float | None:
         if not pjesma_s or pjesma_s <= 0:

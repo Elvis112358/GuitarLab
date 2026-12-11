@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { NIVOI, loadNivo, oko, saveNivo } from "./nivoi";
+import { NIVOI, loadNivo, nivoPosla, oko, saveNivo } from "./nivoi";
 
 function store(): Storage {
   const m = new Map<string, string>();
@@ -27,5 +27,19 @@ describe("nivoi", () => {
     expect(oko(30)).toBe("1 min");
     expect(oko(780)).toBe("13 min");
     expect(oko(6000)).toBe("1 h 40 min");
+  });
+});
+
+describe("nivoPosla", () => {
+  test("admin analiza uzima zapamćeni nivo", () => {
+    const s = store();
+    saveNivo(s, "brza");
+    expect(nivoPosla("analiza", true, s)).toBe("brza");
+  });
+  test("korisnik i ostali poslovi nemaju nivo", () => {
+    const s = store();
+    saveNivo(s, "duboka");
+    expect(nivoPosla("analiza", false, s)).toBeUndefined();
+    expect(nivoPosla("gitare", true, s)).toBeUndefined();
   });
 });

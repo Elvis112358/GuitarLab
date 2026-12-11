@@ -5,6 +5,7 @@
   import type { PlayerData } from "../lib/types";
   import { href } from "../lib/router";
   import { keyName } from "../lib/library/view";
+  import { nivoPosla } from "../lib/library/nivoi";
   import { Transport } from "../lib/audio/transport";
   import { fitMix, gains, isGuitar, load as loadMix, save as saveMix, TRACKS, type MixState, type Track } from "../lib/audio/mixer";
   import { nowAndNext, playable } from "../lib/player/chords";
@@ -14,7 +15,7 @@
   import Mixer from "../components/Mixer.svelte";
   import LyricsWindow from "../components/LyricsWindow.svelte";
   import SongFlow from "../components/SongFlow.svelte";
-  import { isUser } from "../lib/info.svelte";
+  import { isUser, sistem } from "../lib/info.svelte";
   import Objavi from "../components/Objavi.svelte";
   import Fretboard from "../components/Fretboard.svelte";
   import LayerSwitch from "../components/LayerSwitch.svelte";
@@ -156,11 +157,11 @@
   const STARTED: Record<string, string> = {
     razdvajanje: "Razdvajanje traka je pokrenuto.", analiza: "Analiza je pokrenuta.",
     vokali: "Izdvajanje glavnog i pratećeg vokala je pokrenuto.", klavir: "Izdvajanje klavira (SW) je pokrenuto.",
-    gitare: "Note gitara se računaju.",
+    gitare: "Note gitara se računaju.", becruily: "Gitara se ponovo izdvaja s becruilyjem.",
   };
-  async function job(vrsta: "razdvajanje" | "analiza" | "vokali" | "klavir" | "gitare") {
+  async function job(vrsta: "razdvajanje" | "analiza" | "vokali" | "klavir" | "gitare" | "becruily") {
     try {
-      await api.startJob(id, vrsta);
+      await api.startJob(id, vrsta, nivoPosla(vrsta, sistem.info?.nacin === "admin", localStorage));
       notice = `${STARTED[vrsta]} Napredak se vidi u biblioteci.`;
     } catch (e) {
       notice = (e as Error).message;
@@ -226,11 +227,12 @@
       {#if tracks.length && mix}
         <div class="trake">
           <Mixer id={data.id} {tracks} bind:mix onchange={(g) => tr.setGains(g)} names={guitarNames.names} colors={guitarNames.colors} />
-          {#if data.dodaci?.vokali || data.dodaci?.klavir || data.dodaci?.gitare}
+          {#if data.dodaci?.vokali || data.dodaci?.klavir || data.dodaci?.gitare || data.dodaci?.becruily}
             <div class="dodaci" aria-label="Dodatne trake">
               {#if data.dodaci.vokali}<button class="btn" type="button" onclick={() => job("vokali")} title="Karaoke model, traje oko 7× dužine pjesme">Dodaj glavni i prateći vokal</button>{/if}
               {#if data.dodaci.klavir}<button class="btn" type="button" onclick={() => job("klavir")} title="BS-RoFormer SW, traje oko 8× dužine pjesme">Izdvoji klavir (SW)</button>{/if}
               {#if data.dodaci.gitare}<button class="btn" type="button" onclick={() => job("gitare")} title="basic-pitch na gitarskoj traci, nekoliko minuta">Dodaj note gitara</button>{/if}
+              {#if data.dodaci.becruily}<button class="btn" type="button" onclick={() => job("becruily")} title="Gitara je glavni instrument: becruily je daje čistije od Demucsa, traje oko 6× dužine pjesme">Izdvoji gitaru (becruily)</button>{/if}
             </div>
           {/if}
         </div>

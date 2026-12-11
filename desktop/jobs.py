@@ -24,11 +24,11 @@ from desktop.runtime import NeedModels, Runtime
 from desktop.trajanja import Brzine, duzina_pjesme
 from tools.poravnaj_tekst import STEM_DIRS
 
-KINDS = ("razdvajanje", "analiza", "priprema", "vokali", "klavir", "rijeci", "gitare")  # vokali, klavir, rijeci, gitare: admin
+KINDS = ("razdvajanje", "analiza", "priprema", "vokali", "klavir", "rijeci", "gitare", "becruily")  # vokali … becruily: admin
 SYSTEM_KINDS = ("modeli", "program")  # preuzimanja korisničke verzije, nisu vezana za pjesmu
 # modeli u teškoj traci: ne mijenjaju se dok razdvajanje ili analiza koriste stare fajlove
 LANE = {"razdvajanje": "teski", "analiza": "teski", "vokali": "teski", "klavir": "teski", "priprema": "laki", "rijeci": "teski",
-        "gitare": "teski",
+        "gitare": "teski", "becruily": "teski",
         "modeli": "teski", "program": "laki"}
 # korak koji smije pasti: greška ide u log, a posao nastavlja (stereo i note gitare su dodatak, akordi su glavni)
 OPTIONAL_STEPS = {"stereo", "gitara"}
@@ -76,6 +76,9 @@ def commands_for(kind: str, ref: SongRef, root: Path, nivo: str | None = None) -
         return _analiza(ref, root, split, ZADANI_NIVO if nivo is None else nivo)
     if kind == "gitare":  # dugme „Dodaj note gitara“ u playeru
         return _gitare(ref, split[1][0]) + [_chords(ref)]
+    if kind == "becruily":  # dugme „Becruily gitara“ poslije Brze ili Srednje: nova gitara, pa note (ako su bile) i akordi
+        notes = _gitare(ref, split[1][0]) if (ref.work_dir / "note_gitare.json").is_file() else []
+        return [split] + notes + [_chords(ref)]
     if kind in ("vokali", "klavir"):
         step = {"vokali": "karaoke", "klavir": "klavir"}[kind]
         extra = ("karaoke" if kind == "vokali" else "klavir_sw",
@@ -316,7 +319,8 @@ class JobQueue:
             return
         job.pjesma_s = self.duzina(ref)
         for ph in job.phases:
-            keys = ["razdvajanje_becruily" if k == "razdvajanje" and job.nivo == "duboka" else k for k in ph["koraci"]]
+            becruily = job.nivo == "duboka" or job.kind == "becruily"
+            keys = ["razdvajanje_becruily" if k == "razdvajanje" and becruily else k for k in ph["koraci"]]
             ph["procjena_s"] = self.brzine.procjena(keys, job.pjesma_s)
 
     def submit_system(self, kind: str, commands: list[tuple[str, list[str]]], work_dir: Path) -> Job:
