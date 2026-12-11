@@ -386,6 +386,8 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
             raise HTTPException(404, "Ta analiza nije urađena")
         gt = ref.source.gt / f"{ref.folder}.json"
         nacrt = gt.is_file()
+        kandidat = ref.work_dir / KANDIDAT
+        prijedlog = kandidat.is_file() and (ref.dir / "akordi.txt").is_file()  # priprema stare startne analize
         if nacrt:
             try:
                 source = json.loads(gt.read_text(encoding="utf-8")).get("source")
@@ -395,12 +397,12 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
             archive_file(gt, ref.folder)
             archive_file(chart, "akordi")
             gt.unlink()
-            (ref.work_dir / KANDIDAT).unlink(missing_ok=True)
             if source == "model" and tekst.is_file():
                 chart.write_text(tekst.read_text(encoding="utf-8"), encoding="utf-8")
+        kandidat.unlink(missing_ok=True)
         vrati(ref.work_dir, nivo)
         postavi(ref.work_dir, aktivna=nivo, osnova=nivo)
-        posao = jobs.submit("priprema", ref).to_dict() if nacrt else None
+        posao = jobs.submit("priprema", ref).to_dict() if nacrt or prijedlog else None
         return {"posao": posao, "aktivna": nivo, "osnova": nivo}
 
     def zauzeta(ref: SongRef) -> None:

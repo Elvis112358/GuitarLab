@@ -24,6 +24,9 @@
   import UzAlati from "../components/editor/UzAlati.svelte";
   import Kucanje from "../components/editor/Kucanje.svelte";
   import Tip from "../components/Tip.svelte";
+  import AnalizaIzbor from "../components/AnalizaIzbor.svelte";
+  import { upozorenje } from "../lib/player/analize";
+  import type { Nivo } from "../lib/types";
 
   let { id, t, pogled }: { id: string; t?: number; pogled?: "uz" } = $props();
 
@@ -125,14 +128,42 @@
 
   async function prepare() {
     try {
-      const job = await api.startJob(id, "priprema");
+      await follow((await api.startJob(id, "priprema")).id);
+    } catch (e) {
+      prepJob = (e as Error).message;
+    }
+  }
+  // Startna analiza (admin, spec 2026-12-11-aktivna-analiza): akordi u editoru kreću od nje. Nacrt ili prijedlog
+  // iz stare startne se arhivira i pravi iznova, pa se prije toga pita; bez pregleda se samo postavi.
+  const startna = $derived(store.izbor ? (store.izbor.osnova ?? store.izbor.aktivna ?? null) : null);
+  async function setStartna(n: Nivo) {
+    if (store.state === "spremno" && startna && !confirm(upozorenje(startna, n))) return;
+    try {
+      if (tr.playing) pause();
+      const r = await api.setOsnova(id, n);
+      if (store.izbor) store.izbor = { ...store.izbor, aktivna: r.aktivna, osnova: r.osnova };
+      store.status = null; // poruke o starom nacrtu više ne važe
+      if (r.posao) await follow(r.posao.id);
+      else await open();
+    } catch (e) {
+      if (store.state === "spremno") store.say((e as Error).message, "err");
+      else prepJob = (e as Error).message;
+    }
+  }
+
+  async function follow(jobId: string) {
+    try {
       prepJob = "Pripremam pregled…";
       for (;;) {
         await new Promise((r) => setTimeout(r, 1000));
-        const j = (await api.jobs()).find((x) => x.id === job.id);
+        const j = (await api.jobs()).find((x) => x.id === jobId);
         if (!j || j.state === "gotovo") break;
         if (j.state === "radi") prepJob = `${jobLabel(j)}…`;
-        if (j.state === "greska" || j.state === "otkazano") { prepJob = j.error ?? "Priprema nije uspjela."; return; }
+        if (j.state === "greska" || j.state === "otkazano") {
+          prepJob = j.error ?? "Priprema nije uspjela.";
+          if (store.state === "spremno") await store.load(); // stari nacrt je arhiviran: pokaži stvarno stanje
+          return;
+        }
       }
       prepJob = "";
       await open();
@@ -323,6 +354,9 @@
       <button class="btn pri" type="button" disabled={!pasted.trim()} onclick={saveLyrics}>Spremi tekst i pripremi pregled</button>
     {:else}
       <p>Pregled ove pjesme još nije pripremljen: program poravna akordi.txt sa snimkom (oko minut). Ako akordi.txt ima samo tekst, prvo nađe kad se pjeva koja riječ i predloži akorde iznad riječi (nekoliko minuta).</p>
+      {#if store.izbor?.analize && store.izbor.analize.length > 1}
+        <dl class="izbor"><AnalizaIzbor analize={store.izbor.analize} aktivna={startna} desno={false} disabled={!!prepJob} onchange={setStartna} /></dl>
+      {/if}
       {#if prepJob}<p class="muted" role="status">{prepJob}</p>{:else}<button class="btn pri" type="button" onclick={prepare}>Pripremi pregled</button>{/if}
     {/if}
   </section>
@@ -339,6 +373,10 @@
       <span class="muted hint">Razmaknica: sviraj / pauza</span>
     {/if}
     <span class="sp"></span>
+    {#if store.izbor?.analize && store.izbor.analize.length > 1}
+      <dl class="izbor"><AnalizaIzbor analize={store.izbor.analize} aktivna={startna} disabled={!!prepJob} onchange={setStartna} /></dl>
+    {/if}
+    {#if prepJob}<span class="muted" role="status">{prepJob}</span>{/if}
     <div class="seg" role="group" aria-label="Pogled">
       <button type="button" aria-pressed={view === "uz"} onclick={() => toView("uz")}>Uz pjesmu</button>
       <button type="button" aria-pressed={view === "tekst"} onclick={openText}>Tekst</button>
@@ -448,6 +486,7 @@
   .back { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; text-decoration: none; }
   .rate { display: flex; align-items: center; gap: 8px; font-size: 13px; }
   .hint { font-size: 13px; }
+  .izbor { margin: 0 8px 0 0; }
   .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
   .seg button { min-height: 40px; padding: 0 16px; border: none; background: transparent; cursor: pointer; }
   .seg button[aria-pressed="true"] { background: var(--text); color: var(--bg); font-weight: 600; }

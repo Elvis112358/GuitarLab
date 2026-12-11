@@ -108,3 +108,15 @@ def test_review_ima_analize(song):
     d = r.json()
     assert r.status_code == 409 and d["aktivna"] == "duboka" and d["osnova"] == "duboka"
     assert [a["nivo"] for a in d["analize"]] == ["duboka", "brza"]
+
+
+def test_osnova_prijedlog_bez_nacrta_pripremi_iznova(song):
+    """Prijedlog pripreme (bez spremljenog nacrta) pripada staroj startnoj analizi: briše se i pravi iznova."""
+    c, ref, root, seen, _ = song
+    (ref.dir / "akordi.txt").write_text(CHART, encoding="utf-8")
+    (ref.work_dir / "pregled_kandidat.json").write_text("{}", encoding="utf-8")
+    r = c.post(f"{URL}/osnova", json={"nivo": "brza"})
+    assert r.status_code == 200 and r.json()["posao"]["kind"] == "priprema"
+    assert not (ref.work_dir / "pregled_kandidat.json").exists()
+    assert (ref.dir / "akordi.txt").read_text(encoding="utf-8") == CHART
+    wait_for(lambda: seen == ["priprema"])
