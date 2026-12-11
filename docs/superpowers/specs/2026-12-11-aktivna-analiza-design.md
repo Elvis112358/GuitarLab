@@ -88,3 +88,11 @@ Analiza pjesme sada ima nivoe (Brza, Srednja, Duboka; spec `2026-12-11-nivoi-ana
 - Model v4 se ne mijenja. Sinan ne ulazi u učenje.
 - Testovi ne diraju Elvisove prave `training/` i `work/` (tmp_path).
 - Testovi: `pytest` za čuvanje i vraćanje analize (samo fajlovi te analize, ostalo ostaje), hardlink dijeljenje u `analize/` i prava kopija na vrhu, prelazak postojeće pjesme po sadržaju, posao koji ne uspije, 409 dok radi posao, player bez nacrta kad aktivna nije startna, promjena osnove (arhiva i novi nacrt), komande Korisničke; `vitest` za `AnalizaIzbor` (lista, tastatura, jedna analiza) i katanac umjesto „Uredi akorde i tekst“; `npm run check` bez upozorenja.
+
+## Dopune pri planiranju (2026-12-11)
+
+Nađeno u kodu pri pisanju plana (`docs/superpowers/plans/2026-12-11-aktivna-analiza.md`):
+
+- **Nacrt akorada danas ne dolazi iz analize nivoa.** `tools/groundtruth.py` pravi nacrt iz starih traka `work/<pjesma>/stems/` (DSP ili demucs-onnx), a ne iz `stems_model/`. Da bi startna analiza zaista bila startna tačka, nacrt čita trake aktivne analize (`stems_model/`), a stare trake ostaju rezerva kad njih nema.
+- **Analiza nivoom uvijek ponovo slaže trake.** Prije posla se izlazi aktivne sklone, pa razdvajanje ide uvijek. Modeli se ne pokreću ponovo jer su njihovi izlazi u kešu `sep/`; ostaje slaganje i upis traka (do minute).
+- **Slojevi Lead i Ritam** su u `analysis.json`, ne samo u fajlovima. Kad aktivna analiza nema note gitara, player ih uzima iz `analysis.json` analize iz koje su ostale note gitara. Red ispod zaglavlja kaže odakle.
