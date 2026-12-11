@@ -21,21 +21,28 @@ def _with_positions(notes: list[dict], pref: int, cfg: AnalysisConfig, **kw) -> 
     return notes
 
 
-def analyze_stems(stem_dir: Path, cfg: AnalysisConfig, guitar_notes: Path | None = None) -> dict:
-    """guitar_notes: izlaz tools/note_gitare.py (zadano <folder pjesme>/note_gitare.json); bez njega lead je prazan."""
+def analyze_stems(stem_dir: Path, cfg: AnalysisConfig, guitar_notes: Path | None = None, progress=None) -> dict:
+    """guitar_notes: izlaz tools/note_gitare.py (zadano <folder pjesme>/note_gitare.json); bez njega lead je prazan.
+    progress(korak, 0.0) se javlja prije svakog dijela (nivoi analize: pod-koraci na kartici); rezultat se ne mijenja."""
+    report = progress or (lambda korak, gotovo: None)
     st = load_stems(stem_dir, cfg.sr)
+    report("udarci", 0.0)
     beats = track_beats(st.mix, cfg.sr, cfg.hop, cfg.beats)
+    report("akordi", 0.0)
     chroma, bchroma = compute_chroma(st, cfg.hop, cfg.chords)
     chords = recognize_chords(chroma, bchroma, beats, st.duration, cfg.chords)
 
     # sloj Vokal: glavni vokal kad pjesma ima tu traku (Elvis 2026-12-11), inače cijeli vokal
+    report("melodija", 0.0)
     mel = pitch_track(st.lead_vocal if st.lead_vocal is not None else st.vocals, cfg.sr, cfg.melody)
     notes = segment_notes(mel, cfg.sr, cfg.melody)
     note_confidence(notes, mel)
     _with_positions(notes, cfg.fret.melody_pref, cfg)
+    report("bas", 0.0)
     bass = segment_notes(pitch_track(st.bass, cfg.sr, cfg.bass), cfg.sr, cfg.bass)
     fold_bass(bass, cfg.fret.bass_min_midi)
     _with_positions(bass, cfg.fret.bass_pref, cfg)
+    report("gitare", 0.0)
     trake = read_guitar_notes(guitar_notes or Path(stem_dir).parent / "note_gitare.json") or {}
     guitar = clean_notes(trake["guitar"], cfg.guitar) if trake.get("guitar") else []
     beat_times = [float(b) for b in beats.times]
@@ -62,9 +69,11 @@ def analyze_stems(stem_dir: Path, cfg: AnalysisConfig, guitar_notes: Path | None
         izvori["stereo"] = {"slojevi": layers}
         lead, ritam = layers[0]["notes"], layers[1]["notes"]
 
+    report("tonalitet", 0.0)
+    key = estimate_key(chroma)
     out = {
         "tempo": beats.tempo,
-        "key": estimate_key(chroma),
+        "key": key,
         "duration": st.duration,
         "beats": [round(float(b), 3) for b in beats.times],
         "chords": chords,

@@ -185,3 +185,23 @@ def test_analyze_stems_melody_uses_lead_vocal(tmp_path, monkeypatch):
     monkeypatch.setattr(pl, "pitch_track", lambda y, s, p: (seen.append(y), real(y, s, p))[1])
     pl.analyze_stems(tmp_path, AnalysisConfig())
     assert np.allclose(seen[0], 0.25, atol=1e-3)  # prvi pyin (Vokal) je na glavnom vokalu
+
+
+POD_KORACI = ["udarci", "akordi", "melodija", "bas", "gitare", "tonalitet"]
+
+
+def test_analyze_stems_javlja_pod_korake(synth_stems):
+    rec = []
+    res = analyze_stems(synth_stems[0], AnalysisConfig(), progress=lambda k, g: rec.append((k, g)))
+    assert rec == [(k, 0.0) for k in POD_KORACI]
+    plain = analyze_stems(synth_stems[0], AnalysisConfig())
+    assert json.dumps(res, sort_keys=True) == json.dumps(plain, sort_keys=True)  # javljanje ne mijenja rezultat
+
+
+def test_cli_progress_pod_koraci(tmp_path):
+    make_stems(tmp_path / "work" / "P" / "stems")
+    r = _run("-m", "engine", "analyze-stems", str(tmp_path / "work" / "P" / "stems"), "--progress")
+    assert r.returncode == 0, r.stderr
+    lines = r.stdout.strip().splitlines()
+    assert [json.loads(ln)["korak"] for ln in lines if ln.startswith("{")] == POD_KORACI
+    assert lines[-1].endswith("analysis.json")
