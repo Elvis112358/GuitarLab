@@ -396,3 +396,11 @@ def test_commands_rijeci_ne_treba_venv_sep(lib):
     q = resolve(s, f"batch2:{QUEEN}")
     (n, _), = commands_for("rijeci", q, root)
     assert n == "rijeci"
+
+
+def test_commands_priprema_ne_treba_venv_sep(lib):
+    """Pripremi pregled za nacrt s akordima koristi samo glavni Python: bez .venv-sep ne smije pasti."""
+    s, root = lib
+    q = resolve(s, f"batch2:{QUEEN}")
+    (n, cmd), = commands_for("priprema", q, root)
+    assert n == "priprema" and cmd[1:4] == ["-m", "desktop.priprema", QUEEN]

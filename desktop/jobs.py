@@ -55,6 +55,9 @@ def commands_for(kind: str, ref: SongRef, root: Path) -> list[tuple[str, list[st
     if kind == "rijeci":  # Poravnaj s vokalom iz pogleda Uz pjesmu (tekst.txt), uvijek iznova
         return [("rijeci", [str(venv_python(root, ".venv-tekst")), "-m", "tools.poravnaj_tekst", ref.folder,
                             "--training", str(src.training), "--work", str(src.work), "--tekst", "--ponovo", "--progress"])]
+    if kind == "priprema":
+        return _priprema(ref, root)
+    # .venv-sep se traži tek za poslove koji razdvajaju trake (priprema i rijeci ga ne koriste)
     split = ("razdvajanje", [str(venv_python(root, ".venv-sep")), "-m", "tools.razdvoji", ref.folder,
                              "--training", str(src.training), "--work", str(src.work), "--progress"])
     if kind == "razdvajanje":
@@ -73,19 +76,23 @@ def commands_for(kind: str, ref: SongRef, root: Path) -> list[tuple[str, list[st
         # glavni vokal mijenja sloj Vokal, pa analiza ide ponovo; klavir ne mijenja analizu
         chords = ("akordi", [sys.executable, "-m", "engine", "analyze-stems", str(ref.work_dir / STEMS)])
         return [extra, chords] if kind == "vokali" else [extra]
-    if kind == "priprema":
-        prep = [sys.executable, "-m", "desktop.priprema", ref.folder, "--training", str(src.training),
-                "--work", str(src.work), "--gt", str(src.gt)]
-        steps = [("priprema", prep)]
-        if not lyrics_only_chart(ref.dir / "akordi.txt"):
-            return steps
-        words = ("rijeci", [str(venv_python(root, ".venv-tekst")), "-m", "tools.poravnaj_tekst", ref.folder,
-                            "--training", str(src.training), "--work", str(src.work), "--progress"])
-        if not any((ref.work_dir / d / "vocals.wav").is_file() for d in STEM_DIRS):
-            steps.insert(0, ("trake", prep + ["--trake"]))
-            return [steps[0], words, steps[1]]
-        return [words] + steps
     raise ValueError(f"Nepoznata vrsta posla: {kind}")
+
+
+def _priprema(ref: SongRef, root: Path) -> list[tuple[str, list[str]]]:
+    """Pripremi pregled: poravnanje akordi.txt sa snimkom; nacrt sa samo tekstom prvo dobija vremena riječi."""
+    src = ref.source
+    prep = [sys.executable, "-m", "desktop.priprema", ref.folder, "--training", str(src.training),
+            "--work", str(src.work), "--gt", str(src.gt)]
+    steps = [("priprema", prep)]
+    if not lyrics_only_chart(ref.dir / "akordi.txt"):
+        return steps
+    words = ("rijeci", [str(venv_python(root, ".venv-tekst")), "-m", "tools.poravnaj_tekst", ref.folder,
+                        "--training", str(src.training), "--work", str(src.work), "--progress"])
+    if not any((ref.work_dir / d / "vocals.wav").is_file() for d in STEM_DIRS):
+        steps.insert(0, ("trake", prep + ["--trake"]))
+        return [steps[0], words, steps[1]]
+    return [words] + steps
 
 
 def lyrics_only_chart(path: Path) -> bool:
