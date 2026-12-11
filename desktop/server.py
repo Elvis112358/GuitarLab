@@ -1,4 +1,5 @@
 """FastAPI aplikacija programa za računar."""
+import json
 import shutil
 import time
 from contextlib import asynccontextmanager
@@ -342,6 +343,7 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
 
     models_dir = None if rt.korisnik else ROOT / ".venv-sep" / "models"  # admin: dugmad za vokale i klavir
     model = "?" if rt.korisnik else _model()
+    app.state.model = model  # verzija modela za prvu sačuvanu analizu stare pjesme (pregled je u desktop/review.py)
 
     @app.get("/api/songs/{song_id}/player")
     def player(song_id: str):
@@ -364,6 +366,42 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
         except FileNotFoundError:
             raise HTTPException(404, "Ta analiza nije urađena")
         return player_data(ref, admin=True, models=models_dir, model=model)
+
+    @app.post("/api/songs/{song_id}/osnova")
+    def set_osnova(song_id: str, body: dict):
+        """Admin: startna analiza za akorde u editoru. Postojeći nacrt se arhivira (.arhiva) i pravi iznova iz nove
+        analize: nacrt iz teksta zadrži oznake akorada, a nacrt modela kreće od teksta (tekst.txt)."""
+        from desktop.analize import NIVOI_SVI, postavi, stanje, vrati
+        from desktop.priprema import KANDIDAT
+        from tools.groundtruth import TEKST, archive_file
+
+        if rt.korisnik:
+            raise HTTPException(403, "Samo u admin programu")
+        nivo = body.get("nivo")
+        if nivo not in NIVOI_SVI:
+            raise HTTPException(400, f"Nepoznat nivo analize: {nivo}")
+        ref = song(song_id)
+        zauzeta(ref)
+        if not any(a["nivo"] == nivo for a in stanje(ref.work_dir)["analize"]):
+            raise HTTPException(404, "Ta analiza nije urađena")
+        gt = ref.source.gt / f"{ref.folder}.json"
+        nacrt = gt.is_file()
+        if nacrt:
+            try:
+                source = json.loads(gt.read_text(encoding="utf-8")).get("source")
+            except (OSError, ValueError, AttributeError):
+                source = None
+            chart, tekst = ref.dir / "akordi.txt", ref.dir / TEKST
+            archive_file(gt, ref.folder)
+            archive_file(chart, "akordi")
+            gt.unlink()
+            (ref.work_dir / KANDIDAT).unlink(missing_ok=True)
+            if source == "model" and tekst.is_file():
+                chart.write_text(tekst.read_text(encoding="utf-8"), encoding="utf-8")
+        vrati(ref.work_dir, nivo)
+        postavi(ref.work_dir, aktivna=nivo, osnova=nivo)
+        posao = jobs.submit("priprema", ref).to_dict() if nacrt else None
+        return {"posao": posao, "aktivna": nivo, "osnova": nivo}
 
     def zauzeta(ref: SongRef) -> None:
         j = jobs.for_song(ref.id)

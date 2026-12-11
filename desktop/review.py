@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
 from desktop.library import SongRef, resolve
+from desktop.player import _analize
 from desktop.priprema import KANDIDAT
 from desktop.rijeci import (chart_lyrics, rename_in_lyrics, set_line_start, set_line_starts, set_word_time, sync_lyrics, vocal_track,
                             word_times)
@@ -284,15 +285,18 @@ def make_router(app_state) -> APIRouter:
     @router.get("")
     def get(song_id: str):
         ref = song(song_id)
+        # izbor startne analize (spec 2026-12-11-aktivna-analiza): uz pregled i uz 409 „pripremi“
+        izbor = {k: v for k, v in _analize(ref, True, getattr(app_state, "model", "?")).items() if k != "preuzeto"}
         if not (ref.dir / "akordi.txt").is_file():  # prvo zalijepi tekst (faza 11)
-            return JSONResponse({"error": "Pjesma nema teksta", "priprema": True, "tekst": True}, status_code=409)
+            return JSONResponse({"error": "Pjesma nema teksta", "priprema": True, "tekst": True, **izbor},
+                                status_code=409)
         try:
             data = review_data(ref)
         except (ValueError, FileNotFoundError) as e:
             raise HTTPException(400, str(e))
         if data is None:
-            return JSONResponse({"error": "Pregled nije pripremljen", "priprema": True}, status_code=409)
-        return with_words(ref, data)
+            return JSONResponse({"error": "Pregled nije pripremljen", "priprema": True, **izbor}, status_code=409)
+        return {**with_words(ref, data), **izbor}
 
     @router.post("/{route:path}")
     async def post(song_id: str, route: str, request: Request):
