@@ -147,7 +147,7 @@ def test_player_words_from_rijeci(lib):
     (work / "rijeci.json").write_text(json.dumps({"tekst_sha": lyrics_sha(read_lyrics(text)), "words": words}),
                                       encoding="utf-8")
     d = c.get(url(f"training:{SMAK}", "player")).json()
-    assert d["words"] == [[[{"s": 0.1, "e": 0.3, "p": 0.9}, {"s": 0.5, "e": 0.8, "p": 0.2}]]]
+    assert d["words"] == [[[{"s": 0.1, "e": 0.3, "p": 0.9, "izvor": "whisper"}, {"s": 0.5, "e": 0.8, "p": 0.2, "izvor": "whisper"}]]]
     assert d["words_notice"] is None
 
 
@@ -168,7 +168,7 @@ def test_player_words_notice_i_zatvori(lib):
     (work / "rijeci.json").write_text(json.dumps({"tekst_sha": lyrics_sha(read_lyrics(text)), "words": words}),
                                       encoding="utf-8")
     d = c.get(url(f"training:{SMAK}", "player")).json()
-    assert d["words"] == [[[{"s": 0.1, "e": 0.3, "p": 0.9}, None]]]
+    assert d["words"] == [[[{"s": 0.1, "e": 0.3, "p": 0.9, "izvor": "whisper"}, None]]]
     assert d["words_notice"] == {"vrsta": "rijeci", "verzija": None, "vraceno": 0, "procjena": 1}
     r = c.post(url(f"training:{SMAK}", "rijeci", "poruka", "zatvori"), json={})
     assert r.status_code == 200 and r.json() == {"ok": True}
