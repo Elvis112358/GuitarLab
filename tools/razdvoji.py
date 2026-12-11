@@ -41,7 +41,7 @@ SW_CKPT, SW_YAML = "BS-Roformer-SW.ckpt", "BS-Roformer-SW.yaml"
 # postavke kao u probama koje je Elvis slušao (docs/trening-modela/razdvajanje-traka.md)
 ROFORMER_PARAMS = {"segment_size": 256, "override_model_segment_size": False, "batch_size": 1, "overlap": 2,
                    "pitch_shift": 0}
-NO_NORMALIZE = 1e9  # audio-separator inače spušta izlaz na vrh 0,9; za oduzimanje traka jačina mora ostati ista
+NO_NORMALIZE = 1.0  # zadano 0,9 spušta glasan izlaz; 1,0 dira samo izlaz iznad 1,0 (kliping); više audio-separator ne prima
 STEPS = ("karaoke", "klavir")
 _LABEL = re.compile(r"_\(([^)]+)\)")
 

@@ -321,3 +321,8 @@ def test_reseparation_without_cache_drops_lead_vocal(tmp_path, fake_sep):
     shutil.rmtree(work / "P" / "sep" / "karaoke_anvuew")
     out, info = razdvoji.separate_song("P", training, work)
     assert "vokali" not in info and not (out / "vocals_lead.wav").exists() and not (out / "vocals_back.wav").exists()
+
+
+def test_no_normalize_is_accepted_by_audio_separator():
+    # audio-separator 0.49 odbija normalization_threshold izvan (0, 1]; 1.0 skalira samo izlaz iznad vrha 1,0
+    assert 0 < razdvoji.NO_NORMALIZE <= 1
