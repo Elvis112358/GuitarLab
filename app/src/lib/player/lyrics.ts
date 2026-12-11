@@ -1,5 +1,5 @@
 // Veza akorda na traci i akorda u tekstu: tokeni redom, a isti uzastopni tokeni su jedan akord (kao _merge u engine/chart.py).
-import type { PlayerData, Word } from "../types";
+import type { Izvor, PlayerData, Word } from "../types";
 
 /** Ono što tekst uz pjesmu treba: dijele ga player (PlayerData) i editor (ReviewData). */
 export type LyricsData = Pick<PlayerData, "chords" | "lines" | "words">;
@@ -42,7 +42,7 @@ export function tokenMap(data: LyricsData): Map<number, TokenRef[]> {
 
 // --- Tekst uz pjesmu (spec 2026-12-09, tačke 1–2): vremena stihova i riječi za prozor teksta ---
 
-export interface TimedWord { text: string; s: number; e: number; low: boolean; est: boolean }
+export interface TimedWord { text: string; s: number; e: number; low: boolean; est: boolean; izvor?: Izvor }
 // cont: nastavak spojenog akorda (isti akord kao prethodni token): nosi isti akord, ali nije njegov početak
 export interface TimedChord { label: string; chord: number | null; word: number | null; flag: boolean; cont: boolean }
 export interface TimedLine {
@@ -165,7 +165,7 @@ export function timedLines(data: LyricsData): TimedLine[] {
       const end = line.e;
       line.words.forEach((w, k) => {
         const rt = real[k];
-        if (rt) Object.assign(w, { s: rt.s, e: rt.e, est: false, low: (rt.p ?? 1) < LOW_P });
+        if (rt) Object.assign(w, { s: rt.s, e: rt.e, est: false, low: (rt.p ?? 1) < LOW_P, izvor: rt.izvor ?? "whisper" });
         else Object.assign(w, { s: s[k], e: Math.max(s[k], k + 1 < n ? (real[k + 1]?.s ?? s[k + 1]) : end) });
       });
       line.s = line.words[0].s;

@@ -2,7 +2,7 @@
   // Bočni paneli pogleda „Uz pjesmu“ (platno PjevanjeEditor): nesigurni akordi, riječi za provjeru i kratko uputstvo.
   import type { ReviewStore } from "../../lib/review/store.svelte";
   import { lineLabel, timedLines } from "../../lib/player/lyrics";
-  import { chordOptions } from "../../lib/review/uzpjesmu";
+  import { chordOptions, nextToCheck, textSummary } from "../../lib/review/uzpjesmu";
 
   let { store, onlisten, onshow }: { store: ReviewStore; onlisten: (t: number) => void; onshow: (chordIdx: number) => void } = $props();
 
@@ -22,7 +22,16 @@
     }
     return { i, c, ask: `${c.c}?`, where: "" };
   });
-  const low = $derived(lines.reduce((n, l) => n + l.words.filter((w) => w.low && !w.est).length, 0));
+  const sum = $derived(textSummary(lines));
+  let checked = $state(-1); // zadnji stih na koji je „Sljedeći za provjeru“ skočio
+  const vokal = $derived(data.words_vokal === "glavni" ? "glavni vokal" : data.words_vokal === "cijeli" ? "cijeli vokal" : null);
+
+  function nextLine() {
+    const i = nextToCheck(lines, checked);
+    if (i === null) return;
+    checked = i;
+    onlisten(lines[i].s);
+  }
 
   function confirmFirst() {
     if (!first) return;
@@ -45,9 +54,18 @@
   {/if}
 </section>
 
-<section class="panel box" aria-label="Riječi za provjeru">
-  <h2 class="label">Riječi za provjeru <span class="n">{low}</span></h2>
-  <p class="soft">Tačkasto podvučene riječi: poravnanje s vokalom nije sigurno. Vide se samo u editoru, ne u playeru.</p>
+<section class="panel box" aria-label="Stanje teksta">
+  <h2 class="label">Stanje teksta</h2>
+  <dl class="sum">
+    <div><dt>Poravnato</dt><dd>{sum.poravnato}</dd></div>
+    <div><dt>? Provjeri</dt><dd>{sum.provjeri}</dd></div>
+    <div><dt>Iz kucanja</dt><dd>{sum.kucnuto}</dd></div>
+    <div><dt>Čeka</dt><dd>{sum.ceka}</dd></div>
+  </dl>
+  <p class="soft">Stihovi po vremenu riječi. „Provjeri“: tačkasto podvučene riječi, poravnanje nije sigurno. „Iz kucanja“: vrijeme ima samo početak stiha (kucanje ili .lrc), riječi su procjena.{#if vokal} Vremena su iz poravnanja s trakom: {vokal}.{/if}</p>
+  {#if sum.provjeri + sum.ceka > 0}
+    <div class="row"><button type="button" class="btn" onclick={nextLine}><span class="icon" aria-hidden="true">skip_next</span>Sljedeći za provjeru</button></div>
+  {/if}
 </section>
 
 <section class="box how" aria-label="Kako">
@@ -63,6 +81,10 @@
   .box p { margin: 0; font-size: 14px; }
   .how { border: 1px solid var(--line); border-radius: 10px; gap: 6px; }
   .how p, .soft { color: var(--muted); }
+  .sum { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 0; }
+  .sum div { display: flex; flex-direction: column; gap: 2px; }
+  .sum dt { font-size: 12px; color: var(--muted); }
+  .sum dd { margin: 0; font-family: var(--f-head); font-size: 22px; }
   .n { font-weight: 400; letter-spacing: 0; text-transform: none; }
   .ask { font-family: var(--f-head); font-size: 22px; }
   .row { display: flex; flex-wrap: wrap; gap: 8px; }

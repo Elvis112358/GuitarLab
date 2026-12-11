@@ -640,3 +640,13 @@ def test_tekst_akordi_bez_vremena(instr):
     assert status == 200
     status, body = _post(c, "tekst/akordi", {"data": _song_data(c)})
     assert status == 400 and "Poravnaj s vokalom" in body["error"]
+
+
+def test_review_kaze_koji_je_vokal(with_times):
+    import json as _json
+    c, p = with_times
+    assert c.get(BASE).json()["words_vokal"] is None
+    path = p.work / SONG / "rijeci.json"
+    d = _json.loads(path.read_text(encoding="utf-8"))
+    path.write_text(_json.dumps({**d, "vokal_traka": "glavni"}), encoding="utf-8")
+    assert c.get(BASE).json()["words_vokal"] == "glavni"

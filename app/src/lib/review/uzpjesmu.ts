@@ -45,3 +45,34 @@ export function nudgeStart(line: TimedLine, word: number, dir: -1 | 1, step = 0.
   if (s < 0 || s >= w.e || (prev && s < prev.s)) return null;
   return { s, e: w.e };
 }
+
+/** Stanje stiha u panelu „Stanje teksta“: čeka (nijedna riječ nema vrijeme), iz kucanja ili .lrc, za provjeru, poravnato. */
+export type LineState = "poravnato" | "provjeri" | "kucnuto" | "ceka";
+
+export function lineState(line: TimedLine): LineState | null {
+  if (line.bars) return null;
+  const real = line.words.filter((w) => !w.est);
+  if (!real.length) return "ceka";
+  if (real.some((w) => w.izvor === "kucanje" || w.izvor === "lrc")) return "kucnuto";
+  if (real.some((w) => w.low)) return "provjeri";
+  return "poravnato";
+}
+
+export function textSummary(lines: TimedLine[]): Record<LineState, number> {
+  const out: Record<LineState, number> = { poravnato: 0, provjeri: 0, kucnuto: 0, ceka: 0 };
+  for (const l of lines) {
+    const st = lineState(l);
+    if (st) out[st]++;
+  }
+  return out;
+}
+
+/** Sljedeći stih (indeks u lines) koji treba provjeriti ili još čeka vrijeme, iza `from`, kružno. */
+export function nextToCheck(lines: TimedLine[], from: number): number | null {
+  for (let k = 1; k <= lines.length; k++) {
+    const i = (from + k) % lines.length;
+    const st = lineState(lines[i]);
+    if (st === "provjeri" || st === "ceka") return i;
+  }
+  return null;
+}

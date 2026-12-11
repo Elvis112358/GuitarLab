@@ -300,3 +300,14 @@ def set_line_starts(chart_dir: Path, work_dir: Path, lines: list[dict] | None, s
                  for k, (line, s) in enumerate(zip([x for x, _ in starts], times))]
         # bez polja model: ponovno poravnanje (Pripremi pregled) ne smije misliti da su ovo vremena iz Whispera
         spremi(work_dir, {"tekst_sha": lyrics_sha(lyr), "words": words})
+
+
+def vocal_track(work_dir: Path) -> str | None:
+    """Koja vokalna traka je dala vremena riječi: „glavni“ (faza 11 C) ili „cijeli“; None kad se ne zna."""
+    import json
+
+    try:
+        v = json.loads((Path(work_dir) / "rijeci.json").read_text(encoding="utf-8")).get("vokal_traka")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return v if v in ("glavni", "cijeli") else None

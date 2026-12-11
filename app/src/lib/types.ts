@@ -126,7 +126,9 @@ export interface GuitarLayer { id: "lead" | "ritam"; naziv: string; uloga: "lead
 export interface Guitars { zadano: string; izvori: Record<string, { slojevi: GuitarLayer[] }> }
 
 // Vrijeme riječi iz rijeci.json (desktop/rijeci.py): sekunde i sigurnost poravnanja 0–1.
-export interface Word { s: number; e: number; p: number }
+// izvor: odakle je vrijeme riječi (plan 2B); bez polja je iz poravnanja s vokalom (Whisper)
+export type Izvor = "whisper" | "kucanje" | "lrc" | "rucno";
+export interface Word { s: number; e: number; p: number; izvor?: Izvor }
 
 // Šta je popravka oštećenih vremena riječi vratila (tools/rijeci.py); stoji dok korisnik ne klikne „U redu“.
 export interface WordsNotice { vrsta: "fajl" | "rijeci" | "nema"; verzija: string | null; vraceno: number; procjena: number }
@@ -178,6 +180,7 @@ export interface ReviewData {
   summary?: Record<string, number> | null;
   words?: PlayerData["words"]; // vremena riječi (rijeci.json), kao u playeru
   words_notice?: PlayerData["words_notice"];
+  words_vokal?: "glavni" | "cijeli" | null; // koja vokalna traka je dala vremena riječi (faza 11 C: glavni vokal)
   [k: string]: unknown;
 }
 

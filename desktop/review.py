@@ -13,7 +13,8 @@ from starlette.concurrency import run_in_threadpool
 
 from desktop.library import SongRef, resolve
 from desktop.priprema import KANDIDAT
-from desktop.rijeci import chart_lyrics, rename_in_lyrics, set_line_starts, set_word_time, sync_lyrics, word_times
+from desktop.rijeci import (chart_lyrics, rename_in_lyrics, set_line_starts, set_word_time, sync_lyrics, vocal_track,
+                            word_times)
 from engine.align import transpose_label
 from engine.chart import parse_chart, read_chart
 from engine.evaluate import is_chord_label
@@ -211,13 +212,15 @@ def _tekst_akordi(ref: SongRef, cfg, data: dict) -> dict:
 
 
 def _words(ref: SongRef, data: dict) -> dict:
-    return {"words": word_times(ref.dir, ref.work_dir, data.get("lines")), "words_notice": poruka(ref.work_dir)}
+    return {"words": word_times(ref.dir, ref.work_dir, data.get("lines")), "words_notice": poruka(ref.work_dir),
+            "words_vokal": vocal_track(ref.work_dir)}
 
 
 def with_words(ref: SongRef, out: dict) -> dict:
     """Vremena riječi uz stihove (rijeci.json preko tools/rijeci.py) i poruka o popravci, kao u playeru."""
     out["words"] = word_times(ref.dir, ref.work_dir, out.get("lines"))
     out["words_notice"] = poruka(ref.work_dir)
+    out["words_vokal"] = vocal_track(ref.work_dir)
     return out
 
 
