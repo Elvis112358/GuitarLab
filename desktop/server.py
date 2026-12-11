@@ -4,27 +4,28 @@ import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from desktop import __version__
 from desktop.guard import GuardMiddleware
-from desktop.jobs import JobQueue
+from desktop.jobs import NIVOI, ZADANI_NIVO, JobQueue
 from desktop.kod import KodError, povuci, stanje
 from desktop.library import (STEMS, SongRef, audio_file, list_songs, resolve, safe_folder_name, song_state,
                              unique_folder)
 from desktop.izvor import read_izvor, video_id, write_izvor
 from desktop.objava import ObjavaError, publish, published
 from desktop.oblak import Oblak, OblakError
-from desktop.player import SERVED_STEMS, player_data
+from desktop.player import SERVED_STEMS, dodaci, player_data
 from desktop import prijedlozi, zajednica
 from desktop.potvrdjene import pending, publish_confirmed
 from desktop.review import make_router
 from desktop.runtime import NeedModels, Runtime, detect
 from desktop.settings import Settings
 from desktop.sistem import Sistem, SistemError
+from desktop.trajanja import Brzine, duzina_pjesme
 from engine.config import AnalysisConfig
 from tools.rijeci import zatvori_poruku
 
@@ -67,7 +68,8 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
     rt = runtime or detect(ROOT)
     if jobs is None:
         from desktop.jobs import make_commands
-        jobs = JobQueue(ROOT, commands=make_commands(rt), path_dirs=rt.path_dirs)
+        jobs = JobQueue(ROOT, commands=make_commands(rt), path_dirs=rt.path_dirs,
+                        brzine=None if rt.korisnik else Brzine(rt.data / "trajanja.json"))
     sistem = Sistem(rt, jobs)
     oblak = oblak or Oblak(rt.server_url, rt.data / "nalog.json")
 
@@ -174,9 +176,17 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
         j = jobs.for_song(song_id)
         return j.to_dict() if j else None
 
+    models_dir = None if rt.korisnik else ROOT / ".venv-sep" / "models"  # admin: dugmad za dodatke
+
+    def card(r: SongRef) -> dict:
+        st = song_state(r, job_of(r.id))
+        if models_dir is not None:
+            st["dodaci"] = dodaci(st, models_dir, r.work_dir)
+        return st
+
     @app.get("/api/songs")
     def songs():
-        return {"songs": [song_state(r, job_of(r.id)) for r in list_songs(app.state.settings)]}
+        return {"songs": [card(r) for r in list_songs(app.state.settings)]}
 
     @app.get("/api/jobs")
     def job_list():
@@ -185,8 +195,11 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
     @app.post("/api/songs/{song_id}/jobs")
     def start_job(song_id: str, body: dict):
         ref = song(song_id)
+        nivo = body.get("nivo")
+        if body.get("vrsta") == "analiza" and nivo and nivo not in NIVOI:
+            raise HTTPException(400, f"Nepoznat nivo analize: {nivo}")
         try:
-            return jobs.submit(str(body.get("vrsta")), ref).to_dict()
+            return jobs.submit(str(body.get("vrsta")), ref, nivo=str(nivo) if nivo else None).to_dict()
         except NeedModels as e:
             raise HTTPException(409, str(e))
         except (ValueError, FileNotFoundError) as e:
@@ -205,6 +218,9 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
         src = next((x for x in s.sources if x.key == s.default_source), None)
         if src is None:
             raise HTTPException(400, "Nije podešen izvor za nove pjesme (default_source)")
+        nivo = request.query_params.get("nivo") or None
+        if nivo is not None and nivo not in NIVOI:
+            raise HTTPException(400, f"Nepoznat nivo analize: {nivo}")
         ext = Path(name).suffix.lower()
         if ext not in MEDIA:
             raise HTTPException(400, "Pjesma mora biti mp3 ili wav")
@@ -230,7 +246,7 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
             raise
         song_id = f"{src.key}:{folder}"
         try:
-            job = jobs.submit("analiza", resolve(app.state.settings, song_id)).to_dict()
+            job = jobs.submit("analiza", resolve(app.state.settings, song_id), nivo=nivo).to_dict()
         except (KeyError, ValueError, FileNotFoundError):
             job = None
         return {"id": song_id, "job": job}
@@ -286,6 +302,18 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
             raise HTTPException(409, str(e))
         except OblakError as e:
             raise HTTPException(e.status, str(e))
+
+    if not rt.korisnik:
+        # koraci nove pjesme po nivou (gornja granica, s modelima): procjena za tooltip prekidača i meni „Analiziraj“
+        nivo_koraci = {"brza": ["razdvajanje", "akordi"], "srednja": ["razdvajanje", "stereo", "gitara", "akordi"],
+                       "duboka": ["razdvajanje_becruily", "karaoke", "klavir_sw", "stereo", "gitara", "akordi"]}
+
+        @app.get("/api/analiza/nivoi")
+        def nivoi(song_id: str | None = Query(None, alias="song")):
+            brzine = jobs.brzine or Brzine(rt.data / "trajanja.json")
+            trajanje = duzina_pjesme(song(song_id)) if song_id else 240.0
+            return {"trajanje_s": trajanje, "zadano": ZADANI_NIVO,
+                    "nivoi": [{"id": n, "procjena_s": brzine.procjena(nivo_koraci[n], trajanje)} for n in NIVOI]}
 
     @app.get("/api/songs/{song_id}/player")
     def player(song_id: str):

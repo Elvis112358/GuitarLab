@@ -1,5 +1,6 @@
 """Podaci za Player: akordi (nacrt pregleda ili analiza), tekst, dijelovi, trake."""
 import json
+from pathlib import Path
 from urllib.parse import quote
 
 from desktop.library import STEMS, SongRef, song_state, stems_ready
@@ -103,14 +104,16 @@ def _mix_stems(stem_dir) -> list[str]:
     return [n for n in have if n not in LEAD_BACK]
 
 
-def _dodaci(st: dict, models) -> dict:
-    """Dugmad admina za dodatne korake: trake su gotove, korak nije urađen, model postoji."""
+def dodaci(st: dict, models, work_dir: Path) -> dict:
+    """Dugmad admina za dodatne korake: trake su gotove, korak nije urađen, model postoji (models=None: korisnik).
+    gitare: note gitara (Lead i Ritam) još nisu izračunate, npr. poslije Brze analize."""
     from tools import razdvoji
 
     ok = st["trake"] == "gotove" and models is not None
     have = lambda *names: all((models / n).is_file() for n in names)  # noqa: E731
     return {"vokali": bool(ok and not st["vokali"] and have(razdvoji.KARAOKE_CKPT, razdvoji.KARAOKE_YAML)),
-            "klavir": bool(ok and st["klavir"] != "sw" and have(razdvoji.SW_CKPT, razdvoji.SW_YAML))}
+            "klavir": bool(ok and st["klavir"] != "sw" and have(razdvoji.SW_CKPT, razdvoji.SW_YAML)),
+            "gitare": bool(ok and not (Path(work_dir) / "note_gitare.json").is_file())}
 
 
 def player_data(ref: SongRef, admin: bool = False, models=None) -> dict:
@@ -120,7 +123,7 @@ def player_data(ref: SongRef, admin: bool = False, models=None) -> dict:
            "transpose": 0, "chords": [], "lines": None, "sections": [], "audio": song_url(ref.id, "audio"),
            "stems": [], "guitar_model": st["guitar_model"], "chords_source": None, "akordi": st["akordi"],
            "words": None, "words_notice": None,
-           "vokali": st["vokali"], "klavir": st["klavir"], "dodaci": _dodaci(st, models if admin else None)}
+           "vokali": st["vokali"], "klavir": st["klavir"], "dodaci": dodaci(st, models if admin else None, ref.work_dir)}
     an = _analysis(ref)
     draft = song_draft(ref)
     if draft:

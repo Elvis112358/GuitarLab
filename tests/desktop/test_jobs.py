@@ -592,3 +592,74 @@ def test_submit_prosljeduje_nivo(lib):
         assert j.steps == ["brza"] and j.to_dict()["nivo"] == "brza"
     finally:
         q.shutdown()
+
+
+def _nivo_queue(root, seen):
+    def cmds(kind, ref, r, nivo=None):
+        seen.append((kind, nivo))
+        return [("akordi", script("pass"))]
+    return JobQueue(root, commands=cmds)
+
+
+def test_upload_s_nivoom(lib):
+    s, root = lib
+    seen = []
+    with make_client(s, dist=root / "nema", jobs=_nivo_queue(root, seen)) as c:
+        r = c.post("/api/songs/upload", params={"name": "Nova.mp3", "nivo": "brza"}, content=b"ID3" + bytes(10),
+                   headers={"Content-Type": "audio/mpeg"})
+        assert r.json()["job"]["nivo"] == "brza" and seen == [("analiza", "brza")]
+
+
+def test_upload_los_nivo(lib):
+    s, root = lib
+    with make_client(s, dist=root / "nema", jobs=_nivo_queue(root, [])) as c:
+        r = c.post("/api/songs/upload", params={"name": "Losa.mp3", "nivo": "xyz"}, content=b"ID3" + bytes(10),
+                   headers={"Content-Type": "audio/mpeg"})
+        assert r.status_code == 400
+        assert not (root / "moje" / "Losa").exists()
+
+
+def test_jobs_nivo_samo_za_analizu(lib):
+    s, root = lib
+    seen = []
+    sid = quote(f"training:{SMAK}", safe="")
+    with make_client(s, dist=root / "nema", jobs=_nivo_queue(root, seen)) as c:
+        assert c.post(f"/api/songs/{sid}/jobs", json={"vrsta": "razdvajanje", "nivo": "brza"}).json()["nivo"] is None
+        assert c.post(f"/api/songs/{sid}/jobs", json={"vrsta": "analiza", "nivo": "duboka"}).json()["nivo"] == "duboka"
+        assert c.post(f"/api/songs/{sid}/jobs", json={"vrsta": "analiza", "nivo": "xyz"}).status_code == 400
+        assert ("razdvajanje", None) in seen and ("analiza", "duboka") in seen
+
+
+def test_nivoi_ruta(lib, tmp_path):
+    import json
+
+    from desktop.trajanja import Brzine
+
+    s, root = lib
+    q = JobQueue(root, commands=lambda kind, ref, r, **kw: [], brzine=Brzine(tmp_path / "t.json"))
+    with make_client(s, dist=root / "nema", jobs=q) as c:
+        d = c.get("/api/analiza/nivoi").json()
+        assert d["trajanje_s"] == 240 and [n["id"] for n in d["nivoi"]] == ["brza", "srednja", "duboka"]
+        p = [n["procjena_s"] for n in d["nivoi"]]
+        assert p[0] < p[1] < p[2]
+        ref = resolve(s, f"training:{SMAK}")
+        ref.work_dir.mkdir(parents=True, exist_ok=True)
+        (ref.work_dir / "analysis.json").write_text(json.dumps({"duration": 120}), encoding="utf-8")
+        d = c.get("/api/analiza/nivoi", params={"song": f"training:{SMAK}"}).json()
+        assert d["trajanje_s"] == 120 and d["nivoi"][0]["procjena_s"] == p[0] / 2
+
+
+def test_dodaci_gitare(lib):
+    from desktop.player import dodaci
+
+    s, root = lib
+    ref = resolve(s, f"training:{SMAK}")
+    st = {"trake": "gotove", "vokali": None, "klavir": None}
+    assert dodaci(st, root, ref.work_dir)["gitare"] is True
+    ref.work_dir.mkdir(parents=True, exist_ok=True)
+    (ref.work_dir / "note_gitare.json").write_text("{}", encoding="utf-8")
+    assert dodaci(st, root, ref.work_dir)["gitare"] is False
+    assert dodaci({**st, "trake": "nema"}, root, ref.work_dir)["gitare"] is False
+    assert dodaci(st, None, ref.work_dir) == {"vokali": False, "klavir": False, "gitare": False}
+    with make_client(s, dist=root / "nema") as c:
+        assert all("dodaci" in x for x in c.get("/api/songs").json()["songs"])

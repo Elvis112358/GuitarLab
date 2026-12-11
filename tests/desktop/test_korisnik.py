@@ -141,3 +141,9 @@ def test_new_routes_are_guarded(user):
     c, _, _ = user
     r = c.post("/api/modeli/preuzmi", json={}, headers={"Origin": "http://zlo.example"})
     assert r.status_code == 403
+
+
+def test_nivoi_analize_samo_admin(user):
+    c, _, _ = user
+    assert c.get("/api/analiza/nivoi").status_code == 404
+    assert all("dodaci" not in x for x in c.get("/api/songs").json()["songs"])
