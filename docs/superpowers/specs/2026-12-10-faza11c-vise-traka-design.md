@@ -18,7 +18,7 @@ Lead i ritam gitara nisu dio ove faze (urađeno u 11 B; MVSep odgođen).
 
 ## Ne ciljevi
 - Model akorada v4 se ne mijenja. Akordi, takt i tonalitet se i dalje računaju iz istih traka (cijeli vokal, gitara, bas, ostalo).
-- Korisnička verzija (`--korisnik`) se ne mijenja u ovoj fazi (pitanje 2 je da li karaoke model ide korisnicima kasnije).
+- Korisnička verzija (`--korisnik`) se ne mijenja u ovoj fazi (odluka 2: karaoke model zasad samo admin).
 - Akustična i električna gitara kao nove trake (vidi „Proba: akustična i električna gitara“: mjera nije pokazala korist).
 - Lead i ritam gitara po modelu (MVSep je odgođen).
 
@@ -103,19 +103,19 @@ Wish You Were Here (4:53 → 39 min): sve GP gitare su akustične, a Mega to pog
 
 ### `tools/razdvoji.py`
 - Novi koraci poslije sadašnjih, prije spremanja: **`karaoke`** (anvuew na `audio.mp3`) i **`klavir_sw`** (SW na `audio.mp3`, uzima se samo klavir).
-- `karaoke` radi kad postoji model (`has_karaoke_model()`, isto kao `has_guitar_model()` za becruily). Zadano uključen u admin programu (pitanje 1).
+- `karaoke` radi samo na zahtjev (odluka 1) i kad postoji model (`has_karaoke_model()`, isto kao `has_guitar_model()` za becruily).
 - `klavir_sw` radi **samo na zahtjev**: opcija `--klavir` i dugme u admin programu („Izdvoji klavir (SW, ~35 min)“) na pjesmi u biblioteci. Ponovo koristi već izdvojene trake (ne pokreće Demucs ponovo), samo zamijeni `piano.wav` i `other.wav`.
 - Izlazi modela se ne normalizuju (audio-separator normalizuje izlaz na vrh 0,9; za oduzimanje je to pogrešno): `normalization_threshold` se postavi tako da ne mijenja jačinu, ili se jačina vrati prema ulazu. *Moj poziv; graditelj provjerava na Bajagi da je `vocals_lead + vocals_back == vocals`.*
 - `assemble` i `mixes` ostaju; `vocals_lead`/`vocals_back` ne ulaze u `mixes`.
 - Briše se zastarjelo pri ponovnom razdvajanju: `vocals_lead.wav`, `vocals_back.wav` (kao `guitar_a/b`).
-- **Pjesme koje su već razdvojene** (moj poziv, provjera speca): oba nova koraka mogu raditi i sami na postojećem `stems_model/` (`--samo karaoke`, `--samo klavir`), bez ponovnog Demucsa; izlaz modela ide u keš `sep/karaoke_anvuew/` i `sep/sw/` kao i ostali koraci. U admin programu to su dugmad na pjesmi („Dodaj glavni i prateći vokal“, „Izdvoji klavir“). Poslije koraka karaoke pokreće se nova analiza (zbog sloja Vokal, ako pitanje 3 bude „da“). Postojeće pjesme se ne obrađuju automatski.
+- **Pjesme koje su već razdvojene** (moj poziv, provjera speca): oba nova koraka mogu raditi i sami na postojećem `stems_model/` (`--samo karaoke`, `--samo klavir`), bez ponovnog Demucsa; izlaz modela ide u keš `sep/karaoke_anvuew/` i `sep/sw/` kao i ostali koraci. U admin programu to su dugmad na pjesmi („Dodaj glavni i prateći vokal“, „Izdvoji klavir“). Poslije koraka karaoke pokreće se nova analiza (zbog sloja Vokal, odluka 3). Postojeće pjesme se ne obrađuju automatski.
 - **Ponovno razdvajanje čuva izbor klavira** (moj poziv): ako `info.json` ima `"klavir": "sw"` i keš `sep/sw/` postoji, `save()` ponovo primijeni SW klavir iz keša; Demucs klavir ostaje u kešu Demucs koraka, pa se oduzimanje uvijek može ponoviti. Vraćanje na Demucs klavir nije u ovoj fazi.
 - **Podešavanja modela** (moj poziv): ista kao u probama koje je Elvis slušao: `segment_size` 256, `overlap` 2 za anvuew, SW sa svojim `num_overlap` 2, `batch_size` 1.
 - `app/src/lib/library/view.ts` `STEP`: `karaoke: "glavni vokal (karaoke)"`, `klavir_sw: "klavir (SW)"`.
 
 ### Engine
 - `engine/stems.py` se ne mijenja: učitava `vocals` (cijeli) i `OPTIONAL` (`guitar`, `piano`); nove trake ne ulaze u `mix`, pa se akordi ne mijenjaju (prateći vokal je već u `vocals`).
-- Sloj **Vokal** (pyin): koristi `vocals_lead.wav` kad postoji, inače `vocals.wav` (pitanje 3). `Stems` dobija opcionalno polje `lead_vocal`; `analyze_stems` pušta pyin na njega. Mjera: `python -m tools.mjeri_note --note` prije i poslije.
+- Sloj **Vokal** (pyin): koristi `vocals_lead.wav` kad postoji, inače `vocals.wav` (odluka 3). `Stems` dobija opcionalno polje `lead_vocal`; `analyze_stems` pušta pyin na njega. Mjera: `python -m tools.mjeri_note --note` prije i poslije.
 - **Poravnanje teksta** (`tools/poravnaj_tekst.py`) ostaje na cijelom vokalu: glavni vokal nije pomogao (0,53 → 0,54 s).
 
 ### Program (`desktop/player.py`) i mikser
@@ -128,7 +128,7 @@ Wish You Were Here (4:53 → 39 min): sve GP gitare su akustične, a Mega to pog
 
 ### Modeli i licence
 - Admin radi iz repoa i modeli su već u `.venv-sep/models`, pa se **manifest u ovoj fazi ne mijenja**.
-- `tools/objavi_modele.py`: odbija karaoke, SW i Mega fajlove isto kao becruily (proširena provjera imena + test), dok Elvis ne odluči drugačije (pitanje 2). Ako kasnije anvuew ide korisnicima, tada dobija `"dozvola": "svi"` u manifestu.
+- `tools/objavi_modele.py`: odbija karaoke, SW i Mega fajlove isto kao becruily (proširena provjera imena + test), dok Elvis ne odluči drugačije (odluka 2). Ako kasnije anvuew ide korisnicima, tada dobija `"dozvola": "svi"` u manifestu.
 - Korisnička verzija nema ove modele, pa `razdvoji.py` kod korisnika radi isto kao danas.
 
 ### Mjere (prije → poslije, iste pjesme, bez Sinana)
@@ -143,11 +143,11 @@ Fajlovi za slušanje prije odluke (u `work/`, ne idu u git):
 - Bajaga, Libar: SW klavir i „Ostalo“ poslije oduzimanja (`var/<pjesma>/sw_klavir/`).
 - Parni Valjak: Mega akustična i električna (`sep/mega53/`).
 
-## Pitanja za Elvisa
-1. **Vrijeme:** karaoke dodaje ~7× dužine pjesme (4 min pjesma → +28 min) svakom razdvajanju. Da li ide automatski za svaku pjesmu, ili samo na dugme kao klavir?
-2. **Korisnici:** anvuew je GPL-3.0 (smije se dijeliti uz navođenje i istu licencu za težine). Da li karaoke model kasnije ide i korisnicima (`dozvola: "svi"`), ili ostaje samo admin dok se ne riješi licenca koda?
-3. **Sloj Vokal:** pyin na glavnom vokalu (Đurđevdan 6,3 → 9,9 F1, Queen bez promjene) ili ostaje cijeli vokal?
-4. **Klavir:** da li je smeće u „Ostalo“ poslije oduzimanja prihvatljivo (poslušati Bajagu), ili SW klavir ide kao dodatna traka bez oduzimanja (tada „Sve“ ima klavir dvaput)?
+## Odluke (Elvis, 2026-12-11)
+1. **Karaoke samo na dugme**, ne automatski. Obično razdvajanje traje kao danas; „Dodaj glavni i prateći vokal“ (admin) pokreće korak `karaoke` na pjesmi (`--samo karaoke`).
+2. **anvuew zasad samo admin.** Manifest se ne mijenja, `objavi_modele` ga odbija; o korisnicima Elvis odlučuje kasnije.
+3. **Sloj Vokal iz glavnog vokala** kad pjesma ima `vocals_lead.wav`, inače iz cijelog vokala. Poravnanje teksta ostaje na cijelom vokalu.
+4. **SW klavir se oduzima iz „Ostalo“**, da zbir traka ostane cijela pjesma.
 
 ## Šta je ostavljeno graditelju
 - Tačan način isključivanja normalizacije u audio-separatoru.
