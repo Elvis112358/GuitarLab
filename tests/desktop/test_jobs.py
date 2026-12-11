@@ -758,3 +758,101 @@ def test_admin_brzine_u_folderu_podataka(lib, monkeypatch, tmp_path):
         assert app.state.jobs.brzine.path == tmp_path / "podaci" / "trajanja.json"
     finally:
         app.state.jobs.shutdown()
+
+
+class Kuke:
+    def __init__(self, fail_pocetak=False, fail_kraj=False):
+        self.calls, self.fail_pocetak, self.fail_kraj = [], fail_pocetak, fail_kraj
+
+    def pocetak(self, job):
+        self.calls.append(("pocetak", job.state))
+        if self.fail_pocetak:
+            raise OSError("ne mogu skloniti analizu")
+
+    def kraj(self, job):
+        self.calls.append(("kraj", job.state))
+        if self.fail_kraj:
+            raise RuntimeError("kuka pala")
+
+
+def kuke_queue(root, table, kuke):
+    return JobQueue(root, commands=lambda kind, ref, root: table[(kind, ref.id)], kuke=kuke)
+
+
+def test_kuke_pocetak_i_kraj_redom(lib):
+    s, root = lib
+    a = resolve(s, f"training:{SMAK}")
+    k = Kuke()
+    q = kuke_queue(root, {("razdvajanje", a.id): [("razdvajanje", script("pass"))]}, k)
+    try:
+        j = q.submit("razdvajanje", a)
+        assert wait_for(lambda: len(k.calls) == 2)
+        assert k.calls == [("pocetak", "radi"), ("kraj", "gotovo")] and j.state == "gotovo"
+    finally:
+        q.shutdown()
+
+
+def test_kuke_pocetak_greska_ne_pokrece_korake(lib):
+    s, root = lib
+    a = resolve(s, f"training:{SMAK}")
+    k = Kuke(fail_pocetak=True)
+    flag = root / "pokrenut"
+    q = kuke_queue(root, {("razdvajanje", a.id): [("razdvajanje", script(f"open(r'{flag}','w')"))]}, k)
+    try:
+        j = q.submit("razdvajanje", a)
+        assert wait_for(lambda: j.state == "greska")
+        assert j.error == "ne mogu skloniti analizu" and not flag.exists()
+        assert wait_for(lambda: k.calls == [("pocetak", "radi"), ("kraj", "greska")])
+    finally:
+        q.shutdown()
+
+
+def test_kuke_kraj_na_gresci_i_otkazu(lib):
+    s, root = lib
+    a, b = resolve(s, f"training:{SMAK}"), resolve(s, f"training:{DJ}")
+    k = Kuke()
+    q = kuke_queue(root, {("razdvajanje", a.id): [("razdvajanje", script("import sys; sys.exit(3)"))],
+                          ("razdvajanje", b.id): [("razdvajanje", script(waits_for(root / "nikad")))]}, k)
+    try:
+        ja = q.submit("razdvajanje", a)
+        assert wait_for(lambda: ("kraj", "greska") in k.calls)
+        jb = q.submit("razdvajanje", b)
+        assert wait_for(lambda: jb.state == "radi" and jb.proc is not None)
+        q.cancel(jb.id)
+        assert wait_for(lambda: ("kraj", "otkazano") in k.calls)
+        assert ja.state == "greska" and jb.state == "otkazano"
+    finally:
+        q.shutdown()
+
+
+def test_kuke_otkazan_dok_ceka_bez_kuka(lib):
+    s, root = lib
+    a, b = resolve(s, f"training:{SMAK}"), resolve(s, f"training:{DJ}")
+    k = Kuke()
+    q = kuke_queue(root, {("razdvajanje", a.id): [("razdvajanje", script(waits_for(root / "f1")))],
+                          ("razdvajanje", b.id): [("razdvajanje", script("pass"))]}, k)
+    try:
+        q.submit("razdvajanje", a)
+        jb = q.submit("razdvajanje", b)
+        q.cancel(jb.id)
+        (root / "f1").write_text("")
+        assert wait_for(lambda: ("kraj", "gotovo") in k.calls)
+        time.sleep(0.3)
+        assert k.calls == [("pocetak", "radi"), ("kraj", "gotovo")]
+    finally:
+        q.shutdown()
+
+
+def test_kuke_kraj_izuzetak_ne_rusi_posao(lib):
+    s, root = lib
+    a = resolve(s, f"training:{SMAK}")
+    k = Kuke(fail_kraj=True)
+    q = kuke_queue(root, {("razdvajanje", a.id): [("razdvajanje", script("pass"))]}, k)
+    try:
+        j = q.submit("razdvajanje", a)
+        assert wait_for(lambda: len(k.calls) == 2)
+        assert j.state == "gotovo"
+        b = q.submit("razdvajanje", a)  # radnik je živ i poslije pale kuke
+        assert wait_for(lambda: b.state == "gotovo")
+    finally:
+        q.shutdown()

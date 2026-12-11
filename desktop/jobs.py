@@ -285,8 +285,9 @@ def speed_key(step: str, work_dir: Path) -> str:
 
 class JobQueue:
     def __init__(self, root: Path, commands=commands_for, popen=subprocess.Popen, path_dirs=(),
-                 brzine: Brzine | None = None, duzina=duzina_pjesme):
+                 brzine: Brzine | None = None, duzina=duzina_pjesme, kuke=None):
         self.root, self.commands, self.popen = Path(root), commands, popen
+        self.kuke = kuke  # admin: pocetak(job) prije prvog koraka, kraj(job) poslije konačnog stanja (desktop/analize.py)
         self.brzine, self.duzina = brzine, duzina  # izmjerene brzine koraka i dužina pjesme za procjene
         self.path_dirs = tuple(str(p) for p in path_dirs)  # npr. ffmpeg iz instalacije
         self.jobs: list[Job] = []
@@ -395,6 +396,22 @@ class JobQueue:
             self._run(job)
 
     def _run(self, job: Job) -> None:
+        if self.kuke is None:
+            self._steps(job)
+            return
+        try:
+            self.kuke.pocetak(job)
+        except Exception as e:  # noqa: BLE001 - kuka ne smije srušiti radnika; posao je greška, koraci se ne pokreću
+            log.warning("Kuka na početku posla %s: %s", job.id, e)
+            job.error, job.state = str(e) or type(e).__name__, "greska"
+        else:
+            self._steps(job)
+        try:
+            self.kuke.kraj(job)
+        except Exception as e:  # noqa: BLE001
+            log.exception("Kuka na kraju posla %s: %s", job.id, e)
+
+    def _steps(self, job: Job) -> None:
         env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"}
         if self.path_dirs:
             env["PATH"] = os.pathsep.join([*self.path_dirs, env.get("PATH", "")])
