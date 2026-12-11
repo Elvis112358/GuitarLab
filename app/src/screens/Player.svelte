@@ -212,13 +212,15 @@
         </section>
       {/if}
       {#if tracks.length && mix}
-        <Mixer id={data.id} {tracks} bind:mix onchange={(g) => tr.setGains(g)} names={guitarNames.names} colors={guitarNames.colors} />
-        {#if data.dodaci?.vokali || data.dodaci?.klavir}
-          <div class="dodaci" aria-label="Dodatne trake">
-            {#if data.dodaci.vokali}<button class="btn" type="button" onclick={() => job("vokali")} title="Karaoke model, traje oko 7× dužine pjesme">Dodaj glavni i prateći vokal</button>{/if}
-            {#if data.dodaci.klavir}<button class="btn" type="button" onclick={() => job("klavir")} title="BS-RoFormer SW, traje oko 8× dužine pjesme">Izdvoji klavir (SW)</button>{/if}
-          </div>
-        {/if}
+        <div class="trake">
+          <Mixer id={data.id} {tracks} bind:mix onchange={(g) => tr.setGains(g)} names={guitarNames.names} colors={guitarNames.colors} />
+          {#if data.dodaci?.vokali || data.dodaci?.klavir}
+            <div class="dodaci" aria-label="Dodatne trake">
+              {#if data.dodaci.vokali}<button class="btn" type="button" onclick={() => job("vokali")} title="Karaoke model, traje oko 7× dužine pjesme">Dodaj glavni i prateći vokal</button>{/if}
+              {#if data.dodaci.klavir}<button class="btn" type="button" onclick={() => job("klavir")} title="BS-RoFormer SW, traje oko 8× dužine pjesme">Izdvoji klavir (SW)</button>{/if}
+            </div>
+          {/if}
+        </div>
       {:else if ready}
         <section class="empty panel" aria-label="Trake">
           <h2 class="label">Trake</h2>
@@ -280,6 +282,8 @@
 
 <style>
   .player { display: flex; flex-direction: column; gap: 18px; }
+  .trake { flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+  .trake :global(.mixer) { flex: 0 0 auto; }
   .dodaci { display: flex; flex-wrap: wrap; gap: 8px; }
   header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; }
   .title { flex: 1 1 360px; min-width: 0; }

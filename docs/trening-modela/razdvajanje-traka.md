@@ -125,3 +125,26 @@ U mikseru playera izbor: **Sve · Samo gitara · Bez gitare · Bez vokala (karao
 2. Modeli redom, od najmanjeg: `htdemucs_6s` → becruily guitar → BS-RoFormer SW. 53-stem tek ako prva tri obećavaju.
 3. Bajaga i Smak (+ Sinan samo za slušanje): akordi v3 na svakom skupu traka, tabela prema DSP-u. Zatim jedna po jedna izmjena: (a) samo novi bas, (b) chroma samo iz gitare+klavira, (c) sve.
 4. Backing track `bez_gitare.wav` u `work/<pjesma>/` (audio se ne commita) da Elvis posluša.
+
+## Faza 11 C: glavni i prateći vokal, SW klavir, akustična i električna gitara (2026-12-10/11)
+Spec `docs/superpowers/specs/2026-12-10-faza11c-vise-traka-design.md`. Probe na CPU-u (i5-10400H, bez grafičke), audio-separator u `.venv-sep`, `segment_size` 256, `overlap` 2, `batch_size` 1. Sinan nije korišten.
+
+| Model | Trake | Veličina | Licenca | Brzina (× dužina pjesme) |
+|---|---|---|---|---|
+| anvuew karaoke (BS-RoFormer) | glavni vokal / ostalo | 204 MB | GPL-3.0 | ~7× (Đurđevdan 3:57 → 27 min, sam na procesoru) |
+| BS-RoFormer SW | 6 traka, i klavir | 668 MB | nejasna | ~8× |
+| MVSep Mega 53 (6 od 53 glave) | akustična, električna gitara, glavni, prateći vokal, klavir, klavijature | 1369 MB | kod MIT, težine nejasne | ~8× (Parni Valjak 32 min, Wish You Were Here 39 min) |
+
+**Vokali.** Karaoke model radi samo na cijeloj pjesmi (na izdvojenom Demucs vokalu Bajage glavni vokal je imao 6 % energije vokala). Prateći = Demucs vokal − glavni.
+
+| Pjesma | Glavni / vokal | Prateći / vokal | Vokal F1 nota (GP), cijeli → glavni |
+|---|---|---|---|
+| Bajaga | 48 % | 36 % | – |
+| Đurđevdan | 30 % | 53 % | 6,3 → 9,9 |
+| Queen | 38 % | 61 % | 0,0 → 0,0 |
+
+Poravnanje teksta (Bajaga, 164 sidra): cijeli vokal medijan greške 0,53 s, glavni 0,54 s. Poravnanje zato ostaje na cijelom vokalu; sloj Vokal se računa iz glavnog (Elvis 2026-12-11). Na kopiji Bajage poslije koraka `vokali`: 284 note Vokala prema 66 na cijelom vokalu (isti kod), akordi isti.
+
+**Klavir.** Demucs klavir je skoro nula osim na Bajagi; klavijature su u „Ostalo“ (Hanka 15,8 %, Ispod palme 28,1 %, Balašević 14,5 %). SW klavir ne mijenja akorde v4 (Bajaga 57,3, Smak 81,5). Oduzimanje ostavi malo smeća u „Ostalo“ (Bajaga 1,9 % → 5,2 % energije); Elvis je izabrao oduzimanje, da zbir traka ostane cijela pjesma.
+
+**Akustična i električna gitara (Mega 53): nema koristi, ne ulazi.** GP oznake instrumenta su nepouzdane (u Parnom Valjku su sve gitare „akustične“), pa se mjerila podjela na uloge: Parni Valjak 46/54 % (Note 54 %, Stereo 46 %); Wish You Were Here: Mega tačno vidi da je sve akustično (električna 0,2 % energije), ali basic-pitch na praznoj traci nađe šum, pa mjera uloga ne kaže ništa. Mega glavni vokal izlazi 1,6× preglasan (normalizacija izlaza na 0,9). Za ponovnu probu: audio-separator validator dozvoljava najviše 16 traka, pa se `PARAMETER_RANGES["num_stems"]` proširi, a nepotrebne glave (`mask_estimators`) odrežu prije `separate`.
