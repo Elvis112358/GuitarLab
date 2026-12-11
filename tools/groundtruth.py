@@ -120,7 +120,7 @@ def build_candidate(song: str, p: Paths, cfg: AnalysisConfig) -> dict:
     cover = coverage_warning(len(chart.chords), recognize_chords(chroma, bchroma, beats, st.duration, cfg.chords))
     if cover:
         res.warnings.insert(0, cover)
-    chords = [{"c": c["c"], "s": c["s"], "e": c["e"], "flag": c["flag"], "confirmed": False,
+    chords = [{"c": c["c"], "s": c["s"], "e": c["e"], "flag": c["flag"], "conf": c["conf"], "confirmed": False,
                "sec": chart.chords[c["src"]].section if c["src"] >= 0 else -1} for c in res.chords]
     return {
         "song": song,

@@ -39,6 +39,12 @@ def test_build_candidate(candidate):
     assert cand["lines"] and cand["beat_grid"]
 
 
+def test_kandidat_nosi_sigurnost(candidate):
+    _, _, cand = candidate
+    assert all("conf" in c for c in cand["chords"])
+    assert all(isinstance(c["conf"], float) for c in cand["chords"] if c["c"] not in ("X", "N"))
+
+
 def _confirm_all(data):
     data = json.loads(json.dumps(data))
     for c in data["chords"]:
