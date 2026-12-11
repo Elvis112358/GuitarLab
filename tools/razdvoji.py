@@ -140,13 +140,41 @@ def has_sw_model() -> bool:
     return (MODELS / SW_CKPT).is_file() and (MODELS / SW_YAML).is_file()
 
 
+WAV_SUBTYPES = ("PCM_16", "PCM_24", "PCM_32", "FLOAT", "DOUBLE")
+
+
+def _wav_subtype(inst) -> None:
+    """soundfile piše traku u podtipu ulaza; mp3 ulaz (MPEG_LAYER_III) ne ide u WAV (sf.check_format ga ipak
+    propušta), pa sve osim PCM i float podtipova postaje PCM_16, kao ranije kod pydub-a."""
+    write = inst.write_audio_soundfile
+
+    def safe(path, source):
+        if inst.input_subtype not in WAV_SUBTYPES:
+            inst.input_subtype = "PCM_16"
+        write(path, source)
+
+    inst.write_audio_soundfile = safe
+
+
 def _separator(out: Path, local: tuple[str, str] | None = None, params: dict | None = None):
     import types
 
     from audio_separator.separator import Separator
 
+    class Sep(Separator):
+        def check_ffmpeg_installed(self):  # trake piše soundfile, pa ffmpeg ne treba (korisnička instalacija ga nema)
+            pass
+
     kw = {"mdxc_params": {**ROFORMER_PARAMS, **params}, "normalization_threshold": NO_NORMALIZE} if params else {}
-    sep = Separator(model_file_dir=str(MODELS), output_dir=str(out), output_format="WAV", log_level=30, **kw)
+    sep = Sep(model_file_dir=str(MODELS), output_dir=str(out), output_format="WAV", log_level=30, use_soundfile=True,
+              **kw)
+    _orig_load = sep.load_model
+
+    def load_model(*a, **k):
+        _orig_load(*a, **k)
+        _wav_subtype(sep.model_instance)
+
+    sep.load_model = load_model
     if local:  # model koji audio-separator nema na spisku: ckpt + yaml iz MODELS
         ckpt, yaml_name = local
 

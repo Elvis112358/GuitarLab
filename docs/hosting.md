@@ -104,12 +104,12 @@ Izdanja su u javnom repozitoriju `Elvis112358/GuitarLab`:
 - `v<verzija>` (latest): `GuitarLab-<verzija>-setup.exe`. „Latest“ je uvijek zadnji program, zato su `kanal` i
   `modeli-*` prerelease.
 
-Redoslijed (svaku objavu Elvis odobrava; prije prve odluka o LGPL ffmpeg buildu):
+Redoslijed (svaku objavu Elvis odobrava):
 1. Modeli prije prve objave programa: `python -m tools.objavi_modele --base-url
    https://github.com/Elvis112358/GuitarLab/releases/download/modeli-<v> --model <v>` (folder `out/objava-modela`).
 2. Nova verzija: `python -m tools.verzija minor --novo "…"` (ili `patch`), commit.
 3. Instalacija: `python -m tools.paket --server-url https://<server> --web-url https://<web>
-   --izdanja-url https://github.com/Elvis112358/GuitarLab/releases/download/v<verzija> --ffmpeg <LGPL ffmpeg.exe>`.
+   --izdanja-url https://github.com/Elvis112358/GuitarLab/releases/download/v<verzija>`.
 4. Suha proba: `python -m tools.objavi_program --setup build/GuitarLab-<verzija>-setup.exe
    --program-json build/program.json [--modeli out/objava-modela --model <v>]` ispiše `gh` komande.
 5. Objava: ista komanda s `--objavi`. Provjeri da su verzija programa, `program.json` i ime instalacije iste, pa

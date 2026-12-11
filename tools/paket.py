@@ -1,14 +1,15 @@
-"""Instalacija korisničke verzije: prenosivi Python 3.11 + paketi + kod + frontend + ffmpeg (+ Inno Setup na Windowsu).
+"""Instalacija korisničke verzije: prenosivi Python 3.11 + paketi + kod + frontend (+ Inno Setup na Windowsu).
 
   python -m tools.paket [--manifest-url …/kanal/manifest.json] [--program-url …/kanal/program.json]
                         [--server-url https://<server>] [--web-url https://<web>]
-                        [--izdanja-url https://<hosting>/v<verzija>] [--napomene "…"] [--ffmpeg <ffmpeg.exe>]
+                        [--izdanja-url https://<hosting>/v<verzija>] [--napomene "…"]
                         [--out build] [--bez-frontenda] [--bez-instalacije]
 
 Pravi build/GuitarLab/ (program koji radi bez instalacije: GuitarLab.cmd), a ako je Inno Setup 6 instaliran i
 build/GuitarLab-<verzija>-setup.exe. S --izdanja-url piše i build/program.json za objavu nove verzije.
 Na Macu pravi build/GuitarLab.app i .dmg (neprovjereno: nema Maca na kom bi se probalo).
 Alat ništa ne objavljuje; fajlove na hosting postavlja Elvis.
+ffmpeg nije u instalaciji (2026-12-11): mp3 čita libsndfile (soundfile), a trake piše soundfile (tools/razdvoji.py).
 
   python -m tools.paket --admin --server-url https://<server> --web-url https://<web> [--repo C:\\Code\\GuitarLab]
 
@@ -32,6 +33,9 @@ SKIP = shutil.ignore_patterns("__pycache__", "*.pyc", "*.mp3", "*.wav", "*.gp", 
                               "*.pdf", "*.docx", ".arhiva")
 SMOKE = ("import sys; sys.path.insert(0, '.'); import desktop.__main__, desktop.server, engine.pipeline, "
          "tools.razdvoji, uvicorn, audio_separator.separator, torch; print('uvoz u redu')")
+# u site-packages: zaglavlja i .lib PyTorcha (samo za gradnju C++ dodataka) i paketi koje program nikad ne učita
+# (provjereno 2026-12-11: razdvajanje, analiza i pokretanje bez njih; uvoze ih samo torch.compile i torchvision)
+PRUNE = ("torch/include", "torch/lib/*.lib", "torch/share", "torchvision", "PIL", "sympy", "networkx")
 APP_ID = "{8C4C8B9E-6E3A-4C55-9C7E-4F7A1B2C3D4E}"
 ADMIN_APP_ID = "{3F6D2A71-9B4E-4C8A-B2D5-7E1F0C9A6B34}"  # posebna instalacija, radi uz korisničku
 DEFAULT_MANIFEST_URL = "https://github.com/Elvis112358/GuitarLab/releases/download/kanal/manifest.json"
@@ -237,6 +241,18 @@ def install_python(dest: Path) -> Path:
     return py
 
 
+def prune(python_dir: Path) -> int:
+    """Obriše PRUNE iz site-packages prenosivog Pythona; vrati broj obrisanih bajtova."""
+    removed = 0
+    for site in [*Path(python_dir).glob("Lib/site-packages"), *Path(python_dir).glob("lib/python3*/site-packages")]:
+        for pattern in PRUNE:
+            for hit in site.glob(pattern):
+                files = [hit] if hit.is_file() else [f for f in hit.rglob("*") if f.is_file()]
+                removed += sum(f.stat().st_size for f in files)
+                shutil.rmtree(hit) if hit.is_dir() else hit.unlink()
+    return removed
+
+
 def find_iscc() -> Path | None:
     for base in (os.environ.get("ProgramFiles(x86)"), os.environ.get("ProgramFiles"),
                  os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs")):
@@ -305,7 +321,6 @@ def main(argv=None) -> int:
     ap.add_argument("--web-url", help="web aplikacija (jedino porijeklo koje smije zvati program)")
     ap.add_argument("--izdanja-url", help="osnovni URL instalacija ove verzije (za program.json)")
     ap.add_argument("--napomene", default="")
-    ap.add_argument("--ffmpeg", type=Path, help="ffmpeg izvršni fajl (zadano s PATH-a); za objavu LGPL build")
     ap.add_argument("--out", type=Path, default=REPO / "build")
     ap.add_argument("--bez-frontenda", action="store_true", help="ne gradi app/dist ponovo")
     ap.add_argument("--bez-instalacije", action="store_true", help="samo folder, bez Inno Setupa / dmg-a")
@@ -326,16 +341,8 @@ def main(argv=None) -> int:
         _run([npm, "run", "build"], cwd=REPO / "app")
     copy_code(REPO, root)
     write_marker(root, a.manifest_url, a.program_url, a.server_url, a.web_url)
-    ffmpeg = a.ffmpeg or (Path(shutil.which("ffmpeg")) if shutil.which("ffmpeg") else None)
-    if ffmpeg is None:
-        print("Greška: nema ffmpeg-a (--ffmpeg)", file=sys.stderr)
-        return 1
-    (root / "ffmpeg").mkdir()
-    shutil.copy2(ffmpeg, root / "ffmpeg" / ffmpeg.name)
-    probe = ffmpeg.with_name("ffprobe" + ffmpeg.suffix)
-    if probe.is_file():
-        shutil.copy2(probe, root / "ffmpeg" / probe.name)
     py = install_python(root / "python")
+    print(f"Izbačeno iz site-packages: {prune(root / 'python') / 1e6:.0f} MB", flush=True)
     _run([py, "-m", "compileall", "-q", "-j", "0", root / "desktop", root / "engine", root / "tools"])
     # program, analiza i razdvajanje se moraju moći učitati u instalaciji (paket koji fali se vidi ovdje, ne kod korisnika)
     _run([py, "-I", "-c", SMOKE], cwd=root)

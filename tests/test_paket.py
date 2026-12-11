@@ -157,3 +157,26 @@ def test_shortcuts_carry_program_identity_and_desktop_icon(tmp_path):
         assert len(icons) == 2
         assert all(f'AppUserModelID: "{identity(korisnik).app_id}"' in line for line in icons)
         assert "Flags: unchecked" not in s  # prečica na radnoj površini je uključena
+
+
+def test_prune_removes_dev_files_and_unused_packages(tmp_path):
+    """Instalacija ne nosi zaglavlja i .lib PyTorcha ni pakete koje program nikad ne učita; ostalo ostaje."""
+    from tools.paket import prune
+
+    site = tmp_path / "Lib" / "site-packages"
+    for f in ("torch/include/ATen/a.h", "torch/lib/torch_cpu.lib", "torch/lib/torch_cpu.dll", "torch/__init__.py",
+              "sympy/__init__.py", "networkx/__init__.py", "torchvision/__init__.py", "PIL/Image.py",
+              "sklearn/__init__.py", "librosa/__init__.py", "sympy-1.14.0.dist-info/METADATA"):
+        (site / f).parent.mkdir(parents=True, exist_ok=True)
+        (site / f).write_bytes(b"x" * 10)
+    assert prune(tmp_path) == 60  # šest fajlova po 10 bajtova
+    left = sorted(str(p.relative_to(site)).replace("\\", "/") for p in site.rglob("*") if p.is_file())
+    assert left == ["librosa/__init__.py", "sklearn/__init__.py", "sympy-1.14.0.dist-info/METADATA",
+                    "torch/__init__.py", "torch/lib/torch_cpu.dll"]
+
+
+def test_bundle_has_no_ffmpeg():
+    """Trake piše soundfile, a mp3 čita libsndfile: instalacija nema ffmpeg (ni GPL build od 440 MB)."""
+    from tools import paket
+
+    assert "--ffmpeg" not in paket.main.__code__.co_consts and "ffmpeg" not in paket.__doc__.split("\n")[0]

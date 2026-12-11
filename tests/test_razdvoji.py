@@ -1,4 +1,5 @@
 """Razdvajanje za gitariste: gitara iz becruily modela, ostalo iz Demucsa na traci bez gitare."""
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -367,3 +368,38 @@ def test_cli_bez_becruilyja(tmp_path, fake_sep):
     assert razdvoji.main(["P", "--training", str(training), "--work", str(work), "--bez-becruily"]) == 0
     info = json.loads((work / "P" / razdvoji.OUT_DIR / "info.json").read_text(encoding="utf-8"))
     assert info["becruily"] == "preskočeno"
+
+
+def test_separator_pise_preko_soundfilea_bez_ffmpega(tmp_path, monkeypatch):
+    """Korisnička instalacija nema ffmpeg: trake piše soundfile, a mp3 ulaz (MPEG_LAYER_III) daje PCM_16 WAV."""
+    import types
+
+    written = []
+
+    class Inst:
+        input_subtype = "MPEG_LAYER_III"
+
+        def write_audio_soundfile(self, path, source):
+            written.append(self.input_subtype)
+
+    class FakeSeparator:
+        def __init__(self, **kw):
+            self.kw = kw
+            self.check_ffmpeg_installed()
+
+        def check_ffmpeg_installed(self):
+            raise FileNotFoundError("ffmpeg")
+
+        def load_model(self, name):
+            self.model_instance = Inst()
+
+    mod = types.ModuleType("audio_separator.separator")
+    mod.Separator = FakeSeparator
+    monkeypatch.setitem(sys.modules, "audio_separator", types.ModuleType("audio_separator"))
+    monkeypatch.setitem(sys.modules, "audio_separator.separator", mod)
+    sep = razdvoji._separator(tmp_path)
+    assert sep.kw["use_soundfile"] is True
+    sep.model_instance.write_audio_soundfile(tmp_path / "a.wav", None)
+    sep.model_instance.input_subtype = "PCM_24"
+    sep.model_instance.write_audio_soundfile(tmp_path / "b.wav", None)
+    assert written == ["PCM_16", "PCM_24"]
