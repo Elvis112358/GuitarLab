@@ -115,7 +115,7 @@ def test_main_cuva_osteceni_fajl(tmp_path, monkeypatch):
     assert pt.main(args) == 0
     kept = [x for x in (work / ARHIVA).iterdir() if x.name.startswith("ostecen-")]
     assert len(kept) == 1 and kept[0].read_text(encoding="utf-8") == "{pola"
-    assert json.loads((work / "rijeci.json").read_text(encoding="utf-8")) == _data(lyr)
+    assert json.loads((work / "rijeci.json").read_text(encoding="utf-8")) == {**_data(lyr), "vokal_traka": "cijeli"}
 
 
 def test_main_odbije_neispravan_izlaz(tmp_path, monkeypatch, capsys):
@@ -150,4 +150,45 @@ def test_main_ne_uzima_rucno_za_drugi_tekst(tmp_path, monkeypatch):
     monkeypatch.setattr(pt, "vocal_path", lambda w: w / "vocals.wav")
     monkeypatch.setattr(pt, "align_song", lambda *a, **k: _data(lyr))
     assert pt.main(args) == 0
-    assert json.loads((work / "rijeci.json").read_text(encoding="utf-8")) == _data(lyr)
+    assert json.loads((work / "rijeci.json").read_text(encoding="utf-8")) == {**_data(lyr), "vokal_traka": "cijeli"}
+
+
+def test_vocal_path_glavni_vokal(tmp_path):
+    """Faza 11 C: glavni vokal (bez pratećih) je bolji za poravnanje teksta; cijeli vokal je rezerva."""
+    (tmp_path / "stems_model").mkdir()
+    (tmp_path / "stems_model" / "vocals.wav").write_text("")
+    assert pt.vocal_path(tmp_path).name == "vocals.wav"
+    (tmp_path / "stems_model" / "vocals_lead.wav").write_text("")
+    assert pt.vocal_path(tmp_path).name == "vocals_lead.wav"
+    assert pt.vocal_path(tmp_path, glavni=False).name == "vocals.wav"
+
+
+def test_main_pise_koja_je_vokalna_traka(tmp_path, monkeypatch):
+    lyr, work, args = _song(tmp_path)
+    monkeypatch.setattr(pt, "vocal_path", lambda w: w / "stems_model" / "vocals_lead.wav")
+    monkeypatch.setattr(pt, "align_song", lambda *a, **k: _data(lyr))
+    assert pt.main(args) == 0
+    assert json.loads((work / "rijeci.json").read_text(encoding="utf-8"))["vokal_traka"] == "glavni"
+    monkeypatch.setattr(pt, "vocal_path", lambda w: w / "stems" / "vocals.wav")
+    assert pt.main(args + ["--ponovo"]) == 0
+    assert json.loads((work / "rijeci.json").read_text(encoding="utf-8"))["vokal_traka"] == "cijeli"
+
+
+def test_main_ponovo_racuna_iako_je_aktuelno(tmp_path, monkeypatch):
+    lyr, work, args = _song(tmp_path)
+    (work / "rijeci.json").write_text(json.dumps(_data(lyr)), encoding="utf-8")
+    calls = []
+    monkeypatch.setattr(pt, "vocal_path", lambda w: w / "vocals.wav")
+    monkeypatch.setattr(pt, "align_song", lambda *a, **k: calls.append(1) or _data(lyr, s=0.5))
+    assert pt.main(args) == 0 and calls == []
+    assert pt.main(args + ["--ponovo"]) == 0 and calls == [1]
+
+
+def test_main_cita_tekst_txt_kad_akordi_imaju_akorde(tmp_path, monkeypatch):
+    lyr, work, args = _song(tmp_path, text="[Strofa]\nAm      C\nprvi stih\n")
+    seen = []
+    monkeypatch.setattr(pt, "vocal_path", lambda w: w / "vocals.wav")
+    monkeypatch.setattr(pt, "align_song", lambda l, *a, **k: seen.append(l.lines) or _data(l))
+    assert pt.main(args) == 1  # nema tekst.txt
+    (tmp_path / "training" / "Pjesma" / "tekst.txt").write_text("[Strofa]\nprvi stih\n", encoding="utf-8")
+    assert pt.main(args) == 0 and seen == [["prvi stih"]]

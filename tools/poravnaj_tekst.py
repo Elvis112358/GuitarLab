@@ -112,11 +112,14 @@ def realign_suspicious(words: list[dict], lines: list[str], y: np.ndarray, align
     return words, done
 
 
-def vocal_path(work_song: Path) -> Path:
-    for d in STEM_DIRS:
-        p = Path(work_song) / d / "vocals.wav"
-        if p.is_file():
-            return p
+def vocal_path(work_song: Path, glavni: bool = True) -> Path:
+    """Vokalna traka za poravnanje: glavni vokal (faza 11 C, bez pratećih) kad postoji, inače cijeli vokal."""
+    names = ("vocals_lead.wav", "vocals.wav") if glavni else ("vocals.wav",)
+    for name in names:
+        for d in STEM_DIRS:
+            p = Path(work_song) / d / name
+            if p.is_file():
+                return p
     raise FileNotFoundError("Nema vokalne trake: prvo razdvoji trake (Razdvoji trake u biblioteci)")
 
 
@@ -159,6 +162,19 @@ def is_current(path: Path, lyrics: Lyrics, model_name: str) -> bool:
     return d.get("tekst_sha") == lyrics_sha(lyrics) and d.get("model") == model_name
 
 
+def _lyrics_text(song_dir: Path) -> str:
+    """Stihovi za poravnanje: akordi.txt kad je samo tekst (faza 11 A), inače tekst.txt (pogled Uz pjesmu ga piše)."""
+    from tools.tekst_akordi import has_chord_rows
+
+    chart = (song_dir / "akordi.txt").read_text(encoding="utf-8")
+    if not has_chord_rows(chart):
+        return chart
+    try:
+        return (song_dir / "tekst.txt").read_text(encoding="utf-8")
+    except OSError:
+        raise FileNotFoundError("Nema tekst.txt: u editoru, pogled Uz pjesmu, klikni Poravnaj s vokalom")
+
+
 def main(argv=None) -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
@@ -169,6 +185,7 @@ def main(argv=None) -> int:
     ap.add_argument("--model", default="medium")
     ap.add_argument("--jezik", default="hr")
     ap.add_argument("--progress", action="store_true", help="JSON redovi {korak, gotovo} za program")
+    ap.add_argument("--ponovo", action="store_true", help="računa i kad su vremena aktuelna (Poravnaj s vokalom)")
     a = ap.parse_args(argv)
 
     def progress(korak, gotovo):
@@ -176,16 +193,18 @@ def main(argv=None) -> int:
             print(json.dumps({"korak": korak, "gotovo": gotovo}), flush=True)
 
     try:
-        lyrics = read_lyrics((a.training / a.song / "akordi.txt").read_text(encoding="utf-8"))
+        lyrics = read_lyrics(_lyrics_text(a.training / a.song))
         if not lyrics.lines:
             raise ValueError("akordi.txt nema nijednog stiha")
         out = a.work / a.song / RIJECI
-        if is_current(out, lyrics, a.model):
+        if not a.ponovo and is_current(out, lyrics, a.model):
             progress("rijeci", 1.0)
             print(out)
             return 0
         old = ucitaj(out.parent, lyrics_sha(lyrics))  # oštećen fajl: popravka iz arhive, da ručna vremena ostanu
-        data = align_song(lyrics, vocal_path(a.work / a.song), a.model, a.jezik, progress)
+        vocal = vocal_path(a.work / a.song)
+        data = align_song(lyrics, vocal, a.model, a.jezik, progress)
+        data["vokal_traka"] = "glavni" if vocal.name == "vocals_lead.wav" else "cijeli"
         if old is not None and old.get("tekst_sha") == data["tekst_sha"]:
             data["words"] = keep_manual(data["words"], old["words"])
         spremi(out.parent, data)  # NeispravnaVremena je ValueError: ništa se ne upiše

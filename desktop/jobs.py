@@ -22,10 +22,10 @@ from desktop.library import MARKER, STEMS, SongRef, stems_ready
 from desktop.runtime import NeedModels, Runtime
 from tools.poravnaj_tekst import STEM_DIRS
 
-KINDS = ("razdvajanje", "analiza", "priprema", "vokali", "klavir")  # vokali i klavir: dodatni koraci, samo admin
+KINDS = ("razdvajanje", "analiza", "priprema", "vokali", "klavir", "rijeci")  # vokali, klavir, rijeci: samo admin
 SYSTEM_KINDS = ("modeli", "program")  # preuzimanja korisničke verzije, nisu vezana za pjesmu
 # modeli u teškoj traci: ne mijenjaju se dok razdvajanje ili analiza koriste stare fajlove
-LANE = {"razdvajanje": "teski", "analiza": "teski", "vokali": "teski", "klavir": "teski", "priprema": "laki",
+LANE = {"razdvajanje": "teski", "analiza": "teski", "vokali": "teski", "klavir": "teski", "priprema": "laki", "rijeci": "teski",
         "modeli": "teski", "program": "laki"}
 # korak koji smije pasti: greška ide u log, a posao nastavlja (stereo i note gitare su dodatak, akordi su glavni)
 OPTIONAL_STEPS = {"stereo", "gitara"}
@@ -70,6 +70,9 @@ def commands_for(kind: str, ref: SongRef, root: Path) -> list[tuple[str, list[st
         # glavni vokal mijenja sloj Vokal, pa analiza ide ponovo; klavir ne mijenja analizu
         chords = ("akordi", [sys.executable, "-m", "engine", "analyze-stems", str(ref.work_dir / STEMS)])
         return [extra, chords] if kind == "vokali" else [extra]
+    if kind == "rijeci":  # Poravnaj s vokalom iz pogleda Uz pjesmu (tekst.txt), uvijek iznova
+        return [("rijeci", [str(venv_python(root, ".venv-tekst")), "-m", "tools.poravnaj_tekst", ref.folder,
+                            "--training", str(src.training), "--work", str(src.work), "--ponovo", "--progress"])]
     if kind == "priprema":
         prep = [sys.executable, "-m", "desktop.priprema", ref.folder, "--training", str(src.training),
                 "--work", str(src.work), "--gt", str(src.gt)]
@@ -109,6 +112,8 @@ def make_commands(rt: Runtime):
             raise ValueError("Pregled akorada nije dio korisničke verzije")
         if kind in ("vokali", "klavir"):
             raise ValueError("Glavni i prateći vokal i SW klavir nisu dio korisničke verzije")
+        if kind == "rijeci":
+            raise ValueError("Poravnanje teksta nije dio korisničke verzije")
         if kind not in ("razdvajanje", "analiza"):
             raise ValueError(f"Nepoznata vrsta posla: {kind}")
         cfg = engine_config(rt.models)

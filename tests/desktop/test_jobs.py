@@ -367,6 +367,22 @@ def test_user_commands_refuse_vokali_and_klavir(lib, monkeypatch, tmp_path):
     monkeypatch.setattr(desktop.modeli, "engine_config", lambda d: tmp_path / "v4.json")
     rt = SimpleNamespace(korisnik=True, sep_python=lambda: tmp_path / "python.exe", models=tmp_path / "modeli")
     q = resolve(s, f"batch2:{QUEEN}")
-    for kind in ("vokali", "klavir"):
+    for kind in ("vokali", "klavir", "rijeci"):
         with pytest.raises(ValueError, match="korisničke verzije"):
             make_commands(rt)(kind, q, root)
+
+
+def test_commands_rijeci(lib):
+    """Poravnaj s vokalom iz pogleda Uz pjesmu: uvijek računa iznova (--ponovo), u .venv-tekst, teška traka."""
+    from desktop.jobs import LANE
+    s, root = lib
+    for venv in (".venv-sep", ".venv-tekst"):
+        (root / venv / "Scripts").mkdir(parents=True)
+        (root / venv / "Scripts" / "python.exe").write_text("")
+    q = resolve(s, f"batch2:{QUEEN}")
+    (q.work_dir / "stems_model").mkdir(parents=True)
+    (q.work_dir / "stems_model" / "vocals.wav").write_text("")
+    (n, cmd), = commands_for("rijeci", q, root)
+    assert n == "rijeci" and cmd[0] == str(root / ".venv-tekst" / "Scripts" / "python.exe")
+    assert cmd[1:4] == ["-m", "tools.poravnaj_tekst", QUEEN] and "--ponovo" in cmd and cmd[-1] == "--progress"
+    assert LANE["rijeci"] == "teski"

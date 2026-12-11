@@ -444,7 +444,7 @@ def test_review_get_ima_words(uz):
                            "words": [{"line": 0, "i": 1, "s": 1.0, "e": 1.4, "p": 0.9}]})
     try:
         data = c.get(BASE).json()
-        assert data["words"][0][0][1] == {"s": 1.0, "e": 1.4, "p": 0.9}
+        assert data["words"][0][0][1] == {"s": 1.0, "e": 1.4, "p": 0.9, "izvor": "whisper"}
         assert data["words"][1][0] == [None] * 6
         status, body = _post(c, "uz/delete", {"data": _song_data(c), "sec": 1, "li": 0, "ci": 3})
         assert status == 200 and body["words"][0][0][1]["s"] == 1.0 and "words_notice" in body
@@ -476,7 +476,7 @@ def test_rijeci_rijec_ruta(with_times):
     c, _ = with_times
     status, body = _post(c, "rijeci/rijec", {"data": _song_data(c), "sec": 0, "li": 0, "word": 1, "s": 0.95, "e": 1.5})
     assert status == 200, body
-    assert body["words"][0][0][1] == {"s": 0.95, "e": 1.5, "p": 0.9} and "words_notice" in body
+    assert body["words"][0][0][1] == {"s": 0.95, "e": 1.5, "p": 0.9, "izvor": "rucno"} and "words_notice" in body
     status, body = _post(c, "rijeci/rijec", {"data": _song_data(c), "sec": 0, "li": 0, "word": 1, "s": -1, "e": 1.5})
     assert status == 400
     status, body = _post(c, "rijeci/rijec", {"data": _song_data(c), "sec": 0, "li": 0, "word": 1, "s": "1", "e": 1.5})
@@ -516,3 +516,38 @@ def test_uz_izmjene_akordi_txt_jedna_po_jedna(uz, restore, monkeypatch):
     _post(c, "uz/move", {"data": _song_data(c), "sec": 0, "li": 0, "ci": 1, "word": 2})
     _post(c, "uz/word", {"data": _song_data(c), "sec": 0, "li": 0, "word": 1, "text": "x"})
     assert seen == [True, True]
+
+
+# --- plan 2B: Poravnaj s vokalom iz pogleda Uz pjesmu ---
+
+def test_tekst_pripremi_pise_tekst_txt(uz, restore):
+    from tools.groundtruth import TEKST
+    c, p = uz
+    path = p.training / SONG / TEKST
+    assert not path.exists()
+    try:
+        status, body = _post(c, "tekst/pripremi", {"data": _song_data(c)})
+        assert status == 200, body
+        assert body["tekst"] == "promijenjen" and "words" in body and "words_notice" in body
+        assert path.read_text(encoding="utf-8") == ("[Strofa 1]\nprvi red teksta i jos dvije\n"
+                                                   "[Strofa 2]\ndrugi red teksta i jos dvije\n")
+        status, body = _post(c, "tekst/pripremi", {"data": _song_data(c)})
+        assert status == 200 and body["tekst"] == "isti"
+    finally:
+        path.unlink(missing_ok=True)
+
+
+def test_tekst_pripremi_odbija_neuskladjen_i_bez_teksta(uz, restore):
+    from tools.groundtruth import TEKST
+    c, p = uz
+    data = _song_data(c)
+    data["lines"][0]["lines"][0]["lyric"] = "stari tekst sa stranice"
+    status, body = _post(c, "tekst/pripremi", {"data": data})
+    assert status == 400 and "osvježi" in body["error"]
+    data = _song_data(c)
+    for sec in data["lines"]:
+        for ln in sec["lines"]:
+            ln["lyric"] = None
+    status, body = _post(c, "tekst/pripremi", {"data": data})
+    assert status == 400 and "Zalijepi tekst" in body["error"]
+    assert not (p.training / SONG / TEKST).exists()

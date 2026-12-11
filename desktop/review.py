@@ -13,7 +13,7 @@ from starlette.concurrency import run_in_threadpool
 
 from desktop.library import SongRef, resolve
 from desktop.priprema import KANDIDAT
-from desktop.rijeci import rename_in_lyrics, set_word_time, word_times
+from desktop.rijeci import chart_lyrics, rename_in_lyrics, set_word_time, sync_lyrics, word_times
 from engine.align import transpose_label
 from engine.chart import parse_chart, read_chart
 from engine.evaluate import is_chord_label
@@ -69,6 +69,7 @@ def _routes(ref: SongRef, cfg, body: dict, data: dict) -> dict:
         "uz/add": lambda: _uz(ref, cfg, data, uzpjesmu.add_chord, *_ints(body, "sec", "li", "word"),
                               _text_label(body, data)),
         "uz/word": lambda: _uz_word(ref, cfg, data, *_ints(body, "sec", "li", "word"), _text(body, "text")),
+        "tekst/pripremi": lambda: _tekst_pripremi(ref, data),
         "rijeci/rijec": lambda: _word_time(ref, data, *_ints(body, "sec", "li", "word"), body["s"], body["e"]),
     }
 
@@ -131,6 +132,20 @@ def _uz_word(ref: SongRef, cfg, data: dict, sec: int, li: int, word: int, new: s
 def _word_time(ref: SongRef, data: dict, sec: int, li: int, word: int, s, e) -> dict:
     """Početak riječi pomjeren rukom; podaci editora se ne mijenjaju, samo vremena riječi."""
     set_word_time(ref.dir, ref.work_dir, data.get("lines") or [], sec, li, word, s, e)
+    return {"words": word_times(ref.dir, ref.work_dir, data.get("lines")), "words_notice": poruka(ref.work_dir)}
+
+
+def _tekst_pripremi(ref: SongRef, data: dict) -> dict:
+    """Prije poravnanja s vokalom: tekst.txt = stihovi nacrta (vremena istih riječi ostaju)."""
+    with chart_lock(ref.dir):
+        if not chart_lyrics(data.get("lines") or [])[1]:
+            raise ValueError("Pjesma nema teksta: prvo Zalijepi tekst")
+        _uz_text(ref, data)
+        changed = sync_lyrics(ref.dir, ref.work_dir, data["lines"])
+    return {"tekst": "promijenjen" if changed else "isti", **_words(ref, data)}
+
+
+def _words(ref: SongRef, data: dict) -> dict:
     return {"words": word_times(ref.dir, ref.work_dir, data.get("lines")), "words_notice": poruka(ref.work_dir)}
 
 
