@@ -67,8 +67,9 @@ def _meta(d: Path) -> dict | None:
 
 
 def sacuvaj(work_dir: Path, nivo: str, model: str, dodaci: list[str] | None = None,
-            prenesena: bool = False) -> dict:
-    """Kopija aktivne analize u analize/<nivo>/ (stara kopija istog nivoa se zamijeni)."""
+            prenesena: bool = False, izostavi=()) -> dict:
+    """Kopija aktivne analize u analize/<nivo>/ (stara kopija istog nivoa se zamijeni).
+    izostavi: putanje koje nisu iz ove analize (preuzete iz druge), pa ne ulaze u kopiju."""
     if nivo not in NIVOI_SVI:
         raise ValueError(f"Nepoznat nivo analize: {nivo}")
     work_dir = Path(work_dir)
@@ -77,7 +78,7 @@ def sacuvaj(work_dir: Path, nivo: str, model: str, dodaci: list[str] | None = No
     tmp = root / f".{nivo}.novo"
     shutil.rmtree(tmp, ignore_errors=True)
     druge = [d for d in root.iterdir() if d.is_dir() and not d.name.startswith(".") and d.name != nivo]
-    fajlovi = _izlazi(work_dir)
+    fajlovi = [r for r in _izlazi(work_dir) if r not in set(izostavi)]
     for rel in fajlovi:
         src, dst = work_dir / rel, tmp / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
@@ -195,3 +196,78 @@ def prenesi(work_dir: Path, ima_nacrt: bool, model: str) -> bool:
     sacuvaj(work_dir, nivo, model, prenesena=True)
     postavi(work_dir, aktivna=nivo, osnova=nivo if ima_nacrt else None, preuzeto={})
     return True
+
+
+# --- kuke posla (admin): JobQueue(kuke=Kuke(...)) ---
+DODACI = ("vokali", "klavir", "gitare", "becruily")  # dugmad u playeru: dopunjavaju aktivnu analizu
+PRIPREMA = ("priprema",)  # poslovi poslije kojih aktivna postaje startna (osnova), ako je još nema
+
+
+def model_verzija(root: Path) -> str:
+    """Zadnja verzija modela (engine/verzije/vN.json), npr. „v4“."""
+    from tools.objavi_modele import latest_engine
+
+    return latest_engine(Path(root) / "engine" / "verzije").stem
+
+
+def _vrati_s_preuzetim(work_dir: Path, nivo: str, preuzeto: dict) -> None:
+    """Vrati nivo, a prije njega analize iz kojih su bili preuzeti fajlovi (da ih aktivna opet ima)."""
+    ima = {a["nivo"] for a in stanje(work_dir)["analize"]}
+    for src in sorted(set(preuzeto.values())):
+        if src != nivo and src in ima:
+            vrati(work_dir, src)
+    vrati(work_dir, nivo)
+
+
+class Kuke:
+    """pocetak: stara pjesma se prenese; analiza sklanja aktivnu. kraj: analiza se sačuva i vrati se zadana;
+    dodatak dopuni aktivnu; priprema postavi startnu; greška ili otkaz vrati aktivnu."""
+
+    def __init__(self, model: str, ima_nacrt):
+        self.model, self.ima_nacrt = model, ima_nacrt  # ima_nacrt(job) -> bool: pjesma ima ground_truth
+
+    def pocetak(self, job) -> None:
+        w = Path(job.work_dir)
+        prenesi(w, ima_nacrt=bool(self.ima_nacrt(job)), model=self.model)
+        if job.kind == "analiza":
+            skloni(w)
+
+    def kraj(self, job) -> None:
+        w = Path(job.work_dir)
+        st = stanje(w)
+        if job.kind == "analiza":
+            if job.state == "gotovo":
+                nivo = job.nivo or "srednja"
+                sacuvaj(w, nivo, self.model)
+                st = stanje(w)
+                z = zadana(st)
+                if z == nivo:
+                    postavi(w, aktivna=nivo, preuzeto={})
+                else:
+                    skloni(w)
+                    _vrati_s_preuzetim(w, z, st["preuzeto"] if st["aktivna"] == z else {})
+            elif st["aktivna"] and any(a["nivo"] == st["aktivna"] for a in st["analize"]):
+                skloni(w)
+                _vrati_s_preuzetim(w, st["aktivna"], st["preuzeto"])
+            return
+        if job.state != "gotovo" or not st["aktivna"]:
+            return
+        if job.kind in DODACI:
+            meta = next((a for a in st["analize"] if a["nivo"] == st["aktivna"]), None)
+            if meta is None:
+                return
+            novo = {rel for rel in st["preuzeto"] if _mtime(w / rel) >= job.pocetak}
+            ostalo = {k: v for k, v in st["preuzeto"].items() if k not in novo}
+            dodaci = list(dict.fromkeys([*meta.get("dodaci", []), job.kind]))
+            sacuvaj(w, st["aktivna"], meta.get("model") or self.model, dodaci=dodaci,
+                    prenesena=bool(meta.get("prenesena")), izostavi=ostalo)
+            postavi(w, preuzeto=ostalo)
+        elif job.kind in PRIPREMA and st["osnova"] is None:
+            postavi(w, osnova=st["aktivna"])
+
+
+def _mtime(path: Path) -> float:
+    try:
+        return path.stat().st_mtime
+    except OSError:
+        return 0.0

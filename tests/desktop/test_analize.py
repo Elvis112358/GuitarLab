@@ -188,3 +188,122 @@ def test_stanje_ignorise_pokvaren_meta(tmp_path):
     st = stanje(w)
     assert [a["nivo"] for a in st["analize"]] == ["brza"]
     assert st["aktivna"] is None and st["osnova"] is None and st["preuzeto"] == {}
+
+
+# --- Kuke (admin): posao analize sklanja aktivnu, a na kraju je sačuva i vrati zadanu ---
+import time
+from types import SimpleNamespace
+
+from desktop.analize import Kuke
+
+
+def _job(w, kind="analiza", nivo="brza", state="radi"):
+    return SimpleNamespace(kind=kind, nivo=nivo, state=state, work_dir=w, song_id="s:p", pocetak=time.time() - 1)
+
+
+def _duboka(tmp_path):
+    w = _work(tmp_path, note=True, lead=True, tag="duboka", info={"guitar_model": "becruily"})
+    sacuvaj(w, "duboka", "v4")
+    postavi(w, aktivna="duboka", osnova="duboka", preuzeto={})
+    return w
+
+
+def test_kuke_analiza_cuva_nivo_i_vraca_zadanu(tmp_path):
+    w = _duboka(tmp_path)
+    k = Kuke("v4", ima_nacrt=lambda job: True)
+    job = _job(w)
+    k.pocetak(job)
+    assert not (w / "analysis.json").exists() and not (w / "stems_model").exists()
+    _work(tmp_path, tag="brza")  # posao je napravio Brzu
+    job.state = "gotovo"
+    k.kraj(job)
+    st = stanje(w)
+    assert [a["nivo"] for a in st["analize"]] == ["duboka", "brza"] and st["aktivna"] == "duboka"
+    assert json.loads((w / "analysis.json").read_text(encoding="utf-8"))["tag"] == "duboka"
+    assert (w / "note_gitare.json").is_file()
+
+
+def test_kuke_analiza_bez_osnove_postaje_aktivna_ako_je_najdublja(tmp_path):
+    w = _work(tmp_path, tag="brza")
+    k = Kuke("v4", ima_nacrt=lambda job: False)
+    job = _job(w, nivo="srednja")
+    k.pocetak(job)  # stara pjesma: prvo se prenese (Brza), pa skloni
+    assert [a["nivo"] for a in stanje(w)["analize"]] == ["brza"]
+    _work(tmp_path, note=True, tag="srednja")
+    job.state = "gotovo"
+    k.kraj(job)
+    st = stanje(w)
+    assert st["aktivna"] == "srednja" and st["preuzeto"] == {}
+    assert json.loads((w / "analysis.json").read_text(encoding="utf-8"))["tag"] == "srednja"
+
+
+def test_kuke_analiza_greska_vraca_aktivnu(tmp_path):
+    w = _duboka(tmp_path)
+    k = Kuke("v4", ima_nacrt=lambda job: True)
+    job = _job(w)
+    k.pocetak(job)
+    (w / "stems_model").mkdir()
+    (w / "stems_model" / "guitar.wav").write_bytes(b"pola")  # posao pao na pola
+    job.state = "greska"
+    k.kraj(job)
+    assert json.loads((w / "analysis.json").read_text(encoding="utf-8"))["tag"] == "duboka"
+    assert stems_ready(w) and [a["nivo"] for a in stanje(w)["analize"]] == ["duboka"]
+
+
+def test_kuke_dodatak_dopuni_aktivnu(tmp_path):
+    w = _work(tmp_path, tag="brza")
+    sacuvaj(w, "brza", "v4")
+    postavi(w, aktivna="brza", preuzeto={})
+    k = Kuke("v4", ima_nacrt=lambda job: False)
+    job = _job(w, kind="vokali", nivo=None)
+    k.pocetak(job)
+    (w / "stems_model" / "vocals_lead.wav").write_bytes(b"lead")
+    job.state = "gotovo"
+    k.kraj(job)
+    meta = stanje(w)["analize"][0]
+    assert meta["dodaci"] == ["vokali"] and "stems_model/vocals_lead.wav" in meta["fajlovi"]
+
+
+def test_kuke_dodatak_ne_cuva_preuzeto(tmp_path):
+    w = _duboka(tmp_path)
+    skloni(w)
+    _work(tmp_path, tag="brza")
+    sacuvaj(w, "brza", "v4")
+    vrati(w, "duboka")
+    vrati(w, "brza")  # note gitara i glavni vokal su preuzeti iz Duboke
+    k = Kuke("v4", ima_nacrt=lambda job: True)
+    job = _job(w, kind="gitare", nivo=None)
+    k.pocetak(job)
+    old = time.time() - 60  # vraćeni fajlovi zadrže staro vrijeme (copy2); posao piše nove
+    for rel in stanje(w)["preuzeto"]:
+        os.utime(w / rel, (old, old))
+    job.pocetak = time.time() - 1
+    (w / "note_gitare.json").write_text('{"nove": 1}', encoding="utf-8")  # posao izračunao note za Brzu
+    job.state = "gotovo"
+    k.kraj(job)
+    st = stanje(w)
+    brza = next(a for a in st["analize"] if a["nivo"] == "brza")
+    assert "note_gitare.json" in brza["fajlovi"] and "stems_model/vocals_lead.wav" not in brza["fajlovi"]
+    assert set(st["preuzeto"]) == {"stems_model/vocals_lead.wav", "stems_model/vocals_back.wav"}
+
+
+def test_kuke_priprema_postavi_osnovu(tmp_path):
+    w = _work(tmp_path)
+    sacuvaj(w, "brza", "v4")
+    postavi(w, aktivna="brza")
+    k = Kuke("v4", ima_nacrt=lambda job: False)
+    job = _job(w, kind="priprema", nivo=None, state="gotovo")
+    k.kraj(job)
+    assert stanje(w)["osnova"] == "brza"
+    postavi(w, aktivna="srednja")
+    k.kraj(job)
+    assert stanje(w)["osnova"] == "brza"  # postojeća osnova se ne mijenja
+
+
+def test_model_verzija(tmp_path):
+    from desktop.analize import model_verzija
+
+    (tmp_path / "engine" / "verzije").mkdir(parents=True)
+    for v in ("v1", "v4", "v10"):
+        (tmp_path / "engine" / "verzije" / f"{v}.json").write_text("{}", encoding="utf-8")
+    assert model_verzija(tmp_path) == "v10"

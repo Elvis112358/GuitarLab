@@ -33,7 +33,7 @@ LANE = {"razdvajanje": "teski", "analiza": "teski", "vokali": "teski", "klavir":
 # korak koji smije pasti: greška ide u log, a posao nastavlja (stereo i note gitare su dodatak, akordi su glavni)
 OPTIONAL_STEPS = {"stereo", "gitara"}
 # nivoi analize (admin, spec 2026-12-11-nivoi-analize): sastav je fiksan, nivo se pretvara u korake ovdje
-NIVOI = ("brza", "srednja", "duboka")
+NIVOI = ("brza", "srednja", "duboka", "korisnicka")  # korisnicka: isto što dobija korisnik (2026-12-11)
 ZADANI_NIVO = "srednja"
 # korak posla analize → faza na kartici pjesme
 FAZA = {"razdvajanje": "razdvajanje", "karaoke": "vokali", "klavir_sw": "klavir", "stereo": "gitare", "gitara": "gitare",
@@ -108,16 +108,6 @@ def _have_models(root: Path, *names: str) -> bool:
     return all((d / n).is_file() for n in names)
 
 
-def _stems_info(ref: SongRef) -> dict | None:
-    if not stems_ready(ref.work_dir):
-        return None
-    try:
-        info = json.loads((ref.work_dir / STEMS / "info.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    return info if isinstance(info, dict) else {}
-
-
 def _analiza(ref: SongRef, root: Path, split: tuple[str, list[str]], nivo: str) -> list[tuple[str, list[str]]]:
     """Koraci analize po nivou: brza (trake bez becruilyja, akordi), srednja (+ note gitara), duboka (sve)."""
     from tools import razdvoji
@@ -125,20 +115,19 @@ def _analiza(ref: SongRef, root: Path, split: tuple[str, list[str]], nivo: str) 
     if nivo not in NIVOI:
         raise ValueError(f"Nepoznat nivo analize: {nivo}")
     deep = nivo == "duboka"
-    info = _stems_info(ref)
-    becruily = _have_models(root, razdvoji.GUITAR_CKPT, razdvoji.GUITAR_YAML)
-    # gotove trake se ne razdvajaju ponovo, osim kad bi Duboka sad dobila becruily gitaru
-    resplit = info is None or (deep and becruily and info.get("guitar_model") != "becruily"
-                               and (info.get("guitar_share") or 0) >= razdvoji.GUITAR_MAIN)
-    steps = []
+    # admin kuka prije posla skloni aktivne trake (desktop/analize.py), pa razdvajanje ide uvijek: izlazi modela
+    # (Demucs, becruily, karaoke, SW) su u kešu sep/, pa se ponovo samo slaže traka
     base = split[1][:-1]  # bez --progress
-    if resplit:
-        steps.append(("razdvajanje", base + ([] if deep else ["--bez-becruily"]) + ["--progress"]))
+    steps = [("razdvajanje", base + ([] if deep else ["--bez-becruily"]) + ["--progress"])]
+    if nivo == "korisnicka":  # trake bez becruilyja i akordi s modelom korisnika, bez nota gitara
+        from desktop.analize import model_verzija
+
+        cfg = Path(root) / "engine" / "verzije" / f"{model_verzija(root)}.json"
+        return steps + [(_chords(ref)[0], _chords(ref)[1][:-1] + ["--config", str(cfg), "--progress"])]
     if deep:
-        done = info or {}
-        if _have_models(root, razdvoji.KARAOKE_CKPT, razdvoji.KARAOKE_YAML) and (resplit or not done.get("vokali")):
+        if _have_models(root, razdvoji.KARAOKE_CKPT, razdvoji.KARAOKE_YAML):
             steps.append(("karaoke", base + ["--samo", "karaoke", "--progress"]))
-        if _have_models(root, razdvoji.SW_CKPT, razdvoji.SW_YAML) and (resplit or done.get("klavir") != "sw"):
+        if _have_models(root, razdvoji.SW_CKPT, razdvoji.SW_YAML):
             steps.append(("klavir_sw", base + ["--samo", "klavir", "--progress"]))
     if nivo != "brza":
         steps += _gitare(ref, split[1][0])

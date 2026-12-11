@@ -61,6 +61,24 @@ def launch_detached(argv: list[str]) -> None:
     subprocess.Popen(argv, close_fds=True, **flags)
 
 
+def _kuke(settings: Settings):
+    """Admin: sačuvane analize po nivou (desktop/analize.py); pjesma s ground_truth ima nacrt."""
+    from desktop.analize import Kuke, model_verzija
+
+    def ima_nacrt(job) -> bool:
+        try:
+            ref = resolve(settings, job.song_id)
+        except KeyError:
+            return False
+        return (ref.source.gt / f"{ref.folder}.json").is_file()
+
+    try:
+        model = model_verzija(ROOT)
+    except FileNotFoundError:
+        model = "?"
+    return Kuke(model, ima_nacrt)
+
+
 def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int = 47800,
                dist: Path | None = None, *, max_upload: int = MAX_UPLOAD,
                jobs: JobQueue | None = None, runtime: Runtime | None = None, launcher=launch_detached,
@@ -69,7 +87,8 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
     if jobs is None:
         from desktop.jobs import make_commands
         jobs = JobQueue(ROOT, commands=make_commands(rt), path_dirs=rt.path_dirs,
-                        brzine=None if rt.korisnik else Brzine(data_dir() / "trajanja.json"))  # admin rt.data je repo
+                        brzine=None if rt.korisnik else Brzine(data_dir() / "trajanja.json"),  # admin rt.data je repo
+                        kuke=None if rt.korisnik else _kuke(settings))
     sistem = Sistem(rt, jobs)
     oblak = oblak or Oblak(rt.server_url, rt.data / "nalog.json")
 
@@ -306,7 +325,8 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
     if not rt.korisnik:
         # koraci nove pjesme po nivou (gornja granica, s modelima): procjena za tooltip prekidača i meni „Analiziraj“
         nivo_koraci = {"brza": ["razdvajanje", "akordi"], "srednja": ["razdvajanje", "stereo", "gitara", "akordi"],
-                       "duboka": ["razdvajanje_becruily", "karaoke", "klavir_sw", "stereo", "gitara", "akordi"]}
+                       "duboka": ["razdvajanje_becruily", "karaoke", "klavir_sw", "stereo", "gitara", "akordi"],
+                       "korisnicka": ["razdvajanje", "akordi"]}
 
         @app.get("/api/analiza/nivoi")
         def nivoi(song_id: str | None = Query(None, alias="song")):
