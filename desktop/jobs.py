@@ -52,6 +52,9 @@ def _guitar(py: str, ref: SongRef, extra: tuple[str, ...] = ()) -> list[tuple[st
 
 def commands_for(kind: str, ref: SongRef, root: Path) -> list[tuple[str, list[str]]]:
     src = ref.source
+    if kind == "rijeci":  # Poravnaj s vokalom iz pogleda Uz pjesmu (tekst.txt), uvijek iznova
+        return [("rijeci", [str(venv_python(root, ".venv-tekst")), "-m", "tools.poravnaj_tekst", ref.folder,
+                            "--training", str(src.training), "--work", str(src.work), "--tekst", "--ponovo", "--progress"])]
     split = ("razdvajanje", [str(venv_python(root, ".venv-sep")), "-m", "tools.razdvoji", ref.folder,
                              "--training", str(src.training), "--work", str(src.work), "--progress"])
     if kind == "razdvajanje":
@@ -70,9 +73,6 @@ def commands_for(kind: str, ref: SongRef, root: Path) -> list[tuple[str, list[st
         # glavni vokal mijenja sloj Vokal, pa analiza ide ponovo; klavir ne mijenja analizu
         chords = ("akordi", [sys.executable, "-m", "engine", "analyze-stems", str(ref.work_dir / STEMS)])
         return [extra, chords] if kind == "vokali" else [extra]
-    if kind == "rijeci":  # Poravnaj s vokalom iz pogleda Uz pjesmu (tekst.txt), uvijek iznova
-        return [("rijeci", [str(venv_python(root, ".venv-tekst")), "-m", "tools.poravnaj_tekst", ref.folder,
-                            "--training", str(src.training), "--work", str(src.work), "--ponovo", "--progress"])]
     if kind == "priprema":
         prep = [sys.executable, "-m", "desktop.priprema", ref.folder, "--training", str(src.training),
                 "--work", str(src.work), "--gt", str(src.gt)]

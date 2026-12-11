@@ -384,5 +384,15 @@ def test_commands_rijeci(lib):
     (q.work_dir / "stems_model" / "vocals.wav").write_text("")
     (n, cmd), = commands_for("rijeci", q, root)
     assert n == "rijeci" and cmd[0] == str(root / ".venv-tekst" / "Scripts" / "python.exe")
-    assert cmd[1:4] == ["-m", "tools.poravnaj_tekst", QUEEN] and "--ponovo" in cmd and cmd[-1] == "--progress"
+    assert cmd[1:4] == ["-m", "tools.poravnaj_tekst", QUEEN] and "--ponovo" in cmd and "--tekst" in cmd
+    assert cmd[-1] == "--progress"
     assert LANE["rijeci"] == "teski"
+
+
+def test_commands_rijeci_ne_treba_venv_sep(lib):
+    s, root = lib
+    (root / ".venv-tekst" / "Scripts").mkdir(parents=True)
+    (root / ".venv-tekst" / "Scripts" / "python.exe").write_text("")
+    q = resolve(s, f"batch2:{QUEEN}")
+    (n, _), = commands_for("rijeci", q, root)
+    assert n == "rijeci"

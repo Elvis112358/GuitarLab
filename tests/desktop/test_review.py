@@ -650,3 +650,15 @@ def test_review_kaze_koji_je_vokal(with_times):
     d = _json.loads(path.read_text(encoding="utf-8"))
     path.write_text(_json.dumps({**d, "vokal_traka": "glavni"}), encoding="utf-8")
     assert c.get(BASE).json()["words_vokal"] == "glavni"
+
+
+def test_rijeci_stih_ruta(with_times):
+    c, _ = with_times
+    status, body = _post(c, "rijeci/stih", {"data": _song_data(c), "sec": 1, "li": 0, "s": 9.0})
+    assert status == 200, body
+    assert body["words"][1][0][0] == {"s": 9.0, "e": 9.667, "p": 1.0, "izvor": "kucanje"}
+    assert body["words"][1][0][1] is None
+    status, body = _post(c, "rijeci/stih", {"data": _song_data(c), "sec": 1, "li": 0, "s": None})
+    assert status == 200 and body["words"][1][0] == [None] * 6
+    status, body = _post(c, "rijeci/stih", {"data": _song_data(c), "sec": 1, "li": 0, "s": 0.0})
+    assert status == 400 and "prethodni stih" in body["error"]

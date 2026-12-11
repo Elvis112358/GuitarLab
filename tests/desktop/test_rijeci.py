@@ -245,12 +245,19 @@ def test_set_line_start_kucanje(tmp_path):
     assert word_times(c, k, chart())[0][1] == [{"s": 9.0, "e": 14.5, "p": 1.0, "izvor": "kucanje"}, None]
 
 
-def test_set_line_start_ne_prelazi_susjede(tmp_path):
+def test_set_line_start_ne_prelazi_prethodni_stih(tmp_path):
     c, k = make(tmp_path)
-    with pytest.raises(ValueError, match="Početak stiha ne može preći susjedni stih"):
+    with pytest.raises(ValueError, match="Početak stiha ne može preći prethodni stih"):
         set_line_start(c, k, chart(), 0, 1, 0.0, "kucanje")  # prije početka prvog stiha
-    with pytest.raises(ValueError, match="Početak stiha ne može preći susjedni stih"):
-        set_line_start(c, k, chart(), 0, 1, 25.0, "kucanje")  # poslije početka „Oj ti“
+
+
+def test_set_line_start_kasniji_stihovi_prije_kucnutog_gube_vremena(tmp_path):
+    """Kucanje ide naprijed: stih koji po starim vremenima počinje prije kucnutog mjesta je pogrešan i čeka svoj udarac."""
+    c, k = make(tmp_path)
+    set_line_start(c, k, chart(), 0, 1, 25.0, "kucanje")  # poslije početka „Oj ti“ (20 s)
+    got = _words(k, TEXT)
+    assert got[(1, 0)]["s"] == 25.0 and got[(1, 0)]["e"] == 27.0  # bez sljedećeg stiha: 4 s / 2 riječi
+    assert not any(line == 2 for line, _ in got)
 
 
 def test_set_line_start_rijeci_prethodnog_stiha_ne_preklapaju(tmp_path):

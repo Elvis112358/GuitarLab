@@ -22,6 +22,7 @@
   import UzPjesmu from "../components/editor/UzPjesmu.svelte";
   import UzStrana from "../components/editor/UzStrana.svelte";
   import UzAlati from "../components/editor/UzAlati.svelte";
+  import Kucanje from "../components/editor/Kucanje.svelte";
   import Tip from "../components/Tip.svelte";
 
   let { id, t, pogled }: { id: string; t?: number; pogled?: "uz" } = $props();
@@ -37,6 +38,7 @@
   let rate: 0.5 | 0.75 | 1 = $state(1);
   // Uz pjesmu je zadani pogled (i za „Ispravi ovdje“ iz playera, ?pogled=uz)
   let view: "uz" | "precizno" | "tekst" = $state(untrack(() => pogled) ?? "uz");
+  let kucanje = $state(false); // Kucaj uz pjesmu (pogled Uz pjesmu): tipke vodi komponenta Kucanje
   let back: "uz" | "precizno" = "uz"; // pogled u koji se vraća poslije Teksta
   let proposal: { text: string; report: SectionReport } | null = $state(null);
   let tapping = $state(false);
@@ -247,6 +249,7 @@
     view = "tekst";
   }
   function toView(v: "uz" | "precizno") {
+    kucanje = false;
     if (view === "tekst" && textView?.changed() && !confirm("Zatvoriti editor bez primjene izmjena?")) return;
     if (tapping) stopTap();
     proposal = null;
@@ -275,6 +278,7 @@
 
   function onkey(e: KeyboardEvent) {
     const el = e.target as HTMLElement;
+    if (kucanje && view === "uz") return;
     if (store.data && view === "uz" && !anyDialog && !document.querySelector("dialog[open]")) {
       // razmaknica pušta / pauzira, osim dok se kuca u polju (oznaka akorda, tekst riječi); ostale tipke vodi UzPjesmu
       if (e.code === "Space" && !el.closest("input, select, textarea")) { e.preventDefault(); if (!e.repeat) toggle(); }
@@ -348,8 +352,12 @@
   <div class="cols">
     <section class="main" aria-label="Editor">
       {#if view === "uz"}
-        <UzAlati {store} onkucaj={() => store.say("Kucanje uz pjesmu još nije spremno.", "err")} />
-        <UzPjesmu bind:this={uz} {store} {time} {playing} onseek={seek} onplay={play} onpause={pause} />
+        {#if kucanje}
+          <Kucanje {store} {time} {playing} onseek={seek} onplay={play} onpause={pause} ondone={() => (kucanje = false)} />
+        {:else}
+          <UzAlati {store} onkucaj={() => { kucanje = true; store.say("Kucanje: razmaknica pušta pjesmu, pa svaki pritisak označi početak sljedećeg akorda."); }} />
+          <UzPjesmu bind:this={uz} {store} {time} {playing} onseek={seek} onplay={play} onpause={pause} />
+        {/if}
       {:else if view === "precizno"}
         <div class="bar">
           <label class="muted" title="Sporija reprodukcija za teža mjesta; ton se ne mijenja">Brzina

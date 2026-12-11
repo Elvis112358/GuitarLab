@@ -238,7 +238,8 @@ def set_line_start(chart_dir: Path, work_dir: Path, lines: list[dict], si: int, 
                    s: float | None, izvor_: str) -> None:
     """Početak stiha iz kucanja ili .lrc: prva riječ dobija vrijeme, ostale riječi stiha se procjenjuju.
 
-    s=None briše vremena stiha. Riječi prethodnih stihova koje bi prešle novi početak se skrate ili brišu."""
+    s=None briše vremena stiha. Riječi prethodnih stihova koje bi prešle novi početak se skrate ili brišu, a kasniji
+    stihovi koji po starim vremenima počinju prije s gube vremena (kucanje ide naprijed, oni čekaju svoj udarac)."""
     if izvor_ not in ("kucanje", "lrc"):
         raise ValueError("Početak stiha dolazi iz kucanja ili .lrc")
     if s is not None:
@@ -262,11 +263,14 @@ def set_line_start(chart_dir: Path, work_dir: Path, lines: list[dict], si: int, 
             for x in others:
                 starts[x["line"]] = min(starts.get(x["line"], x["s"]), x["s"])
             before = [v for k, v in starts.items() if k < line]
-            after = [v for k, v in starts.items() if k > line]
-            if (before and s <= max(before)) or (after and s >= min(after)):
-                raise ValueError("Početak stiha ne može preći susjedni stih")
+            if before and s <= max(before):
+                raise ValueError("Početak stiha ne može preći prethodni stih")
+            late = {k for k, v in starts.items() if k > line and v <= s}
+            after = [v for k, v in starts.items() if k > line and k not in late]
             kept = []
             for x in others:
+                if x["line"] in late:
+                    continue
                 if x["line"] < line and x["s"] >= s:
                     continue  # riječ prethodnog stiha počinje poslije novog početka: procjenjuje se
                 kept.append({**x, "e": s} if x["line"] < line and x["e"] > s else x)

@@ -186,9 +186,27 @@ def test_main_ponovo_racuna_iako_je_aktuelno(tmp_path, monkeypatch):
 
 def test_main_cita_tekst_txt_kad_akordi_imaju_akorde(tmp_path, monkeypatch):
     lyr, work, args = _song(tmp_path, text="[Strofa]\nAm      C\nprvi stih\n")
+    args = args + ["--tekst"]
     seen = []
     monkeypatch.setattr(pt, "vocal_path", lambda w: w / "vocals.wav")
     monkeypatch.setattr(pt, "align_song", lambda l, *a, **k: seen.append(l.lines) or _data(l))
     assert pt.main(args) == 1  # nema tekst.txt
     (tmp_path / "training" / "Pjesma" / "tekst.txt").write_text("[Strofa]\nprvi stih\n", encoding="utf-8")
     assert pt.main(args) == 0 and seen == [["prvi stih"]]
+
+
+def test_main_radi_bez_engine_paketa(tmp_path):
+    """.venv-tekst nema mir_eval (engine.evaluate): poravnanje teksta ga ne smije uvoziti."""
+    import subprocess
+    import sys
+    lyr, work, args = _song(tmp_path, text="[Strofa]\nAm      C\nprvi stih\n")
+    (tmp_path / "training" / "Pjesma" / "tekst.txt").write_text("prvi stih\n", encoding="utf-8")
+    code = (
+        "import sys, json; sys.modules['mir_eval'] = None\n"
+        "from tools import poravnaj_tekst as pt\n"
+        "from tools.tekst_pjesme import lyrics_sha\n"
+        "pt.vocal_path = lambda w: w / 'vocals.wav'\n"
+        "pt.align_song = lambda l, *a, **k: {'tekst_sha': lyrics_sha(l), 'model': 'medium', 'words': []}\n"
+        f"sys.exit(pt.main({json.dumps(args + ['--tekst'])}))\n")
+    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, encoding="utf-8")
+    assert r.returncode == 0, r.stderr

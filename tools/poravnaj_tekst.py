@@ -162,13 +162,12 @@ def is_current(path: Path, lyrics: Lyrics, model_name: str) -> bool:
     return d.get("tekst_sha") == lyrics_sha(lyrics) and d.get("model") == model_name
 
 
-def _lyrics_text(song_dir: Path) -> str:
-    """Stihovi za poravnanje: akordi.txt kad je samo tekst (faza 11 A), inače tekst.txt (pogled Uz pjesmu ga piše)."""
-    from tools.tekst_akordi import has_chord_rows
+def _lyrics_text(song_dir: Path, tekst: bool) -> str:
+    """Stihovi za poravnanje: akordi.txt bez akorada (faza 11 A), ili tekst.txt (--tekst, pogled Uz pjesmu ga piše).
 
-    chart = (song_dir / "akordi.txt").read_text(encoding="utf-8")
-    if not has_chord_rows(chart):
-        return chart
+    Bez uvoza engine paketa: .venv-tekst nema mir_eval."""
+    if not tekst:
+        return (song_dir / "akordi.txt").read_text(encoding="utf-8")
     try:
         return (song_dir / "tekst.txt").read_text(encoding="utf-8")
     except OSError:
@@ -186,6 +185,7 @@ def main(argv=None) -> int:
     ap.add_argument("--jezik", default="hr")
     ap.add_argument("--progress", action="store_true", help="JSON redovi {korak, gotovo} za program")
     ap.add_argument("--ponovo", action="store_true", help="računa i kad su vremena aktuelna (Poravnaj s vokalom)")
+    ap.add_argument("--tekst", action="store_true", help="stihovi iz tekst.txt (pogled Uz pjesmu), ne iz akordi.txt")
     a = ap.parse_args(argv)
 
     def progress(korak, gotovo):
@@ -193,7 +193,7 @@ def main(argv=None) -> int:
             print(json.dumps({"korak": korak, "gotovo": gotovo}), flush=True)
 
     try:
-        lyrics = read_lyrics(_lyrics_text(a.training / a.song))
+        lyrics = read_lyrics(_lyrics_text(a.training / a.song, a.tekst))
         if not lyrics.lines:
             raise ValueError("akordi.txt nema nijednog stiha")
         out = a.work / a.song / RIJECI

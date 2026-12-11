@@ -13,7 +13,7 @@ from starlette.concurrency import run_in_threadpool
 
 from desktop.library import SongRef, resolve
 from desktop.priprema import KANDIDAT
-from desktop.rijeci import (chart_lyrics, rename_in_lyrics, set_line_starts, set_word_time, sync_lyrics, vocal_track,
+from desktop.rijeci import (chart_lyrics, rename_in_lyrics, set_line_start, set_line_starts, set_word_time, sync_lyrics, vocal_track,
                             word_times)
 from engine.align import transpose_label
 from engine.chart import parse_chart, read_chart
@@ -75,6 +75,7 @@ def _routes(ref: SongRef, cfg, body: dict, data: dict) -> dict:
         "tekst/lrc": lambda: _tekst_lrc(ref, data, _text(body, "text")),
         "tekst/zalijepi": lambda: _tekst_zalijepi(ref, cfg, data, _text(body, "text")),
         "tekst/akordi": lambda: _tekst_akordi(ref, cfg, data),
+        "rijeci/stih": lambda: _line_start(ref, data, *_ints(body, "sec", "li"), body["s"]),
         "rijeci/rijec": lambda: _word_time(ref, data, *_ints(body, "sec", "li", "word"), body["s"], body["e"]),
     }
 
@@ -214,6 +215,14 @@ def _tekst_akordi(ref: SongRef, cfg, data: dict) -> dict:
 def _words(ref: SongRef, data: dict) -> dict:
     return {"words": word_times(ref.dir, ref.work_dir, data.get("lines")), "words_notice": poruka(ref.work_dir),
             "words_vokal": vocal_track(ref.work_dir)}
+
+
+def _line_start(ref: SongRef, data: dict, sec: int, li: int, s) -> dict:
+    """Kucaj uz pjesmu, Početak stihova: stih počinje u s (izvor „kucanje“); s=None briše vremena stiha."""
+    with chart_lock(ref.dir):
+        _uz_text(ref, data)  # tekst.txt se usklađuje sa stihovima sa stranice: moraju biti oni s diska
+        set_line_start(ref.dir, ref.work_dir, data.get("lines") or [], sec, li, s, "kucanje")
+    return _words(ref, data)
 
 
 def with_words(ref: SongRef, out: dict) -> dict:
