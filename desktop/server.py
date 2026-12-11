@@ -63,7 +63,7 @@ def launch_detached(argv: list[str]) -> None:
 
 def _kuke(settings: Settings):
     """Admin: sačuvane analize po nivou (desktop/analize.py); pjesma s ground_truth ima nacrt."""
-    from desktop.analize import Kuke, model_verzija
+    from desktop.analize import Kuke
 
     def ima_nacrt(job) -> bool:
         try:
@@ -72,11 +72,16 @@ def _kuke(settings: Settings):
             return False
         return (ref.source.gt / f"{ref.folder}.json").is_file()
 
+    return Kuke(_model(), ima_nacrt)
+
+
+def _model() -> str:
+    from desktop.analize import model_verzija
+
     try:
-        model = model_verzija(ROOT)
+        return model_verzija(ROOT)
     except FileNotFoundError:
-        model = "?"
-    return Kuke(model, ima_nacrt)
+        return "?"
 
 
 def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int = 47800,
@@ -335,10 +340,35 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
             return {"trajanje_s": trajanje, "zadano": ZADANI_NIVO,
                     "nivoi": [{"id": n, "procjena_s": brzine.procjena(nivo_koraci[n], trajanje)} for n in NIVOI]}
 
+    models_dir = None if rt.korisnik else ROOT / ".venv-sep" / "models"  # admin: dugmad za vokale i klavir
+    model = "?" if rt.korisnik else _model()
+
     @app.get("/api/songs/{song_id}/player")
     def player(song_id: str):
-        models = None if rt.korisnik else ROOT / ".venv-sep" / "models"  # admin: dugmad za vokale i klavir
-        return player_data(song(song_id), admin=not rt.korisnik, models=models)
+        return player_data(song(song_id), admin=not rt.korisnik, models=models_dir, model=model)
+
+    @app.post("/api/songs/{song_id}/aktivna")
+    def set_aktivna(song_id: str, body: dict):
+        """Admin: sačuvana analiza postaje aktivna (spec 2026-12-11-aktivna-analiza)."""
+        from desktop.analize import NIVOI_SVI, vrati
+
+        if rt.korisnik:
+            raise HTTPException(403, "Samo u admin programu")
+        nivo = body.get("nivo")
+        if nivo not in NIVOI_SVI:
+            raise HTTPException(400, f"Nepoznat nivo analize: {nivo}")
+        ref = song(song_id)
+        zauzeta(ref)
+        try:
+            vrati(ref.work_dir, nivo)
+        except FileNotFoundError:
+            raise HTTPException(404, "Ta analiza nije urađena")
+        return player_data(ref, admin=True, models=models_dir, model=model)
+
+    def zauzeta(ref: SongRef) -> None:
+        j = jobs.for_song(ref.id)
+        if j is not None and j.state in ("ceka", "radi"):
+            raise HTTPException(409, "Sačekaj da posao na pjesmi završi")
 
     @app.post("/api/songs/{song_id}/rijeci/poruka/zatvori")
     def close_words_notice(song_id: str):  # „U redu“ na poruci o vraćenim vremenima riječi

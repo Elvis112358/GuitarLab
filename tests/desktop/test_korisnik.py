@@ -147,3 +147,10 @@ def test_nivoi_analize_samo_admin(user):
     c, _, _ = user
     assert c.get("/api/analiza/nivoi").status_code == 404
     assert all("dodaci" not in x for x in c.get("/api/songs").json()["songs"])
+
+
+def test_aktivna_ruta_korisnik_403(user):
+    c, _, _ = user
+    assert c.post("/api/songs/moje%3APjesma/aktivna", json={"nivo": "brza"}).status_code == 403
+    d = c.get("/api/songs/moje%3APjesma/player").json()
+    assert d["analize"] == [] and d["aktivna"] is None

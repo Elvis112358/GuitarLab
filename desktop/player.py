@@ -120,16 +120,64 @@ def dodaci(st: dict, models, work_dir: Path) -> dict:
                              and have(razdvoji.GUITAR_CKPT, razdvoji.GUITAR_YAML))}
 
 
-def player_data(ref: SongRef, admin: bool = False, models=None) -> dict:
-    """models: folder s modelima admina (.venv-sep/models); bez njega nema dugmadi za vokale i klavir."""
+PREUZETO = (("note gitara", ("note_gitare.json",)),
+            ("glavni vokal", ("stems_model/vocals_lead.wav", "stems_model/vocals_back.wav")),
+            ("stereo gitare", ("stems_model/guitar_a.wav", "stems_model/guitar_b.wav")))  # šta aktivna uzima iz druge
+
+
+def _analize(ref: SongRef, admin: bool, model: str) -> dict:
+    """Admin: sačuvane analize, aktivna, startna (osnova) i šta je preuzeto iz druge analize; stara pjesma se prvo
+    prenese (spec 2026-12-11-aktivna-analiza). Korisnik: prazno."""
+    out = {"analize": [], "aktivna": None, "osnova": None, "preuzeto": []}
+    if not admin:
+        return out
+    from desktop.analize import prenesi, stanje
+
+    try:
+        prenesi(ref.work_dir, ima_nacrt=(ref.source.gt / f"{ref.folder}.json").is_file(), model=model)
+    except OSError:
+        pass  # player radi i bez sačuvanih analiza
+    st = stanje(ref.work_dir)
+    out.update(aktivna=st["aktivna"], osnova=st["osnova"],
+               analize=[{"nivo": a["nivo"], "datum": a.get("datum"), "model": a.get("model"),
+                         "dodaci": a.get("dodaci", []), "startna": a["nivo"] == st["osnova"]} for a in st["analize"]])
+    seen = []
+    for sta, fajlovi in PREUZETO:
+        for f in fajlovi:
+            if f in st["preuzeto"] and (item := {"sta": sta, "iz": st["preuzeto"][f]}) not in seen:
+                seen.append(item)
+    out["preuzeto"] = seen
+    return out
+
+
+def _gitare_iz(ref: SongRef, an: dict | None, preuzeto: list[dict]) -> dict | None:
+    """Kad aktivna nema note gitara, a ostale su iz druge analize: Lead, Ritam i izvori gitara iz njenog analysis.json."""
+    src = next((x["iz"] for x in preuzeto if x["sta"] == "note gitara"), None)
+    if src is None or (an or {}).get("gitare") or (an or {}).get("lead"):
+        return an
+    try:
+        other = json.loads((ref.work_dir / "analize" / src / "analysis.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return an
+    if not isinstance(other, dict):
+        return an
+    return {**(an or {}), **{k: other[k] for k in ("gitare", "lead", "ritam") if k in other}}
+
+
+def player_data(ref: SongRef, admin: bool = False, models=None, model: str = "?") -> dict:
+    """models: folder s modelima admina (.venv-sep/models); bez njega nema dugmadi za vokale i klavir.
+    model: verzija modela za prvu sačuvanu analizu stare pjesme (admin)."""
+    izbor = _analize(ref, admin, model)
     st = song_state(ref)
     out = {"id": ref.id, "title": st["title"], "artist": st["artist"], "key": st["key"], "tempo": st["tempo"],
            "transpose": 0, "chords": [], "lines": None, "sections": [], "audio": song_url(ref.id, "audio"),
            "stems": [], "guitar_model": st["guitar_model"], "chords_source": None, "akordi": st["akordi"],
            "words": None, "words_notice": None,
-           "vokali": st["vokali"], "klavir": st["klavir"], "dodaci": dodaci(st, models if admin else None, ref.work_dir)}
-    an = _analysis(ref)
-    draft = song_draft(ref)
+           "vokali": st["vokali"], "klavir": st["klavir"], "dodaci": dodaci(st, models if admin else None, ref.work_dir),
+           **izbor}
+    an = _gitare_iz(ref, _analysis(ref), izbor["preuzeto"])
+    # akordi se uređuju samo na startnoj analizi: nacrt se pokazuje kad je aktivna startna (ili startne nema)
+    draft = song_draft(ref) if izbor["osnova"] is None or izbor["aktivna"] == izbor["osnova"] else None
     if draft:
         out.update(chords=[{k: c.get(k) for k in ("c", "s", "e", "sec", "flag", "confirmed")} for c in draft["chords"]],
                    lines=draft.get("lines"), sections=draft.get("sections", []),

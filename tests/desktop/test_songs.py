@@ -369,3 +369,111 @@ def test_player_dodaci_admin_and_user(lib, tmp_path):
     (models / razdvoji.SW_CKPT).unlink()
     (ref.work_dir / "stems_model" / "info.json").write_text("{}")
     assert player_data(ref, admin=True, models=models)["dodaci"] == {"vokali": True, "klavir": False, "gitare": True, "becruily": False}
+
+
+# --- aktivna analiza (spec 2026-12-11-aktivna-analiza) ---
+GT = {"song": SMAK, "source": "tekst", "transpose": 0, "reviewed": False,
+      "chords": [{"c": "Am", "s": 0.0, "e": 0.5}, {"c": "C", "s": 0.5, "e": 1.0}],
+      "sections": [{"name": "Strofa", "s": 0.0, "e": 1.0, "instrumental": False}],
+      "beat_grid": [], "align": {}, "pending": [], "secs": [0, 0], "deleted": 0}
+LEAD2 = {"s": 0.5, "e": 1.0, "p": 64, "gp": 64, "str": 5, "fret": 0, "c": 1.0}
+
+
+def _nivo(ref, nivo, chord, lead=None, note=False, glavni=False):
+    """Analiza nivoa u work/ (aktivna), pa sačuvana kopija."""
+    from desktop.analize import sacuvaj
+
+    import shutil
+    shutil.rmtree(ref.work_dir / "stems_model", ignore_errors=True)
+    (ref.work_dir / "note_gitare.json").unlink(missing_ok=True)
+    _stems(ref.work_dir)
+    if glavni:
+        for n in ("vocals_lead", "vocals_back"):
+            write_wav(ref.work_dir / "stems_model" / f"{n}.wav", seconds=0.1)
+    _analysis(ref, chords=[{"c": chord, "s": 0.0, "e": 1.0}], lead=lead or [],
+              **({"gitare": {"zadano": "note", "izvori": {"note": {"slojevi": [
+                  {"id": "lead", "naziv": "Lead", "notes": lead}]}}}} if lead else {}))
+    if note:
+        (ref.work_dir / "note_gitare.json").write_text("{}", encoding="utf-8")
+    sacuvaj(ref.work_dir, nivo, "v4")
+
+
+def _dvije(s, root, nacrt=True):
+    """Pjesma s Dubokom (note gitara, glavni vokal) i Brzom; aktivna Duboka, startna Duboka."""
+    from desktop.analize import postavi, vrati
+
+    ref = resolve(s, f"training:{SMAK}")
+    _nivo(ref, "brza", "E")
+    _nivo(ref, "duboka", "Am", lead=[LEAD2], note=True, glavni=True)
+    postavi(ref.work_dir, aktivna="duboka", osnova="duboka" if nacrt else None, preuzeto={})
+    vrati(ref.work_dir, "duboka")
+    if nacrt:
+        (root / "ground_truth" / f"{SMAK}.json").write_text(json.dumps(GT), encoding="utf-8")
+    return ref
+
+
+def test_player_aktivna_je_osnova_pokazuje_nacrt(lib):
+    c, s, root = lib
+    _dvije(s, root)
+    d = c.get(url(f"training:{SMAK}", "player")).json()
+    assert d["chords_source"] == "ground_truth" and d["aktivna"] == "duboka" and d["osnova"] == "duboka"
+    assert [(a["nivo"], a["startna"]) for a in d["analize"]] == [("duboka", True), ("brza", False)]
+    assert {"datum", "model", "dodaci"} <= set(d["analize"][0])
+
+
+def test_player_aktivna_nije_osnova_pokazuje_analizu(lib):
+    c, s, root = lib
+    _dvije(s, root)
+    r = c.post(url(f"training:{SMAK}", "aktivna"), json={"nivo": "brza"})
+    assert r.status_code == 200
+    d = r.json()
+    assert d["aktivna"] == "brza" and d["chords_source"] == "analiza" and [x["c"] for x in d["chords"]] == ["E"]
+
+
+def test_player_preuzeto_i_lead_iz_druge(lib):
+    c, s, root = lib
+    _dvije(s, root)
+    d = c.post(url(f"training:{SMAK}", "aktivna"), json={"nivo": "brza"}).json()
+    assert d["preuzeto"] == [{"sta": "note gitara", "iz": "duboka"}, {"sta": "glavni vokal", "iz": "duboka"}]
+    assert d["lead"] == [LEAD2] and d["gitare"] is not None
+
+
+def test_player_prenese_staru_pjesmu(lib):
+    c, s, root = lib
+    ref = resolve(s, f"training:{SMAK}")
+    _stems(ref.work_dir)  # info: becruily → Duboka
+    _analysis(ref, chords=[{"c": "D", "s": 0.0, "e": 1.0}])
+    d = c.get(url(f"training:{SMAK}", "player")).json()
+    assert [a["nivo"] for a in d["analize"]] == ["duboka"] and d["aktivna"] == "duboka"
+    assert (ref.work_dir / "analize" / "duboka" / "analiza.json").is_file()
+
+
+def test_player_pjesma_bez_analize(lib):
+    c, _, _ = lib
+    d = c.get(url(f"training:{DJ}", "player")).json()
+    assert d["analize"] == [] and d["aktivna"] is None and d["osnova"] is None and d["preuzeto"] == []
+
+
+def test_aktivna_ruta_409_dok_radi_posao(lib, tmp_path):
+    from desktop.jobs import JobQueue
+    from tests.desktop.test_jobs import script, waits_for, wait_for
+
+    _, s, root = lib
+    ref = _dvije(s, root)
+    q = JobQueue(root, commands=lambda kind, r, rt, **kw: [("rijeci", script(waits_for(root / "kraj")))])
+    with make_client(s, dist=root / "nema", jobs=q) as c:
+        j = q.submit("rijeci", ref)
+        assert wait_for(lambda: j.state == "radi")
+        before = (ref.work_dir / "analysis.json").read_bytes()
+        r = c.post(url(f"training:{SMAK}", "aktivna"), json={"nivo": "brza"})
+        (root / "kraj").write_text("")
+        assert r.status_code == 409 and (ref.work_dir / "analysis.json").read_bytes() == before
+    q.shutdown()
+
+
+def test_aktivna_ruta_404_i_400(lib):
+    c, s, root = lib
+    _dvije(s, root)
+    assert c.post(url(f"training:{SMAK}", "aktivna"), json={"nivo": "srednja"}).status_code == 404
+    assert c.post(url(f"training:{SMAK}", "aktivna"), json={"nivo": "xyz"}).status_code == 400
+    assert c.post(url(f"training:{SMAK}", "aktivna"), json={}).status_code == 400
