@@ -1,6 +1,8 @@
 # Nivoi analize i prikaz faza (admin)
 
-Odlučeno 2026-12-11 (Elvis). Mockupi su na platnu „GuitarLab: dizajn playera“, u redu „Analiza pjesme: nivoi i faze (admin)“: `AnalizaNivo` (izbor nivoa) i `AnalizaFaze` (analiza u toku, gotovo).
+Odlučeno 2026-12-11 (Elvis). Mockupi su na platnu „GuitarLab: dizajn playera“, u redu „Analiza pjesme: nivoi i faze (admin)“: `AnalizaNivo` (prekidač uz drop zonu) i `AnalizaFaze` (analiza u toku, gotovo).
+
+Prvi prijedlog (prozor s karticama i opisom svake faze) Elvis je odbio kao preobiman: ne treba svaki put čitati šta nivo radi, dovoljan je tooltip. Od dvije lagane varijante izabrao je prekidač uz drop zonu (A), a ne pitanje poslije svakog prevlačenja (B).
 
 ## Zašto
 
@@ -17,17 +19,17 @@ Da li spori koraci stvarno popravljaju rezultat još nije izmjereno. To je poseb
   - **Brza**: quick win.
   - **Srednja**: fiksan sastav s najboljim odnosom vremena i rezultata; zadani izbor.
   - **Duboka**: sve analize koje program ima.
-- Izbor se nudi u prozoru prije analize: pri uploadu i na dugme „Analiziraj“.
-- Kartica pjesme za vrijeme analize prikazuje:
-  - faze nivoa sa stanjem;
-  - za fazu koja radi: rečenicu šta radi, pod-korak, traku napretka, te koliko je prošlo i otprilike ostalo.
+- Izbor je mali prekidač s tri položaja (Brza | Srednja | Duboka) uz drop zonu u biblioteci. Izbor se pamti; prevlačenje pjesme odmah pokreće analizu tim nivoom, bez pitanja. Šta nivo radi i koliko traje piše samo u tooltipu.
+- Kartica pjesme za vrijeme analize prikazuje traku po fazi i jedan red teksta: faza, pod-korak, „još oko N min“, „Otkaži“. Objašnjenje faze je samo u tooltipu na ikoni info.
 - Procjena trajanja = dužina pjesme × brzina koraka izmjerena na ovom računaru. Brzina se popravlja nakon svake analize.
-- Kad je analiza gotova: sažetak s trajanjem faza i dugmad za dodatke koji nisu urađeni.
+- Kad je analiza gotova: jedan red („Analizirano za 12:40. h-mol, 129 BPM.“) i dugmad za dodatke koji nisu urađeni.
 
 ## Šta nije cilj
 
 - Izbor pojedinačnih koraka kvačicama. Elvis je izabrao tri nivoa.
-- Korisnička verzija. Ona ostaje kakva jeste: nema prozora; njen posao „analiza“ se ne mijenja.
+- Korisnička verzija. Ona ostaje kakva jeste: nema prekidača; njen posao „analiza“ se ne mijenja.
+- Prozor ili pitanje pri svakoj analizi.
+- Polje za tekst uz izbor nivoa: tekst se i dalje unosi preko „Zalijepi tekst“.
 - Mjerenje kvaliteta sporih koraka.
 - Paralelno izvršavanje faza.
 - GPU i brži modeli.
@@ -66,6 +68,8 @@ Trajanja su za pjesmu od 4:12, po mjerenjima od 9. i 10. 12.
    - Elvis je izabrao tri nivoa.
    - Odbijeno.
 
+Za izgled izbora: prozor s karticama nivoa (odbijen, preobiman), pitanje poslije prevlačenja (B, klik više po pjesmi) i prekidač uz drop zonu (A). **Izabran A.**
+
 ### Backend
 
 - `desktop/jobs.py`:
@@ -80,7 +84,7 @@ Trajanja su za pjesmu od 4:12, po mjerenjima od 9. i 10. 12.
 - **Ponovna analiza:**
   - Kad su trake već razdvojene, faza razdvajanja se preskače, kao danas.
   - Izuzetak je Duboka: kad `info.json` kaže da becruily nije korišten, a `guitar_share ≥ GUITAR_MAIN` i model postoji, razdvajanje ide ponovo. Ponovno razdvajanje već primjenjuje glavni vokal i SW klavir iz keša u `sep/`.
-- **Faza „Tekst uz pjesmu“** radi samo kad je pri pokretanju `akordi.txt` nacrt sa samo tekstom (`lyrics_only_chart`) ili postoji `tekst.txt`. Inače se ne pojavljuje u listi faza.
+- **Faza „Tekst uz pjesmu“** radi samo kad je pri pokretanju `akordi.txt` nacrt sa samo tekstom (`lyrics_only_chart`). Inače se ne pojavljuje u listi faza. (Nova pjesma iz uploada nema teksta, pa za nju ove faze nema; tekst se doda kasnije preko „Zalijepi tekst“, kao danas.)
 - **Faze vokali i klavir** koriste postojeće komande (`--samo karaoke`, `--samo klavir`). Akordi iz posla „vokali“ se ovdje ne ponavljaju.
 - **Nova vrsta posla `gitare`** (admin): `stereo` + `gitara` + `akordi`, za dugme „Dodaj note gitara“ u playeru.
 - **`desktop/trajanja.py`** (novo):
@@ -97,10 +101,8 @@ Trajanja su za pjesmu od 4:12, po mjerenjima od 9. i 10. 12.
     - `priprema` 0,1.
   - Pokvaren fajl → početne vrijednosti, bez rušenja.
   - Dužina pjesme se čita iz audio fajla bez dekodiranja cijelog fajla, istim alatom koji backend već koristi za audio (izbor je na graditelju). Kad dužina nije poznata, procjene nema („—“).
-- **`GET /api/analiza/nivoi?song=<id>`** (admin) vraća tri nivoa s fazama i procjenom za tu pjesmu, za prozor.
-  - Za fajl koji se tek uploaduje: `?trajanje=<s>`. Frontend dužinu čita sam iz fajla preko Web Audio `decodeAudioData`; kad ne uspije, nema procjene.
+- **`GET /api/analiza/nivoi?song=<id>`** (admin) vraća tri nivoa s fazama i procjenom ukupnog trajanja, za tooltip. Bez `song` procjena je za pjesmu od 4 minute („oko 13 min za pjesmu od 4 min“).
 - **Upload:** `POST` upload prima `nivo` u query stringu (nepoznat → 400); posao „analiza“ se pokreće s tim nivoom. `POST /api/songs/{id}/jobs` prima `{"vrsta": "analiza", "nivo": ...}`.
-- **Tekst iz prozora:** u Dubokoj se zalijepljeni tekst sprema istim putem kao „Zalijepi tekst“ u biblioteci (faza 11A), prije pokretanja posla.
 - **Engine:**
   - `analyze_stems(..., progress=None)` javlja pod-korake redom: `udarci`, `akordi`, `melodija`, `bas`, `gitare`, `tonalitet`.
   - `python -m engine analyze-stems ... --progress` ih ispisuje kao JSON redove `{"korak", "gotovo"}`, kao ostali alati.
@@ -108,35 +110,30 @@ Trajanja su za pjesmu od 4:12, po mjerenjima od 9. i 10. 12.
 
 ### Frontend
 
-- **`AnalizaNivo.svelte`** (prozor, samo admin):
-  - Tri kartice-radio s procjenom i listom faza.
-  - Duboka otvara polje „Tekst pjesme (nije obavezno)“.
-  - Dugme se zove „Analiziraj brzo“ / „Analiziraj“ / „Analiziraj sve“; tu je i „Odustani“.
-  - Zadnji izbor se pamti u `localStorage` (`guitarlab.nivo`).
-- **Gdje se prozor otvara:** `DropZone` u biblioteci otvori prozor prije uploada; više fajlova odjednom dobija jedan izbor za sve. „Analiziraj“ na `SongCard` ga takođe otvara. Korisnička verzija ne otvara prozor i radi kao danas.
-- **`JobSteps.svelte` postaje prikaz faza** kao na platnu: lijevo lista faza, desno panel trenutne faze.
-  - Panel trenutne faze ima ikonu, naziv, stalnu rečenicu faze, pod-korak, traku napretka i „m:ss od oko N min“.
-  - Napredak = proteklo / procjena, najviše 95 % dok faza ne završi. Bez procjene traka pulsira.
-  - Zaglavlje: čip nivoa, „prošlo … · još oko …“, „Otkaži“.
-  - Poslovi bez faza (razdvajanje, priprema, vokali, klavir, rijeci) dobijaju isti prikaz s jednom fazom po koraku.
-- **Gotovo:**
-  - Kartica pokaže sažetak (tonalitet, tempo, akordi), trajanje svake faze i dugmad za ono što nije urađeno:
-    - „Glavni i prateći vokal“ i „Klavir (SW)“ (postojeći poslovi);
-    - „Note gitara“ (posao `gitare`);
-    - „Tekst uz pjesmu“ (otvara Zalijepi tekst u editoru).
-  - Sažetak stoji dok se ne klikne „U redu“. Živi samo u memoriji programa, pa poslije restarta nestaje.
-- **Greška:**
-  - Faza dobija crveni znak i poruku.
-  - „Pokušaj ponovo“ pokreće isti nivo.
-  - Gotove trake se ne razdvajaju ponovo.
+- **`NivoPrekidac.svelte`** (samo admin): segmentirani prekidač s tri položaja, `role="radiogroup"`, svaki položaj `role="radio"` od najmanje 44 px visine.
+  - Izabrani položaj je krem s tamnim slovima i narandžastom lampicom (motiv lampice iz loga); ostali su prozirni.
+  - Tooltip (`role="tooltip"`, `aria-describedby`) na prelaz mišem i fokus: „Srednja, oko 13 min“ i jedna rečenica šta nivo radi.
+  - Izbor se pamti u `localStorage` (`guitarlab.nivo`), zadano je Srednja.
+- **Biblioteka:** prekidač stoji u `DropZone` između teksta i dugmeta „Dodaj pjesmu“. Upload šalje izabrani nivo. Podnaslov drop zone postaje samo „mp3 ili wav“.
+- **`SongCard`:** „Analiziraj“ postaje podijeljeno dugme: glavni dio pokreće zapamćeni nivo i pokazuje njegovo ime („Analiziraj Srednja“ s imenom prigušeno), a strelica otvara meni s tri nivoa i procjenom za tu pjesmu. Izbor iz menija ne mijenja zapamćeni nivo.
+- **`JobSteps.svelte`:** isti izgled kao danas (traka po koraku), ali po fazama:
+  - traka faze koja radi se puni po procjeni (proteklo / procjena, najviše 95 %); bez procjene pulsira kao danas;
+  - ispod traka jedan red: „<Faza>: <pod-korak>“, ikona info s tooltipom (rečenica faze), desno „još oko N min“ (zbir procjena preostalih faza) i „Otkaži“;
+  - poslovi bez nivoa (razdvajanje, priprema, vokali, klavir, rijeci, gitare) dobijaju isti prikaz, s jednom fazom po koraku.
+- **Gotovo:** jedan red s ikonom: „Analizirano za m:ss. <tonalitet>, <tempo> BPM.“ i dugmad „+ Glavni vokal (~29 min)“, „+ Klavir (SW) (~34 min)“, „+ Note gitara“ za ono što nije urađeno, te „U redu“ koje red sklanja. Red živi samo u memoriji programa.
+- **Greška:** red pokaže poruku greške i „Pokušaj ponovo“ (isti nivo); gotove trake se ne razdvajaju ponovo.
 - **Player:** dugme „Dodaj note gitara“ uz postojeće dodatke, kad pjesma nema `note_gitare.json`.
-- **Rečenice faza** (stalne, u frontendu):
+- **Rečenice faza** (samo u tooltipu, stalne, u frontendu):
   - Razdvajanje: „Model sluša cijelu pjesmu i dijeli je na šest traka: vokal, gitaru, bas, bubnjeve, klavir i ostalo.“
   - Vokali: „Odvajam glavni glas od pratećih, za karaoke i sloj Vokal na vratu.“
   - Klavir: „Drugi model izdvaja klavir i klavijature čistije od Demucsa.“
   - Note gitara: „Na gitarskoj traci tražim svaku notu i dijelim gitare na lijevu i desnu, za slojeve Lead i Ritam.“
   - Akordi: „Iz traka tražim udarce i takt, prepoznajem akorde i tonalitet, pa pratim melodiju vokala i bas i raspoređujem note po vratu.“
   - Tekst: „Slušam glavni vokal i tražim kad počinje svaka riječ teksta.“
+- **Rečenice nivoa** (tooltip prekidača):
+  - Brza: „Trake (Demucs), pa akordi, tempo i tonalitet. Vrat ima Vokal i Bas, bez Lead i Ritam gitare.“
+  - Srednja: „Brza i note gitara za Lead i Ritam. Glavni vokal, klavir i becruily se dodaju kasnije iz playera.“
+  - Duboka: „Sve: becruily gitara, glavni i prateći vokal, SW klavir, note gitara, akordi i tekst ako postoji.“
 - **Nazivi pod-koraka:**
   - postojeći iz `view.ts`;
   - novi za engine: Udarci i takt, Akordi, Melodija vokala, Bas, Note na vratu, Tonalitet.
@@ -149,7 +146,7 @@ Trajanja su za pjesmu od 4:12, po mjerenjima od 9. i 10. 12.
 - Model v4 se ne mijenja.
 - Sinan ne ulazi u učenje.
 - Ne dirati Elvisove prave `training/` i `work/` u testovima.
-- Testovi: `pytest` za `commands_for` po nivou, `trajanja` (prosjek, pokvaren fajl), procjene i upload s nivoom; `vitest` za prikaz faza (napredak, 95 % kapa, bez procjene); `npm run check` bez upozorenja.
+- Testovi: `pytest` za `commands_for` po nivou, `trajanja` (prosjek, pokvaren fajl), procjene i upload s nivoom; `vitest` za prikaz faza (napredak, 95 % kapa, bez procjene, „još oko“) i pamćenje nivoa; `npm run check` bez upozorenja.
 
 ## Prepušteno graditelju
 
