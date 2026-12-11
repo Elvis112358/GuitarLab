@@ -7,7 +7,7 @@
     names?: Record<string, string>; colors?: Record<string, string>;
   } = $props();
 
-  const BASE: Record<string, string> = { guitar: "Gitara", guitar_a: "Gitara lijevo", guitar_b: "Gitara desno", vocals: "Vokal",
+  const BASE: Record<string, string> = { guitar: "Gitara", guitar_a: "Gitara lijevo", guitar_b: "Gitara desno", vocals: "Vokal", vocals_lead: "Glavni vokal", vocals_back: "Prateći vokal",
     bass: "Bas", drums: "Bubnjevi", piano: "Klavir", other: "Ostalo" };
   const NAMES = $derived({ ...BASE, ...names });
   const COLOR = $derived<Record<string, string>>({ guitar: "var(--accent)", bass: "var(--bass)", ...colors });

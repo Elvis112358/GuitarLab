@@ -151,6 +151,10 @@ Dizajn je gotov (prva verzija). Redom, svaka faza s vlastitim detaljnim planom p
      - poravnate GP note ostaju u `work/` i nikad ne idu u git.
      - **Dvije gitare** (dopuna 2026-12-10, spec `docs/superpowers/specs/2026-12-10-faza11b-dvije-gitare-design.md`): Lead i Ritam gitara kao zasebni slojevi. Izvor „note“ dijeli note jedne gitarske trake (`engine/gitare.py`), izvor „stereo“ dijeli gitaru po panorami na lijevu i desnu traku (`tools/gitare_stereo.py`, samo kad je snimak širok). Samo admin bira izvor u playeru; mikser prati izvor. Korisnička verzija se ne mijenja. Uloge GP traka (ritam/lead) u `docs/trening-modela/gp-trake.json` služe mjeri `python -m tools.mjeri_note --uloge`.
    - **C. Više traka:** glavni i prateći vokal, bolji klavir/klavijature (BS-RoFormer SW), akustična i električna gitara (prvo proba s mjerenjem). Lead i ritam gitara nemaju javni model (lokalna podjela nota i stereo su u fazi B, MVSep je sljedeća faza; vlastiti model je ideja za kasnije, `docs/trening-modela/README.md`).
+     Urađeno 2026-12-11 na grani `faza11c-trake` (spec `docs/superpowers/specs/2026-12-10-faza11c-vise-traka-design.md`; odlučeno 2026-12-11, Elvis):
+     - **glavni i prateći vokal** samo na dugme u admin playeru („Dodaj glavni i prateći vokal“, posao `vokali`, `tools.razdvoji --samo karaoke`, anvuew karaoke, ~7× dužine pjesme); trake `vocals_lead.wav` i `vocals_back.wav` (= vokal − glavni) zamjenjuju Vokal u mikseru, Karaoke utiša oba; `vocals.wav` ostaje cijeli za akorde i poravnanje teksta, a sloj Vokal se računa iz glavnog;
+     - **SW klavir** na dugme („Izdvoji klavir (SW)“, posao `klavir`, `--samo klavir`, ~8×); „Ostalo“ = Demucs ostalo + Demucs klavir − SW klavir; ponovno razdvajanje primijeni oba koraka iz keša u `sep/`;
+     - anvuew, SW i Mega 53 su samo admin (`objavi_modele` ih odbija); akustična i električna gitara (Mega 53) nisu ušle, jer mjera nije pokazala korist (`docs/trening-modela/razdvajanje-traka.md`).
    - Model v4.1 (bas glasa i za kvintu akorda) Elvis je odbio 2026-12-09; v4 ostaje (`docs/trening-modela/README.md`).
 
 **Nove funkcije programa za računar (za kasnije, Elvis 2026-12-09):**

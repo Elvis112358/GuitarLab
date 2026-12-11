@@ -88,9 +88,13 @@ class _FakeSep:
 
     def separate(self, src):
         _FakeSep.calls.append((self.out.name, self.local))
-        names = ("Guitar", "Other") if self.local else ("Vocals", "Bass", "Drums", "Guitar", "Piano", "Other")
+        ckpt = self.local[0] if self.local else None
+        names = {razdvoji.KARAOKE_CKPT: ("Vocals", "Instrumental"),
+                 getattr(razdvoji, "SW_CKPT", None): ("bass", "drums", "other", "vocals", "guitar", "piano")}.get(
+            ckpt, ("Guitar", "Other") if self.local else ("Vocals", "Bass", "Drums", "Guitar", "Piano", "Other"))
         for n in names:
-            amp = (0.5 if self.loud else 0.005) if n == "Guitar" else 0.05
+            amp = {"Guitar": 0.5 if self.loud else 0.005, "Vocals": 0.05 if ckpt is None else 0.03,
+                   "piano": 0.02}.get(n, 0.05)
             sf.write(str(self.out / f"audio_({n})_x.wav"), np.full(100, amp, dtype=np.float32), 8000)
 
 
@@ -98,10 +102,12 @@ class _FakeSep:
 def fake_sep(monkeypatch, tmp_path):
     _FakeSep.calls = []
     state = {"loud": False}
-    monkeypatch.setattr(razdvoji, "_separator", lambda out, local=None: _FakeSep(out, local, state["loud"]))
+    monkeypatch.setattr(razdvoji, "_separator",
+                        lambda out, local=None, params=None: _FakeSep(out, local, state["loud"]))
     models = tmp_path / "models"
     models.mkdir()
-    for n in (razdvoji.GUITAR_CKPT, razdvoji.GUITAR_YAML):
+    for n in (razdvoji.GUITAR_CKPT, razdvoji.GUITAR_YAML, razdvoji.KARAOKE_CKPT, razdvoji.KARAOKE_YAML,
+              getattr(razdvoji, "SW_CKPT", "sw.ckpt"), getattr(razdvoji, "SW_YAML", "sw.yaml")):
         (models / n).write_text("x", encoding="utf-8")
     monkeypatch.setattr(razdvoji, "MODELS", models)
     state["models"] = models
@@ -135,7 +141,7 @@ def test_marker_stays_when_separation_fails(tmp_path, monkeypatch):
     class Boom:
         def separate(self, src):
             raise RuntimeError("pad")
-    monkeypatch.setattr(razdvoji, "_separator", lambda out, local=None: Boom())
+    monkeypatch.setattr(razdvoji, "_separator", lambda out, local=None, params=None: Boom())
     out = tmp_path / "sep" / "demucs6s"
     with pytest.raises(RuntimeError):
         razdvoji._run(out, tmp_path / "a.wav")
@@ -203,3 +209,143 @@ def test_new_separation_removes_stale_guitar_outputs(tmp_path, fake_sep):
     razdvoji.separate_song("P", training, work)
     assert not (stems / "guitar_a.wav").exists() and not (stems / "guitar_b.wav").exists()
     assert not (work / "P" / "note_gitare.json").exists()
+
+
+# --- faza 11 C: glavni i prateći vokal (karaoke), SW klavir ---
+
+def test_split_vocals_back_is_rest_and_sum_is_vocals():
+    voc = np.random.default_rng(0).normal(size=(1000, 2)).astype("float32")
+    out = razdvoji.split_vocals(voc, voc[:990] * 0.5)
+    assert out["vocals_lead"].shape == voc.shape and out["vocals_back"].shape == voc.shape
+    np.testing.assert_allclose(out["vocals_lead"] + out["vocals_back"], voc, atol=1e-6)
+    np.testing.assert_allclose(out["vocals_lead"][990:], 0)
+
+
+def test_add_step_karaoke_writes_lead_back_and_info(tmp_path, fake_sep):
+    training, work = _song(tmp_path)
+    out, _ = razdvoji.separate_song("P", training, work)
+    before = (out / "vocals.wav").read_bytes()
+    rec = []
+    info = razdvoji.add_step("P", training, work, "karaoke", progress=lambda k, g: rec.append(k))
+    assert info["vokali"] == "anvuew"
+    assert json.loads((out / "info.json").read_text(encoding="utf-8"))["vokali"] == "anvuew"
+    lead, _ = sf.read(str(out / "vocals_lead.wav"), dtype="float32")
+    back, _ = sf.read(str(out / "vocals_back.wav"), dtype="float32")
+    voc, _ = sf.read(str(out / "vocals.wav"), dtype="float32")
+    np.testing.assert_allclose(lead + back, voc, atol=1e-4)
+    assert (out / "vocals.wav").read_bytes() == before
+    assert (work / "P" / "sep" / "karaoke_anvuew").is_dir() and not (out / razdvoji.MARKER).exists()
+    assert rec == ["karaoke", "karaoke", "spremanje", "spremanje"]
+    assert _FakeSep.calls[-1] == ("karaoke_anvuew", (razdvoji.KARAOKE_CKPT, razdvoji.KARAOKE_YAML))
+
+
+def test_add_step_without_stems_is_an_error(tmp_path, fake_sep, capsys):
+    training, work = _song(tmp_path)
+    rc = razdvoji.main(["P", "--training", str(training), "--work", str(work), "--samo", "karaoke"])
+    assert rc == 1 and "razdvoji trake" in capsys.readouterr().err.lower()
+    assert not (work / "P" / razdvoji.OUT_DIR / "vocals_lead.wav").exists()
+
+
+def test_add_step_without_karaoke_model_is_an_error(tmp_path, fake_sep, capsys):
+    training, work = _song(tmp_path)
+    razdvoji.separate_song("P", training, work)
+    (fake_sep["models"] / razdvoji.KARAOKE_CKPT).unlink()
+    assert not razdvoji.has_karaoke_model()
+    rc = razdvoji.main(["P", "--training", str(training), "--work", str(work), "--samo", "karaoke"])
+    assert rc == 1 and "model" in capsys.readouterr().err.lower()
+
+
+def test_cli_samo_karaoke_progress(tmp_path, fake_sep, capsys):
+    training, work = _song(tmp_path)
+    razdvoji.separate_song("P", training, work)
+    capsys.readouterr()
+    assert razdvoji.main(["P", "--training", str(training), "--work", str(work), "--samo", "karaoke", "--progress"]) == 0
+    steps = [json.loads(ln)["korak"] for ln in capsys.readouterr().out.splitlines() if ln.startswith("{")]
+    assert steps == ["karaoke", "karaoke", "spremanje", "spremanje"]
+
+
+def test_swap_piano_keeps_sum():
+    o, p, s = (np.full((10, 2), v, "float32") for v in (0.3, 0.1, 0.25))
+    out = razdvoji.swap_piano(o, p, s[:8])
+    assert out["piano"].shape == o.shape and out["other"].shape == o.shape
+    np.testing.assert_allclose(out["piano"] + out["other"], o + p, atol=1e-6)
+
+
+def _sum_tracks(out):
+    skip = {"bez_gitare", "bez_vokala", "vocals_lead", "vocals_back", "guitar_a", "guitar_b"}
+    return sum(sf.read(str(f), dtype="float32")[0] for f in out.glob("*.wav") if f.stem not in skip)
+
+
+def test_add_step_klavir_replaces_piano_and_other(tmp_path, fake_sep):
+    training, work = _song(tmp_path)
+    out, _ = razdvoji.separate_song("P", training, work)
+    total = _sum_tracks(out)
+    info = razdvoji.add_step("P", training, work, "klavir")
+    assert info["klavir"] == "sw"
+    piano, _ = sf.read(str(out / "piano.wav"), dtype="float32")
+    np.testing.assert_allclose(piano, 0.03, atol=1e-4)  # SW klavir iz _FakeSep (0,02), jačina 1,5 (gornja granica)
+    np.testing.assert_allclose(_sum_tracks(out), total, atol=1e-4)
+    assert _FakeSep.calls[-1] == ("sw", (razdvoji.SW_CKPT, razdvoji.SW_YAML))
+
+
+def test_add_step_klavir_twice_does_not_subtract_again(tmp_path, fake_sep):
+    training, work = _song(tmp_path)
+    out, _ = razdvoji.separate_song("P", training, work)
+    total = _sum_tracks(out)
+    razdvoji.add_step("P", training, work, "klavir")
+    razdvoji.add_step("P", training, work, "klavir")
+    np.testing.assert_allclose(_sum_tracks(out), total, atol=1e-4)
+
+
+def test_reseparation_keeps_sw_piano_and_lead_vocal_from_cache(tmp_path, fake_sep):
+    training, work = _song(tmp_path)
+    out, _ = razdvoji.separate_song("P", training, work)
+    razdvoji.add_step("P", training, work, "karaoke")
+    razdvoji.add_step("P", training, work, "klavir")
+    _FakeSep.calls = []
+    out, info = razdvoji.separate_song("P", training, work)
+    assert info["vokali"] == "anvuew" and info["klavir"] == "sw"
+    assert (out / "vocals_lead.wav").is_file() and (out / "vocals_back.wav").is_file()
+    np.testing.assert_allclose(sf.read(str(out / "piano.wav"), dtype="float32")[0], 0.03, atol=1e-4)
+    assert _FakeSep.calls == []  # sve iz keša
+    bez_vokala, _ = sf.read(str(out / "bez_vokala.wav"), dtype="float32")
+    voc, _ = sf.read(str(out / "vocals.wav"), dtype="float32")
+    np.testing.assert_allclose(bez_vokala + voc, _sum_tracks(out), atol=1e-4)  # vocals_lead/back se ne sabiraju
+
+
+def test_reseparation_without_cache_drops_lead_vocal(tmp_path, fake_sep):
+    import shutil
+    training, work = _song(tmp_path)
+    out, _ = razdvoji.separate_song("P", training, work)
+    razdvoji.add_step("P", training, work, "karaoke")
+    shutil.rmtree(work / "P" / "sep" / "karaoke_anvuew")
+    out, info = razdvoji.separate_song("P", training, work)
+    assert "vokali" not in info and not (out / "vocals_lead.wav").exists() and not (out / "vocals_back.wav").exists()
+
+
+def test_no_normalize_is_accepted_by_audio_separator():
+    # audio-separator 0.49 odbija normalization_threshold izvan (0, 1]; 1.0 skalira samo izlaz iznad vrha 1,0
+    assert 0 < razdvoji.NO_NORMALIZE <= 1
+
+
+def test_split_vocals_matches_lead_level_to_normalized_vocals():
+    # Demucs vokal je spremljen spušten (vrh 0,9), karaoke izlaz nije: glavni se svede na jačinu vokala
+    rng = np.random.default_rng(1)
+    lead, back = rng.normal(size=(4000, 2)).astype("float32"), 0.3 * rng.normal(size=(4000, 2)).astype("float32")
+    out = razdvoji.split_vocals(0.8 * (lead + back), lead)
+    np.testing.assert_allclose(out["vocals_back"], 0.8 * back, atol=0.03)
+    np.testing.assert_allclose(out["vocals_lead"] + out["vocals_back"], 0.8 * (lead + back), atol=1e-5)
+
+
+def test_swap_piano_matches_sw_level():
+    rng = np.random.default_rng(2)
+    piano, rest = rng.normal(size=(4000, 2)).astype("float32"), rng.normal(size=(4000, 2)).astype("float32")
+    out = razdvoji.swap_piano(0.9 * rest + 0.6 * piano, 0.3 * piano, piano)  # Demucs dio klavira je u ostalo
+    np.testing.assert_allclose(out["other"], 0.9 * rest, atol=0.05)
+    np.testing.assert_allclose(out["piano"] + out["other"], 0.9 * rest + 0.9 * piano, atol=1e-5)
+
+
+def test_level_gain_is_clamped():
+    a = np.ones((100, 2), "float32")
+    assert razdvoji.level_gain(10 * a, a) == 1.5 and razdvoji.level_gain(0 * a, a) == 0.5
+    assert razdvoji.level_gain(a, 0 * a) == 1.0  # tišina: bez promjene

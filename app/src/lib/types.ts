@@ -3,7 +3,7 @@
 export interface Job {
   id: string;
   song_id: string;
-  kind: "razdvajanje" | "analiza" | "priprema" | "modeli" | "program";
+  kind: "razdvajanje" | "analiza" | "priprema" | "vokali" | "klavir" | "modeli" | "program";
   lane: "teski" | "laki";
   steps: string[];
   state: "ceka" | "radi" | "gotovo" | "greska" | "otkazano";
@@ -144,6 +144,9 @@ export interface PlayerData {
   audio: string;
   stems: Stem[];
   guitar_model: string | null;
+  vokali?: string | null; // "anvuew": pjesma ima glavni i prateći vokal (faza 11 C)
+  klavir?: string | null; // "sw": klavir iz BS-RoFormer SW
+  dodaci?: { vokali: boolean; klavir: boolean }; // admin: mogu li se dodati glavni/prateći vokal i SW klavir
   chords_source: "ground_truth" | "analiza" | null;
   akordi: SongState["akordi"];
   notes: Note[];

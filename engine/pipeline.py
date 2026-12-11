@@ -28,7 +28,8 @@ def analyze_stems(stem_dir: Path, cfg: AnalysisConfig, guitar_notes: Path | None
     chroma, bchroma = compute_chroma(st, cfg.hop, cfg.chords)
     chords = recognize_chords(chroma, bchroma, beats, st.duration, cfg.chords)
 
-    mel = pitch_track(st.vocals, cfg.sr, cfg.melody)
+    # sloj Vokal: glavni vokal kad pjesma ima tu traku (Elvis 2026-12-11), inače cijeli vokal
+    mel = pitch_track(st.lead_vocal if st.lead_vocal is not None else st.vocals, cfg.sr, cfg.melody)
     notes = segment_notes(mel, cfg.sr, cfg.melody)
     note_confidence(notes, mel)
     _with_positions(notes, cfg.fret.melody_pref, cfg)

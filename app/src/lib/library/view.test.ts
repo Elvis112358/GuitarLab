@@ -69,3 +69,9 @@ describe("library view", () => {
     expect(keyName(null)).toBe("–");
   });
 });
+
+test("oznake poslova za glavni i prateći vokal i SW klavir", () => {
+  expect(jobLabel(job({ command: "karaoke", step: "karaoke" }))).toBe("Glavni i prateći vokal");
+  expect(jobLabel(job({ command: "klavir_sw", step: "spremanje" }))).toBe("Klavir (SW): spremanje");
+  expect(stepStates(job({ steps: ["karaoke", "akordi"], command: "karaoke" })).map((s) => s.label)).toEqual(["Glavni i prateći vokal", "Akordi i tempo"]);
+});

@@ -341,3 +341,32 @@ def test_analiza_admin_has_stereo_step_before_gitara(lib):
     cmd = steps["stereo"]
     assert cmd[0] == sys.executable and cmd[1:4] == ["-m", "tools.gitare_stereo", QUEEN] and cmd[-1] == "--progress"
     assert "stereo" in OPTIONAL_STEPS
+
+
+def test_commands_vokali_and_klavir(lib):
+    s, root = lib
+    (root / ".venv-sep" / "Scripts").mkdir(parents=True)
+    (root / ".venv-sep" / "Scripts" / "python.exe").write_text("")
+    q = resolve(s, f"batch2:{QUEEN}")
+    steps = commands_for("vokali", q, root)
+    assert [n for n, _ in steps] == ["karaoke", "akordi"]
+    cmd = steps[0][1]
+    assert cmd[1:4] == ["-m", "tools.razdvoji", QUEEN] and cmd[cmd.index("--samo") + 1] == "karaoke"
+    assert cmd[-1] == "--progress" and steps[1][1][1:4] == ["-m", "engine", "analyze-stems"]
+    (n, cmd), = commands_for("klavir", q, root)
+    assert n == "klavir_sw" and cmd[cmd.index("--samo") + 1] == "klavir"
+
+
+def test_user_commands_refuse_vokali_and_klavir(lib, monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    import desktop.modeli
+    from desktop.jobs import make_commands
+
+    s, root = lib
+    monkeypatch.setattr(desktop.modeli, "engine_config", lambda d: tmp_path / "v4.json")
+    rt = SimpleNamespace(korisnik=True, sep_python=lambda: tmp_path / "python.exe", models=tmp_path / "modeli")
+    q = resolve(s, f"batch2:{QUEEN}")
+    for kind in ("vokali", "klavir"):
+        with pytest.raises(ValueError, match="korisničke verzije"):
+            make_commands(rt)(kind, q, root)

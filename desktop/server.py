@@ -289,7 +289,8 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
 
     @app.get("/api/songs/{song_id}/player")
     def player(song_id: str):
-        return player_data(song(song_id), admin=not rt.korisnik)
+        models = None if rt.korisnik else ROOT / ".venv-sep" / "models"  # admin: dugmad za vokale i klavir
+        return player_data(song(song_id), admin=not rt.korisnik, models=models)
 
     @app.post("/api/songs/{song_id}/rijeci/poruka/zatvori")
     def close_words_notice(song_id: str):  # „U redu“ na poruci o vraćenim vremenima riječi

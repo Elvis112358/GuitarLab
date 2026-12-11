@@ -330,3 +330,42 @@ def test_stereo_stems_served(lib):
     names = [x["name"] for x in d["stems"]]
     assert names[:3] == ["guitar", "guitar_a", "guitar_b"]
     assert c.get(url(f"batch2:{QUEEN}", "stems", "guitar_a")).status_code == 200
+
+
+# --- faza 11 C: glavni i prateći vokal, SW klavir ---
+
+def test_player_sends_lead_and_back_instead_of_vocals(lib):
+    c, s, _ = lib
+    _stems(resolve(s, f"training:{SMAK}").work_dir, ("guitar", "vocals", "vocals_lead", "vocals_back", "bass", "drums", "other"))
+    d = c.get(url(f"training:{SMAK}", "player")).json()
+    assert [x["name"] for x in d["stems"]] == ["guitar", "vocals_lead", "vocals_back", "bass", "drums", "other"]
+    assert c.get(url(f"training:{SMAK}", "stems", "vocals_back")).status_code == 200
+
+
+def test_player_half_vocals_falls_back_to_vocals(lib):
+    c, s, _ = lib
+    _stems(resolve(s, f"training:{SMAK}").work_dir, ("guitar", "vocals", "vocals_lead", "bass", "drums", "other"))
+    d = c.get(url(f"training:{SMAK}", "player")).json()
+    assert [x["name"] for x in d["stems"]] == ["guitar", "vocals", "bass", "drums", "other"]
+
+
+def test_player_dodaci_admin_and_user(lib, tmp_path):
+    from desktop.player import player_data
+    from tools import razdvoji
+
+    _, s, _ = lib
+    ref = resolve(s, f"training:{SMAK}")
+    models = tmp_path / "modeli"
+    models.mkdir()
+    for n in (razdvoji.KARAOKE_CKPT, razdvoji.KARAOKE_YAML, razdvoji.SW_CKPT, razdvoji.SW_YAML):
+        (models / n).write_text("x")
+    assert player_data(ref, admin=True, models=models)["dodaci"] == {"vokali": False, "klavir": False}  # nema traka
+    _stems(ref.work_dir)
+    assert player_data(ref, admin=True, models=models)["dodaci"] == {"vokali": True, "klavir": True}
+    assert player_data(ref, admin=False)["dodaci"] == {"vokali": False, "klavir": False}
+    (ref.work_dir / "stems_model" / "info.json").write_text(json.dumps({"vokali": "anvuew", "klavir": "sw"}))
+    d = player_data(ref, admin=True, models=models)
+    assert d["dodaci"] == {"vokali": False, "klavir": False} and (d["vokali"], d["klavir"]) == ("anvuew", "sw")
+    (models / razdvoji.SW_CKPT).unlink()
+    (ref.work_dir / "stems_model" / "info.json").write_text("{}")
+    assert player_data(ref, admin=True, models=models)["dodaci"] == {"vokali": True, "klavir": False}
