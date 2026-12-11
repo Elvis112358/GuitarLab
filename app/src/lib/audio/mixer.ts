@@ -1,8 +1,10 @@
 // Stanje miksera: jačina po traci, solo, mute i preseti (Karaoke, Backing track).
 // guitar_a / guitar_b su stereo gitare (lijevo, desno); mikser prikazuje gitarske trake izabranog izvora gitara.
-export const TRACKS = ["guitar", "guitar_a", "guitar_b", "vocals", "bass", "drums", "piano", "other"] as const;
+// vocals_lead / vocals_back: glavni i prateći vokal; program ih šalje umjesto vocals kad postoje oba.
+export const TRACKS = ["guitar", "guitar_a", "guitar_b", "vocals", "vocals_lead", "vocals_back", "bass", "drums", "piano", "other"] as const;
 export type Track = string;
 export const isGuitar = (t: Track): boolean => t === "guitar" || t.startsWith("guitar_");
+export const isVocal = (t: Track): boolean => t === "vocals" || t.startsWith("vocals_");
 export type Preset = "sve" | "karaoke" | "backing";
 
 export interface MixState {
@@ -12,7 +14,7 @@ export interface MixState {
   preset: Preset | null;
 }
 
-const SILENT: Record<Preset, (t: Track) => boolean> = { sve: () => false, karaoke: (t) => t === "vocals", backing: isGuitar };
+const SILENT: Record<Preset, (t: Track) => boolean> = { sve: () => false, karaoke: isVocal, backing: isGuitar };
 
 export function preset(name: Preset, tracks: readonly Track[]): MixState {
   const volume: Partial<Record<Track, number>> = {};

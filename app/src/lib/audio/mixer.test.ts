@@ -100,3 +100,19 @@ it("solo trake koja se ne vidi ne utišava sve (stari zapamćen mikser)", () => 
   const m = { ...preset("sve", ["guitar_a", "vocals"]), solo: new Set(["guitar"]), preset: null };
   expect(gains(m, ["guitar_a", "vocals"], ["guitar", "guitar_a", "vocals"])).toEqual({ guitar: 0, guitar_a: 1, vocals: 1 });
 });
+
+it("Karaoke utiša glavni i prateći vokal", () => {
+  const m = preset("karaoke", ["vocals_lead", "vocals_back", "bass"]);
+  expect(m.volume).toEqual({ vocals_lead: 0, vocals_back: 0, bass: 1 });
+  expect(TRACKS).toContain("vocals_lead");
+  expect(TRACKS).toContain("vocals_back");
+});
+
+it("stari mikser s trakom vocals se učita bez nje kad su tu glavni i prateći vokal", () => {
+  const st = memStorage();
+  st.setItem("gl.mix.p", JSON.stringify({ volume: { vocals: 0.2, bass: 0.5 }, solo: ["vocals"], mute: ["vocals"], preset: null }));
+  const m = load("p", ["vocals_lead", "vocals_back", "bass"], st);
+  expect(m.solo.size).toBe(0);
+  expect(m.mute.size).toBe(0);
+  expect(m.volume).toEqual({ vocals_lead: 1, vocals_back: 1, bass: 0.5 });
+});
