@@ -52,6 +52,11 @@ def _keys(lyr, lines: list[dict]) -> dict[tuple[int, int, int], tuple[int, int]]
     return out
 
 
+def izvor(x: dict) -> str:
+    """Odakle je vrijeme riječi: ručna ispravka je uvijek „rucno“; stari fajlovi bez polja su iz poravnanja."""
+    return "rucno" if x.get("rucno") is True else x.get("izvor", "whisper")
+
+
 def word_times(chart_dir: Path, work_dir: Path, lines: list[dict] | None) -> Times | None:
     """Paralelno s player_data["lines"]: po redu None (instrumental) ili lista {s, e, p} / None po riječi."""
     if not lines:
@@ -61,7 +66,7 @@ def word_times(chart_dir: Path, work_dir: Path, lines: list[dict] | None) -> Tim
         data = ucitaj(work_dir, lyrics_sha(lyr))  # loša riječ ne ruši ostale: popravka iz arhive (tools/rijeci.py)
         if data is None or data.get("tekst_sha") != lyrics_sha(lyr):
             return None  # tekst.txt promijenjen poslije poravnanja: brojevi stihova više ne vrijede
-        times = {(x["line"], x["i"]): {"s": float(x["s"]), "e": float(x["e"]), "p": float(x["p"])}
+        times = {(x["line"], x["i"]): {"s": float(x["s"]), "e": float(x["e"]), "p": float(x["p"]), "izvor": izvor(x)}
                  for x in data["words"]}
         out: Times = [[None if ln.get("lyric") is None else [None] * len(ln["lyric"].split()) for ln in sec["lines"]]
                       for sec in lines]
@@ -171,3 +176,103 @@ def _replace_word(text: str, key: tuple[int, int], new: str) -> str:
             lines[k] = raw[:m.start()] + new + raw[m.end():]
             return "\n".join(lines)
     raise ValueError("Riječ nije nađena u tekstu")
+
+
+# --- Plan 2B: tekst.txt prati stihove nacrta; vremena stihova iz kucanja i .lrc ---
+
+def chart_lyrics(lines: list[dict]) -> tuple[str, list[tuple[int, int]]]:
+    """Tekst stihova nacrta (nazivi dijelova kao [Naziv]) i (dio, red) svakog stiha redom."""
+    out, where = [], []
+    for si, sec in enumerate(lines):
+        named = False
+        for li, ln in enumerate(sec["lines"]):
+            if ln.get("lyric") is None or not ln["lyric"].split():
+                continue
+            if not named:
+                out.append(f"[{sec.get('name') or 'Dio'}]")
+                named = True
+            out.append(" ".join(ln["lyric"].split()))
+            where.append((si, li))
+    return "".join(x + "\n" for x in out), where
+
+
+def _sync(chart_dir: Path, work_dir: Path, lines: list[dict]) -> bool:
+    path = chart_dir / TEKST
+    new_text, _ = chart_lyrics(lines)
+    new_lyr = read_lyrics(new_text)
+    try:
+        old_text = path.read_text(encoding="utf-8")
+    except OSError:
+        old_text = None
+    if old_text is not None and read_lyrics(old_text).lines == new_lyr.lines:
+        return False
+    data = None
+    if old_text is not None:
+        old_lyr = read_lyrics(old_text)
+        old = ucitaj(work_dir, lyrics_sha(old_lyr))
+        if old is not None and old.get("tekst_sha") == lyrics_sha(old_lyr):
+            by_key = {(x["line"], x["i"]): x for x in old["words"]}
+            flat = {sl: n for n, sl in enumerate(chart_lyrics(lines)[1])}
+            words = []
+            for (si, li, wc), key in _keys(old_lyr, lines).items():
+                if key in by_key and (si, li) in flat:
+                    words.append({**by_key[key], "line": flat[(si, li)], "i": wc})
+            data = {**old, "tekst_sha": lyrics_sha(new_lyr), "words": sorted(words, key=lambda x: (x["line"], x["i"]))}
+    path.write_text(new_text, encoding="utf-8")
+    if data is not None:
+        try:
+            spremi(work_dir, data)
+        except (OSError, ValueError):
+            path.write_text(old_text, encoding="utf-8")  # bez vremena za novi tekst bolje je stari tekst
+            raise
+    return True
+
+
+def sync_lyrics(chart_dir: Path, work_dir: Path, lines: list[dict]) -> bool:
+    """tekst.txt = stihovi nacrta; vremena riječi koje su ostale iste prelaze na novi tekst. Vraća da li je mijenjano."""
+    with _lock(work_dir):
+        return _sync(chart_dir, work_dir, lines)
+
+
+def set_line_start(chart_dir: Path, work_dir: Path, lines: list[dict], si: int, li: int,
+                   s: float | None, izvor_: str) -> None:
+    """Početak stiha iz kucanja ili .lrc: prva riječ dobija vrijeme, ostale riječi stiha se procjenjuju.
+
+    s=None briše vremena stiha. Riječi prethodnih stihova koje bi prešle novi početak se skrate ili brišu."""
+    if izvor_ not in ("kucanje", "lrc"):
+        raise ValueError("Početak stiha dolazi iz kucanja ili .lrc")
+    if s is not None:
+        s = _time(s, "Početak")
+        if s < 0:
+            raise ValueError("Početak mora biti broj")
+    with _lock(work_dir):
+        _sync(chart_dir, work_dir, lines)
+        lyr = read_lyrics((chart_dir / TEKST).read_text(encoding="utf-8"))
+        where = chart_lyrics(lines)[1]
+        if (si, li) not in where:
+            raise ValueError("Ovaj red nema teksta")
+        line = where.index((si, li))
+        sha = lyrics_sha(lyr)
+        data = ucitaj(work_dir, sha)
+        if data is None or data.get("tekst_sha") != sha:
+            data = {"tekst_sha": sha, "words": []}
+        others = [x for x in data["words"] if x["line"] != line]
+        if s is not None:
+            starts = {}
+            for x in others:
+                starts[x["line"]] = min(starts.get(x["line"], x["s"]), x["s"])
+            before = [v for k, v in starts.items() if k < line]
+            after = [v for k, v in starts.items() if k > line]
+            if (before and s <= max(before)) or (after and s >= min(after)):
+                raise ValueError("Početak stiha ne može preći susjedni stih")
+            kept = []
+            for x in others:
+                if x["line"] < line and x["s"] >= s:
+                    continue  # riječ prethodnog stiha počinje poslije novog početka: procjenjuje se
+                kept.append({**x, "e": s} if x["line"] < line and x["e"] > s else x)
+            n = len(lyr.lines[line].split())
+            span = (min(after) if after else s + 4.0) - s
+            others = kept + [{"line": line, "i": 0, "s": s, "e": round(s + span / n, 3), "p": 1.0, "izvor": izvor_}]
+        data["words"] = sorted(others, key=lambda x: (x["line"], x["i"]))
+        spremi(work_dir, data)
+

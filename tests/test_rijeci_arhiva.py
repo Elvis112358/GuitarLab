@@ -40,8 +40,10 @@ def test_los_unosi():
           {"i": 0},
           "riječ",
           {**word(10), "e": float("inf")},
-          word(11, rucno=True)]
-    assert los_unosi(ws) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+          word(11, rucno=True),
+          word(12, izvor="kucanje"),
+          word(13, izvor="radio")]
+    assert los_unosi(ws) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 13]
 
 
 def test_struktura_ok():

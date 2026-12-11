@@ -30,11 +30,17 @@ def _num(x) -> bool:
     return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
 
 
+# Odakle je vrijeme riječi (pogled „Uz pjesmu“); riječ bez polja je iz poravnanja (Whisper), `rucno: true` je ručna.
+IZVORI = ("whisper", "kucanje", "lrc", "rucno")
+
+
 def _ok(w) -> bool:
     if not isinstance(w, dict) or not (_int(w.get("line")) and _int(w.get("i"))):
         return False
     s, e, p = w.get("s"), w.get("e"), w.get("p")
     if not (_num(s) and _num(e) and _num(p) and 0 <= s <= e and 0 <= p <= 1):
+        return False
+    if "izvor" in w and w["izvor"] not in IZVORI:
         return False
     return "rucno" not in w or isinstance(w["rucno"], bool)
 

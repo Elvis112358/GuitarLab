@@ -9,7 +9,7 @@ TEXT = "[Strofa]\nJa te volim\njako jako\n[Refren]\nOj ti\n"
 
 
 def w(line, i):
-    return {"s": 10 * line + i, "e": 10 * line + i + 0.5, "p": 0.9}
+    return {"s": 10 * line + i, "e": 10 * line + i + 0.5, "p": 0.9, "izvor": "whisper"}
 
 
 def make(tmp_path, text=TEXT, sha=None):
@@ -144,7 +144,7 @@ def test_set_word_time_rucno(tmp_path):
     lyr = read_lyrics(TEXT)
     entry = next(x for x in ucitaj(k, lyrics_sha(lyr))["words"] if (x["line"], x["i"]) == (0, 1))
     assert entry == {"line": 0, "i": 1, "s": 0.8, "e": 1.6, "p": 0.9, "rucno": True}
-    assert word_times(c, k, chart())[0][0][1] == {"s": 0.8, "e": 1.6, "p": 0.9}
+    assert word_times(c, k, chart())[0][0][1] == {"s": 0.8, "e": 1.6, "p": 0.9, "izvor": "rucno"}
 
 
 def test_set_word_time_preko_susjeda(tmp_path):
@@ -187,3 +187,98 @@ def test_rename_in_lyrics_bez_teksta_ne_radi_nista(tmp_path):
     (c / TEKST).unlink()
     rename_in_lyrics(c, k, chart(), 0, 0, 1, "ti")
     assert not (c / TEKST).exists()
+
+
+# --- plan 2B: izvor, usklađivanje tekst.txt, vremena stihova ---
+from desktop.rijeci import set_line_start, sync_lyrics  # noqa: E402
+
+
+def _words(k, text):
+    return {(x["line"], x["i"]): x for x in ucitaj(k, lyrics_sha(read_lyrics(text)))["words"]}
+
+
+def test_stari_fajl_bez_izvora_je_whisper(tmp_path):
+    c, k = make(tmp_path)
+    d = json.loads((k / "rijeci.json").read_text(encoding="utf-8"))
+    for x in d["words"]:
+        x.pop("izvor")
+    (k / "rijeci.json").write_text(json.dumps(d), encoding="utf-8")
+    assert word_times(c, k, chart())[0][0][0]["izvor"] == "whisper"
+
+
+def test_sync_lyrics_pise_tekst_kad_ga_nema(tmp_path):
+    c, k = make(tmp_path)
+    (c / TEKST).unlink()
+    assert sync_lyrics(c, k, chart()) is True
+    assert read_lyrics((c / TEKST).read_text(encoding="utf-8")).lines == ["Ja te volim", "jako jako", "Oj ti"]
+    assert "[Strofa]" in (c / TEKST).read_text(encoding="utf-8")
+    assert sync_lyrics(c, k, chart()) is False
+
+
+def test_sync_lyrics_prenosi_vremena_istih_rijeci(tmp_path):
+    c, k = make(tmp_path)
+    new = chart(strofa=("Ja te volim", "nova linija", "jako jako"))
+    assert sync_lyrics(c, k, new) is True
+    text = (c / TEKST).read_text(encoding="utf-8")
+    assert read_lyrics(text).lines == ["Ja te volim", "nova linija", "jako jako", "Oj ti"]
+    got = _words(k, text)
+    assert got[(0, 2)]["s"] == w(0, 2)["s"] and got[(2, 1)]["s"] == w(1, 1)["s"] and got[(3, 0)]["s"] == w(2, 0)["s"]
+    assert (1, 0) not in got
+    assert word_times(c, k, new)[0][2] == SAME[0][1]
+
+
+def test_sync_lyrics_instrumental_se_preskace(tmp_path):
+    c, k = make(tmp_path)
+    (c / TEKST).unlink()
+    lines = [{"name": "Intro", "lines": [L(None, [(0, "Am")])]}] + chart()
+    sync_lyrics(c, k, lines)
+    assert "[Intro]" not in (c / TEKST).read_text(encoding="utf-8")
+
+
+def test_set_line_start_kucanje(tmp_path):
+    c, k = make(tmp_path)
+    set_line_start(c, k, chart(), 0, 1, 9.0, "kucanje")  # „jako jako“: početak 9 s, sljedeći stih (Oj ti) u 20 s
+    got = _words(k, TEXT)
+    assert got[(1, 0)] == {"line": 1, "i": 0, "s": 9.0, "e": 14.5, "p": 1.0, "izvor": "kucanje"}
+    assert (1, 1) not in got  # ostale riječi stiha se procjenjuju
+    assert got[(0, 2)]["e"] <= 9.0 and got[(2, 0)] == {"line": 2, "i": 0, **w(2, 0)}
+    assert word_times(c, k, chart())[0][1] == [{"s": 9.0, "e": 14.5, "p": 1.0, "izvor": "kucanje"}, None]
+
+
+def test_set_line_start_ne_prelazi_susjede(tmp_path):
+    c, k = make(tmp_path)
+    with pytest.raises(ValueError, match="Početak stiha ne može preći susjedni stih"):
+        set_line_start(c, k, chart(), 0, 1, 0.0, "kucanje")  # prije početka prvog stiha
+    with pytest.raises(ValueError, match="Početak stiha ne može preći susjedni stih"):
+        set_line_start(c, k, chart(), 0, 1, 25.0, "kucanje")  # poslije početka „Oj ti“
+
+
+def test_set_line_start_rijeci_prethodnog_stiha_ne_preklapaju(tmp_path):
+    c, k = make(tmp_path)
+    set_line_start(c, k, chart(), 0, 1, 1.2, "kucanje")  # usred „Ja te volim“ (0, 1, 2 s)
+    got = _words(k, TEXT)
+    assert (0, 2) not in got and got[(0, 1)]["e"] <= 1.2 and got[(0, 0)]["s"] == 0
+
+
+def test_set_line_start_none_brise_stih(tmp_path):
+    c, k = make(tmp_path)
+    set_line_start(c, k, chart(), 1, 0, None, "kucanje")
+    got = _words(k, TEXT)
+    assert not any(line == 2 for line, _ in got)
+
+
+def test_set_line_start_bez_rijeci_json_i_teksta(tmp_path):
+    c, k = make(tmp_path)
+    (k / "rijeci.json").unlink()
+    (c / TEKST).unlink()
+    set_line_start(c, k, chart(), 1, 0, 5.0, "lrc")
+    text = (c / TEKST).read_text(encoding="utf-8")
+    assert _words(k, text)[(2, 0)]["izvor"] == "lrc"
+
+
+def test_set_line_start_neispravno(tmp_path):
+    c, k = make(tmp_path)
+    for s, izvor in ((math.nan, "kucanje"), (True, "kucanje"), (-1.0, "kucanje"), (5.0, "whisper")):
+        with pytest.raises(ValueError):
+            set_line_start(c, k, chart(), 1, 0, s, izvor)
+
