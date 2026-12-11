@@ -75,6 +75,29 @@ def song_draft(ref: SongRef) -> dict | None:
         return None
 
 
+def song_prijedlog(ref: SongRef) -> dict | None:
+    """Prijedlog pripreme (pregled_kandidat.json) za zalijepljen tekst, dok nema nacrta: tekst teče u playeru prije
+    pregleda (spec 2026-12-11-dodaj-tekst). Treba akordi.txt s akordima iznad riječi i bar jedan stih."""
+    from desktop.priprema import KANDIDAT
+    from engine.chart import read_chart
+    from tools.groundtruth import chart_lines
+    from tools.tekst_akordi import has_chord_rows
+
+    chart = ref.dir / "akordi.txt"
+    if (ref.source.gt / f"{ref.folder}.json").is_file() or not (ref.work_dir / KANDIDAT).is_file():
+        return None
+    try:
+        if not has_chord_rows(chart.read_text(encoding="utf-8")):
+            return None
+        data = json.loads((ref.work_dir / KANDIDAT).read_text(encoding="utf-8"))
+        if not isinstance(data, dict) or not isinstance(data.get("chords"), list):
+            return None
+        data["lines"] = chart_lines(read_chart(chart), data.get("transpose", 0))
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return data if data["lines"] else None
+
+
 def _guitars(g) -> dict | None:
     """Izvori gitara iz analysis.json (Lead i Ritam po izvoru), note normalizovane; neispravan sloj se preskače."""
     if not isinstance(g, dict) or not isinstance(g.get("izvori"), dict):
@@ -164,6 +187,19 @@ def _gitare_iz(ref: SongRef, an: dict | None, preuzeto: list[dict]) -> dict | No
     return {**(an or {}), **{k: other[k] for k in ("gitare", "lead", "ritam") if k in other}}
 
 
+def _bez_teksta(ref: SongRef) -> bool:
+    """Dodaj tekst: nema nacrta, a akordi.txt ne postoji ili je samo tekst (pa se smije zalijepiti iznova)."""
+    from tools.tekst_akordi import has_chord_rows
+
+    if (ref.source.gt / f"{ref.folder}.json").is_file():
+        return False
+    chart = ref.dir / "akordi.txt"
+    try:
+        return not chart.is_file() or not has_chord_rows(chart.read_text(encoding="utf-8"))
+    except OSError:
+        return False
+
+
 def player_data(ref: SongRef, admin: bool = False, models=None, model: str = "?") -> dict:
     """models: folder s modelima admina (.venv-sep/models); bez njega nema dugmadi za vokale i klavir.
     model: verzija modela za prvu sačuvanu analizu stare pjesme (admin)."""
@@ -178,10 +214,14 @@ def player_data(ref: SongRef, admin: bool = False, models=None, model: str = "?"
     an = _gitare_iz(ref, _analysis(ref), izbor["preuzeto"])
     # akordi se uređuju samo na startnoj analizi: nacrt se pokazuje kad je aktivna startna (ili startne nema)
     draft = song_draft(ref) if izbor["osnova"] is None or izbor["aktivna"] == izbor["osnova"] else None
+    startna = izbor["osnova"] is None or izbor["aktivna"] == izbor["osnova"]
+    prijedlog = song_prijedlog(ref) if startna and not draft else None
+    if prijedlog:  # tekst teče prije pregleda; „Spremi nacrt“ u editoru ga potvrđuje
+        draft = {**prijedlog, "chords": [{**c, "confirmed": False} for c in prijedlog["chords"]]}
     if draft:
         out.update(chords=[{k: c.get(k) for k in ("c", "s", "e", "sec", "flag", "confirmed")} for c in draft["chords"]],
                    lines=draft.get("lines"), sections=draft.get("sections", []),
-                   transpose=draft.get("transpose", 0), chords_source="ground_truth")
+                   transpose=draft.get("transpose", 0), chords_source="prijedlog" if prijedlog else "ground_truth")
         out["words"] = word_times(ref.dir, ref.work_dir, out["lines"])  # vremena riječi uz stihove (rijeci.json)
         out["words_notice"] = poruka(ref.work_dir)  # šta je popravka vratila; stoji do „U redu“
     elif an is not None:
@@ -195,6 +235,7 @@ def player_data(ref: SongRef, admin: bool = False, models=None, model: str = "?"
                bass=_notes((an or {}).get("bass")), beats=[float(b) for b in beats], analiza=an is not None,
                nesigurno={k: float(nes.get(k, 0.0)) for k in ("vokal", "lead", "ritam")})
     out["stara_gitara"] = gitare is None and bool(out["lead"])
+    out["dodaci"]["tekst"] = bool(admin and st["trake"] == "gotove" and not out["lines"] and _bez_teksta(ref))
     if admin and (gp := _gp_reference(ref)):
         out["gp"] = gp
     if stems_ready(ref.work_dir):

@@ -24,11 +24,11 @@ from desktop.runtime import NeedModels, Runtime
 from desktop.trajanja import Brzine, duzina_pjesme
 from tools.poravnaj_tekst import STEM_DIRS
 
-KINDS = ("razdvajanje", "analiza", "priprema", "vokali", "klavir", "rijeci", "gitare", "becruily")  # vokali … becruily: admin
+KINDS = ("razdvajanje", "analiza", "priprema", "vokali", "klavir", "rijeci", "gitare", "becruily", "tekst")  # vokali … tekst: admin
 SYSTEM_KINDS = ("modeli", "program")  # preuzimanja korisničke verzije, nisu vezana za pjesmu
 # modeli u teškoj traci: ne mijenjaju se dok razdvajanje ili analiza koriste stare fajlove
 LANE = {"razdvajanje": "teski", "analiza": "teski", "vokali": "teski", "klavir": "teski", "priprema": "laki", "rijeci": "teski",
-        "gitare": "teski", "becruily": "teski",
+        "gitare": "teski", "becruily": "teski", "tekst": "teski",
         "modeli": "teski", "program": "laki"}
 # korak koji smije pasti: greška ide u log, a posao nastavlja (stereo i note gitare su dodatak, akordi su glavni)
 OPTIONAL_STEPS = {"stereo", "gitara"}
@@ -66,6 +66,10 @@ def commands_for(kind: str, ref: SongRef, root: Path, nivo: str | None = None) -
         return [("rijeci", [str(venv_python(root, ".venv-tekst")), "-m", "tools.poravnaj_tekst", ref.folder,
                             "--training", str(src.training), "--work", str(src.work), "--tekst", "--ponovo", "--progress"])]
     if kind == "priprema":
+        return _priprema(ref, root)
+    if kind == "tekst":  # „Dodaj tekst“ (spec 2026-12-11-dodaj-tekst): vremena riječi, pa akordi iznad riječi
+        if not lyrics_only_chart(ref.dir / "akordi.txt"):
+            raise ValueError("Pjesma nema zalijepljen tekst bez akorada")
         return _priprema(ref, root)
     # .venv-sep se traži tek za poslove koji razdvajaju trake (priprema i rijeci ga ne koriste)
     split = ("razdvajanje", [str(venv_python(root, ".venv-sep")), "-m", "tools.razdvoji", ref.folder,

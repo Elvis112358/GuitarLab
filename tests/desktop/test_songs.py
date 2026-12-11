@@ -359,16 +359,16 @@ def test_player_dodaci_admin_and_user(lib, tmp_path):
     models.mkdir()
     for n in (razdvoji.KARAOKE_CKPT, razdvoji.KARAOKE_YAML, razdvoji.SW_CKPT, razdvoji.SW_YAML):
         (models / n).write_text("x")
-    assert player_data(ref, admin=True, models=models)["dodaci"] == {"vokali": False, "klavir": False, "gitare": False, "becruily": False}  # nema traka
+    assert player_data(ref, admin=True, models=models)["dodaci"] == {"vokali": False, "klavir": False, "gitare": False, "becruily": False, "tekst": False}  # nema traka
     _stems(ref.work_dir)
-    assert player_data(ref, admin=True, models=models)["dodaci"] == {"vokali": True, "klavir": True, "gitare": True, "becruily": False}
-    assert player_data(ref, admin=False)["dodaci"] == {"vokali": False, "klavir": False, "gitare": False, "becruily": False}
+    assert player_data(ref, admin=True, models=models)["dodaci"] == {"vokali": True, "klavir": True, "gitare": True, "becruily": False, "tekst": False}
+    assert player_data(ref, admin=False)["dodaci"] == {"vokali": False, "klavir": False, "gitare": False, "becruily": False, "tekst": False}
     (ref.work_dir / "stems_model" / "info.json").write_text(json.dumps({"vokali": "anvuew", "klavir": "sw"}))
     d = player_data(ref, admin=True, models=models)
-    assert d["dodaci"] == {"vokali": False, "klavir": False, "gitare": True, "becruily": False} and (d["vokali"], d["klavir"]) == ("anvuew", "sw")
+    assert d["dodaci"] == {"vokali": False, "klavir": False, "gitare": True, "becruily": False, "tekst": False} and (d["vokali"], d["klavir"]) == ("anvuew", "sw")
     (models / razdvoji.SW_CKPT).unlink()
     (ref.work_dir / "stems_model" / "info.json").write_text("{}")
-    assert player_data(ref, admin=True, models=models)["dodaci"] == {"vokali": True, "klavir": False, "gitare": True, "becruily": False}
+    assert player_data(ref, admin=True, models=models)["dodaci"] == {"vokali": True, "klavir": False, "gitare": True, "becruily": False, "tekst": False}
 
 
 # --- aktivna analiza (spec 2026-12-11-aktivna-analiza) ---
@@ -477,3 +477,85 @@ def test_aktivna_ruta_404_i_400(lib):
     assert c.post(url(f"training:{SMAK}", "aktivna"), json={"nivo": "srednja"}).status_code == 404
     assert c.post(url(f"training:{SMAK}", "aktivna"), json={"nivo": "xyz"}).status_code == 400
     assert c.post(url(f"training:{SMAK}", "aktivna"), json={}).status_code == 400
+
+
+# --- Dodaj tekst (spec 2026-12-11-dodaj-tekst): player čita prijedlog kad nema nacrta ---
+KAND = {"song": DJ, "source": "model", "transpose": 0, "reviewed": False,
+        "chords": [{"c": "Am", "s": 0.0, "e": 0.5, "flag": True}, {"c": "C", "s": 0.5, "e": 1.0, "flag": False}],
+        "sections": [{"name": "Strofa", "s": 0.0, "e": 1.0, "instrumental": False}], "beat_grid": [0.0, 0.5]}
+
+
+def _prijedlog(ref, kandidat=True, chart="[Strofa]\nAm      C\nprvi red\n"):
+    ref.work_dir.mkdir(parents=True, exist_ok=True)
+    (ref.dir / "akordi.txt").write_text(chart, encoding="utf-8")
+    if kandidat:
+        (ref.work_dir / "pregled_kandidat.json").write_text(json.dumps(KAND) if kandidat is True else kandidat,
+                                                           encoding="utf-8")
+
+
+def test_player_prijedlog_kad_nema_nacrta(lib):
+    c, s, _ = lib
+    ref = resolve(s, f"training:{DJ}")
+    _analysis(ref, chords=[{"c": "E", "s": 0.0, "e": 1.0}])
+    _prijedlog(ref)
+    d = c.get(url(f"training:{DJ}", "player")).json()
+    assert d["chords_source"] == "prijedlog" and d["lines"] and d["lines"][0]["name"] == "Strofa"
+    assert [x["c"] for x in d["chords"]] == ["Am", "C"] and d["chords"][0]["flag"] is True
+    assert d["chords"][1]["confirmed"] is False and d["beats"] == [0.0, 0.5]
+
+
+def test_player_nacrt_ima_prednost_pred_prijedlogom(lib):
+    c, s, root = lib
+    ref = resolve(s, f"training:{SMAK}")
+    _prijedlog(ref, chart=(ref.dir / "akordi.txt").read_text(encoding="utf-8"))
+    (root / "ground_truth" / f"{SMAK}.json").write_text(json.dumps(GT), encoding="utf-8")
+    assert c.get(url(f"training:{SMAK}", "player")).json()["chords_source"] == "ground_truth"
+
+
+def test_player_prijedlog_samo_tekst_bez_pripreme(lib):
+    c, s, _ = lib
+    ref = resolve(s, f"training:{DJ}")
+    _analysis(ref, chords=[{"c": "E", "s": 0.0, "e": 1.0}])
+    _prijedlog(ref, kandidat=False, chart="[Strofa]\nprvi red\n")
+    d = c.get(url(f"training:{DJ}", "player")).json()
+    assert d["chords_source"] == "analiza" and d["lines"] is None
+
+
+def test_player_prijedlog_pokvaren_kandidat(lib):
+    c, s, _ = lib
+    ref = resolve(s, f"training:{DJ}")
+    _analysis(ref, chords=[{"c": "E", "s": 0.0, "e": 1.0}])
+    _prijedlog(ref, kandidat="{")
+    assert c.get(url(f"training:{DJ}", "player")).json()["chords_source"] == "analiza"
+
+
+def test_player_prijedlog_samo_na_startnoj(lib):
+    from desktop.analize import postavi
+
+    c, s, _ = lib
+    ref = resolve(s, f"training:{DJ}")
+    _nivo(ref, "brza", "E")
+    _nivo(ref, "duboka", "Am")
+    postavi(ref.work_dir, aktivna="brza", osnova="duboka", preuzeto={})
+    _prijedlog(ref)
+    assert c.get(url(f"training:{DJ}", "player")).json()["chords_source"] == "analiza"
+
+
+def test_dodaci_tekst(lib, tmp_path):
+    from desktop.player import player_data
+
+    _, s, root = lib
+    ref = resolve(s, f"training:{DJ}")
+    models = tmp_path / "modeli"
+    models.mkdir()
+    assert player_data(ref, admin=True, models=models)["dodaci"]["tekst"] is False  # trake nisu gotove
+    _stems(ref.work_dir)
+    assert player_data(ref, admin=True, models=models)["dodaci"]["tekst"] is True  # nema akordi.txt
+    assert player_data(ref, admin=False)["dodaci"]["tekst"] is False
+    (ref.dir / "akordi.txt").write_text("[Strofa]\nprvi red\n", encoding="utf-8")
+    assert player_data(ref, admin=True, models=models)["dodaci"]["tekst"] is True  # samo tekst: zalijepi ponovo
+    _prijedlog(ref)
+    assert player_data(ref, admin=True, models=models)["dodaci"]["tekst"] is False  # tekst već teče
+    (ref.work_dir / "pregled_kandidat.json").unlink()
+    (root / "ground_truth" / f"{DJ}.json").write_text("{}", encoding="utf-8")
+    assert player_data(ref, admin=True, models=models)["dodaci"]["tekst"] is False  # nacrt: tekst ide u editoru

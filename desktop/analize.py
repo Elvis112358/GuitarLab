@@ -200,7 +200,7 @@ def prenesi(work_dir: Path, ima_nacrt: bool, model: str) -> bool:
 
 # --- kuke posla (admin): JobQueue(kuke=Kuke(...)) ---
 DODACI = ("vokali", "klavir", "gitare", "becruily")  # dugmad u playeru: dopunjavaju aktivnu analizu
-PRIPREMA = ("priprema",)  # poslovi poslije kojih aktivna postaje startna (osnova), ako je još nema
+PRIPREMA = ("priprema", "tekst")  # poslovi poslije kojih aktivna postaje startna (osnova), ako je još nema
 
 
 def model_verzija(root: Path) -> str:

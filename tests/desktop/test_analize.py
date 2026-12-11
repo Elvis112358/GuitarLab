@@ -307,3 +307,11 @@ def test_model_verzija(tmp_path):
     for v in ("v1", "v4", "v10"):
         (tmp_path / "engine" / "verzije" / f"{v}.json").write_text("{}", encoding="utf-8")
     assert model_verzija(tmp_path) == "v10"
+
+
+def test_kuke_tekst_postavi_osnovu(tmp_path):
+    w = _work(tmp_path)
+    sacuvaj(w, "brza", "v4")
+    postavi(w, aktivna="brza")
+    Kuke("v4", ima_nacrt=lambda job: False).kraj(_job(w, kind="tekst", nivo=None, state="gotovo"))
+    assert stanje(w)["osnova"] == "brza"

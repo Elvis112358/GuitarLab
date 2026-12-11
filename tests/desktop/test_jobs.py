@@ -891,3 +891,24 @@ def test_server_kuke_ima_nacrt(lib):
     if not existed:
         gt.write_text("{}", encoding="utf-8")
     assert k.ima_nacrt(job) is True
+
+
+def test_commands_tekst(lib):
+    s, root = lib
+    _venv(root)
+    _venv(root, ".venv-tekst", basic_pitch=False)
+    q = resolve(s, f"batch2:{QUEEN}")
+    (q.dir / "akordi.txt").write_text("[Strofa]\nprvi red\n", encoding="utf-8")
+    _stems(q)
+    (q.work_dir / "stems_model" / "vocals.wav").write_text("")
+    assert [n for n, _ in commands_for("tekst", q, root)] == ["rijeci", "priprema"]
+    j = JobQueue(root, commands=lambda kind, ref, r, **kw: []).submit("tekst", q)
+    assert j.kind == "tekst"
+
+
+def test_commands_tekst_odbija_akorde(lib):
+    s, root = lib
+    q = resolve(s, f"batch2:{QUEEN}")
+    (q.dir / "akordi.txt").write_text("[Strofa]\nAm   C\nprvi red\n", encoding="utf-8")
+    with pytest.raises(ValueError):
+        commands_for("tekst", q, root)
