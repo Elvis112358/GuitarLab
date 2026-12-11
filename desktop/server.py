@@ -22,7 +22,7 @@ from desktop.player import SERVED_STEMS, dodaci, player_data
 from desktop import prijedlozi, zajednica
 from desktop.potvrdjene import pending, publish_confirmed
 from desktop.review import make_router
-from desktop.runtime import NeedModels, Runtime, detect
+from desktop.runtime import NeedModels, Runtime, data_dir, detect
 from desktop.settings import Settings
 from desktop.sistem import Sistem, SistemError
 from desktop.trajanja import Brzine, duzina_pjesme
@@ -69,7 +69,7 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
     if jobs is None:
         from desktop.jobs import make_commands
         jobs = JobQueue(ROOT, commands=make_commands(rt), path_dirs=rt.path_dirs,
-                        brzine=None if rt.korisnik else Brzine(rt.data / "trajanja.json"))
+                        brzine=None if rt.korisnik else Brzine(data_dir() / "trajanja.json"))  # admin rt.data je repo
     sistem = Sistem(rt, jobs)
     oblak = oblak or Oblak(rt.server_url, rt.data / "nalog.json")
 
@@ -310,7 +310,7 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
 
         @app.get("/api/analiza/nivoi")
         def nivoi(song_id: str | None = Query(None, alias="song")):
-            brzine = jobs.brzine or Brzine(rt.data / "trajanja.json")
+            brzine = jobs.brzine or Brzine(data_dir() / "trajanja.json")
             trajanje = duzina_pjesme(song(song_id)) if song_id else 240.0
             return {"trajanje_s": trajanje, "zadano": ZADANI_NIVO,
                     "nivoi": [{"id": n, "procjena_s": brzine.procjena(nivo_koraci[n], trajanje)} for n in NIVOI]}

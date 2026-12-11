@@ -2,14 +2,16 @@
   import { href } from "../lib/router";
   import * as api from "../lib/api";
   import type { Nivo, SongState } from "../lib/types";
-  import { activeJob, keyName } from "../lib/library/view";
+  import { activeJob, gotovoRed, keyName } from "../lib/library/view";
   import { NIVOI, oko } from "../lib/library/nivoi";
   import JobSteps from "./JobSteps.svelte";
   import { isUser } from "../lib/info.svelte";
 
-  let { song, onjob, oncancel, nivo = "srednja" }: {
-    song: SongState; onjob: (vrsta: "razdvajanje" | "analiza", nivo?: Nivo) => void; oncancel: (jobId: string) => void;
+  type Vrsta = "razdvajanje" | "analiza" | "vokali" | "klavir" | "gitare";
+  let { song, onjob, oncancel, nivo = "srednja", sklonjen = true, onsakrij = () => {} }: {
+    song: SongState; onjob: (vrsta: Vrsta, nivo?: Nivo) => void; oncancel: (jobId: string) => void;
     nivo?: Nivo; // zapamćeni nivo iz biblioteke (admin)
+    sklonjen?: boolean; onsakrij?: () => void; // red „Analizirano za…“ je sklonjen („U redu“), samo u memoriji
   } = $props();
   let menu = $state(false);
   let procjene: Partial<Record<Nivo, number | null>> = $state({});
@@ -32,6 +34,12 @@
     song.guitar_share !== null ? `gitara ${Math.round(song.guitar_share * 100)} %` : "",
     song.guitar_model ?? ""].filter(Boolean).join(" · "));
   const showJob = $derived(!!song.posao && (busy || song.posao.state === "greska"));
+  const done = $derived(song.posao?.state === "gotovo" && song.posao.kind === "analiza" && !sklonjen && !isUser() ? song.posao : null);
+  const doneInfo = $derived([song.key ? keyName(song.key) : "", song.tempo ? `${song.tempo} BPM` : ""].filter(Boolean).join(", "));
+  function retry() {
+    const j = song.posao!;
+    onjob(j.kind as Vrsta, j.kind === "analiza" ? j.nivo ?? undefined : undefined);
+  }
 </script>
 
 <article class:busy>
@@ -83,7 +91,18 @@
     {/if}
   </div>
   {#if showJob && song.posao}
-    <JobSteps job={song.posao} oncancel={() => oncancel(song.posao!.id)} />
+    <JobSteps job={song.posao} oncancel={() => oncancel(song.posao!.id)}
+      onretry={["razdvajanje", "analiza", "vokali", "klavir", "gitare"].includes(song.posao.kind) ? retry : undefined} />
+  {:else if done}
+    <div class="done">
+      <p><span class="icon ok" aria-hidden="true">check_circle</span>{gotovoRed(done)}{doneInfo ? ` ${doneInfo}.` : ""}</p>
+      <div class="dodaci">
+        {#if song.dodaci?.vokali}<button class="btn" type="button" onclick={() => onjob("vokali")}><span class="icon" aria-hidden="true">add</span>Glavni vokal</button>{/if}
+        {#if song.dodaci?.klavir}<button class="btn" type="button" onclick={() => onjob("klavir")}><span class="icon" aria-hidden="true">add</span>Klavir (SW)</button>{/if}
+        {#if song.dodaci?.gitare}<button class="btn" type="button" onclick={() => onjob("gitare")}><span class="icon" aria-hidden="true">add</span>Note gitara</button>{/if}
+        <button class="btn ghost" type="button" onclick={onsakrij}>U redu</button>
+      </div>
+    </div>
   {/if}
 </article>
 
@@ -101,6 +120,14 @@
   .chip .icon { font-size: 16px; }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; }
   .actions .btn.pri { background: var(--text); border-color: var(--text); }
+  .done { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px;
+    padding-top: 14px; border-top: 1px solid var(--line); }
+  .done p { margin: 0; display: flex; align-items: center; gap: 8px; }
+  .done .icon.ok { font-size: 20px; color: var(--accent); }
+  .dodaci { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .dodaci .btn { gap: 6px; }
+  .dodaci .btn .icon { font-size: 18px; }
+  .btn.ghost { border-color: transparent; color: var(--muted); }
   .split { position: relative; display: inline-flex; }
   .split .main { border-radius: 8px 0 0 8px; gap: 6px; }
   .split .arrow { border-radius: 0 8px 8px 0; border-left: 0; width: 40px; padding: 0; justify-content: center; }

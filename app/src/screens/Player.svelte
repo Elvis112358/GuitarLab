@@ -156,8 +156,9 @@
   const STARTED: Record<string, string> = {
     razdvajanje: "Razdvajanje traka je pokrenuto.", analiza: "Analiza je pokrenuta.",
     vokali: "Izdvajanje glavnog i pratećeg vokala je pokrenuto.", klavir: "Izdvajanje klavira (SW) je pokrenuto.",
+    gitare: "Note gitara se računaju.",
   };
-  async function job(vrsta: "razdvajanje" | "analiza" | "vokali" | "klavir") {
+  async function job(vrsta: "razdvajanje" | "analiza" | "vokali" | "klavir" | "gitare") {
     try {
       await api.startJob(id, vrsta);
       notice = `${STARTED[vrsta]} Napredak se vidi u biblioteci.`;
@@ -225,10 +226,11 @@
       {#if tracks.length && mix}
         <div class="trake">
           <Mixer id={data.id} {tracks} bind:mix onchange={(g) => tr.setGains(g)} names={guitarNames.names} colors={guitarNames.colors} />
-          {#if data.dodaci?.vokali || data.dodaci?.klavir}
+          {#if data.dodaci?.vokali || data.dodaci?.klavir || data.dodaci?.gitare}
             <div class="dodaci" aria-label="Dodatne trake">
               {#if data.dodaci.vokali}<button class="btn" type="button" onclick={() => job("vokali")} title="Karaoke model, traje oko 7× dužine pjesme">Dodaj glavni i prateći vokal</button>{/if}
               {#if data.dodaci.klavir}<button class="btn" type="button" onclick={() => job("klavir")} title="BS-RoFormer SW, traje oko 8× dužine pjesme">Izdvoji klavir (SW)</button>{/if}
+              {#if data.dodaci.gitare}<button class="btn" type="button" onclick={() => job("gitare")} title="basic-pitch na gitarskoj traci, nekoliko minuta">Dodaj note gitara</button>{/if}
             </div>
           {/if}
         </div>

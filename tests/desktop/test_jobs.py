@@ -663,3 +663,17 @@ def test_dodaci_gitare(lib):
     assert dodaci(st, None, ref.work_dir) == {"vokali": False, "klavir": False, "gitare": False}
     with make_client(s, dist=root / "nema") as c:
         assert all("dodaci" in x for x in c.get("/api/songs").json()["songs"])
+
+
+def test_admin_brzine_u_folderu_podataka(lib, monkeypatch, tmp_path):
+    """Admin rt.data je repo: izmjerene brzine idu u folder podataka (GUITARLAB_DATA), ne u korijen repoa."""
+    from desktop.server import create_app
+    from engine.config import AnalysisConfig
+
+    s, root = lib
+    monkeypatch.setenv("GUITARLAB_DATA", str(tmp_path / "podaci"))
+    app = create_app(s, AnalysisConfig(), 47800, root / "nema")
+    try:
+        assert app.state.jobs.brzine.path == tmp_path / "podaci" / "trajanja.json"
+    finally:
+        app.state.jobs.shutdown()

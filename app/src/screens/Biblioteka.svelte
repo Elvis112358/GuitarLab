@@ -27,6 +27,14 @@
     procjeneUcitane = true;
     api.nivoi().then((d) => { for (const n of d.nivoi) procjene[n.id] = n.procjena_s; }).catch(() => {});
   });
+  // „U redu“ na redu „Analizirano za…“: id-evi sklonjenih poslova, samo dok je program otvoren
+  let sklonjeni = $state(new Set<string>());
+  let zatecen: Set<string> | null = null; // poslovi gotovi već pri prvom učitavanju se ne prikazuju kao novi
+  $effect(() => {
+    if (zatecen || !loaded) return;
+    zatecen = new Set(songs.flatMap((s) => (s.posao && s.posao.state !== "ceka" && s.posao.state !== "radi" ? [s.posao.id] : [])));
+    sklonjeni = new Set(zatecen);
+  });
   function setNivo(n: Nivo) {
     nivo = n;
     saveNivo(localStorage, n);
@@ -90,7 +98,9 @@
   <section aria-label={g.name}>
     <h2 class="label">{g.name} <span>{g.songs.length}</span></h2>
     {#each g.songs as s (s.id)}
-      <SongCard song={s} {nivo} onjob={(v, n) => act(() => api.startJob(s.id, v, n))} oncancel={(id) => act(() => api.cancelJob(id))} />
+      <SongCard song={s} {nivo} onjob={(v, n) => act(() => api.startJob(s.id, v, n))} oncancel={(id) => act(() => api.cancelJob(id))}
+        sklonjen={!s.posao || sklonjeni.has(s.posao.id)}
+        onsakrij={() => { if (s.posao) sklonjeni = new Set([...sklonjeni, s.posao.id]); }} />
     {/each}
   </section>
 {:else}
