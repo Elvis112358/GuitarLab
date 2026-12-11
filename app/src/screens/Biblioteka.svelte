@@ -98,7 +98,7 @@
   <section aria-label={g.name}>
     <h2 class="label">{g.name} <span>{g.songs.length}</span></h2>
     {#each g.songs as s (s.id)}
-      <SongCard song={s} {nivo} onjob={(v, n) => act(() => api.startJob(s.id, v, n))} oncancel={(id) => act(() => api.cancelJob(id))}
+      <SongCard song={s} {nivo} onjob={(v, n) => act(() => api.startJob(s.id, v, n))} oncancel={(id) => act(() => api.cancelJob(id))} ontekst={() => act(async () => {})}
         sklonjen={!s.posao || sklonjeni.has(s.posao.id)}
         onsakrij={() => { if (s.posao) sklonjeni = new Set([...sklonjeni, s.posao.id]); }} />
     {/each}

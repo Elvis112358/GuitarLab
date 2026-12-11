@@ -41,7 +41,10 @@ export const FAZE: Record<string, { naziv: string; opis: string }> = {
   tekst: { naziv: "Tekst uz pjesmu", opis: "Slušam glavni vokal i tražim kad počinje svaka riječ teksta." },
 };
 
-const fazaNaziv = (id: string) => FAZE[id]?.naziv ?? COMMAND[id] ?? id;
+// Posao „Dodaj tekst“ (spec 2026-12-11-dodaj-tekst): isti koraci kao priprema, ali korisniku znače ovo
+const TEKST_FAZE: Record<string, string> = { rijeci: "Vremena riječi", priprema: "Akordi iznad riječi" };
+const fazaNaziv = (id: string, kind?: string) =>
+  (kind === "tekst" ? TEKST_FAZE[id] : undefined) ?? FAZE[id]?.naziv ?? COMMAND[id] ?? id;
 
 export interface FazeView {
   faze: { id: string; naziv: string; stanje: Faza["stanje"]; fill: number; puls: boolean }[];
@@ -73,12 +76,12 @@ export function fazeView(j: Job, now: number): FazeView {
     } else if (p.stanje === "ceka") {
       preostalo = p.procjena_s === null || preostalo === null ? null : preostalo + p.procjena_s;
     }
-    return { id: p.id, naziv: fazaNaziv(p.id), stanje: p.stanje, fill, puls };
+    return { id: p.id, naziv: fazaNaziv(p.id, j.kind), stanje: p.stanje, fill, puls };
   });
   const cur = j.phases.find((p) => p.stanje === "radi");
   return {
     faze,
-    tekuca: cur ? { naziv: fazaNaziv(cur.id), pod, opis: FAZE[cur.id]?.opis ?? "" } : null,
+    tekuca: cur ? { naziv: fazaNaziv(cur.id, j.kind), pod, opis: FAZE[cur.id]?.opis ?? "" } : null,
     ostalo: preostalo === null ? "" : `još oko ${oko(preostalo)}`,
   };
 }

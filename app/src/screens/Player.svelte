@@ -22,6 +22,7 @@
   import Tab from "../components/Tab.svelte";
   import Fokus from "../components/Fokus.svelte";
   import AnalizaIzbor from "../components/AnalizaIzbor.svelte";
+  import DodajTekst from "../components/DodajTekst.svelte";
   import { lokativ, mozeUrediti, porukaPreuzeto } from "../lib/player/analize";
   import type { Nivo } from "../lib/types";
   import { downbeatPhase } from "../lib/player/beats";
@@ -35,6 +36,7 @@
   let error = $state("");
   let loading = $state("");
   let notice = $state("");
+  let tekstOpen = $state(false); // prozor „Dodaj tekst“
   let zauzeta = $state(false); // posao na pjesmi čeka ili radi: aktivna analiza se ne mijenja
   let ready = $state(false);
   let playing = $state(false);
@@ -201,6 +203,11 @@
 
 <svelte:window onkeydown={onkey} />
 
+{#if data?.dodaci?.tekst}
+  <DodajTekst id={data.id} open={tekstOpen} onclose={() => (tekstOpen = false)}
+    onstarted={() => { tekstOpen = false; zauzeta = true; notice = "Tekst se poravnava s vokalom. Napredak se vidi u biblioteci."; }} />
+{/if}
+
 {#if error}
   <p class="error" role="alert">{error}</p>
   <a class="btn" href="#/">Nazad u biblioteku</a>
@@ -254,8 +261,10 @@
       {#if tracks.length && mix}
         <div class="trake">
           <Mixer id={data.id} {tracks} bind:mix onchange={(g) => tr.setGains(g)} names={guitarNames.names} colors={guitarNames.colors} />
-          {#if data.dodaci?.vokali || data.dodaci?.klavir || data.dodaci?.gitare || data.dodaci?.becruily}
+          {#if data.dodaci?.vokali || data.dodaci?.klavir || data.dodaci?.gitare || data.dodaci?.becruily || data.dodaci?.tekst}
             <div class="dodaci" aria-label="Dodatne trake">
+              {#if data.dodaci.tekst && !zauzeta}<button class="btn" type="button" onclick={() => (tekstOpen = true)}
+                title="Zalijepi tekst: program nađe kad se pjeva svaka riječ i stavi akorde iznad riječi"><span class="icon" aria-hidden="true">lyrics</span>Dodaj tekst</button>{/if}
               {#if data.dodaci.vokali}<button class="btn" type="button" onclick={() => job("vokali")} title="Karaoke model, traje oko 7× dužine pjesme">Dodaj glavni i prateći vokal</button>{/if}
               {#if data.dodaci.klavir}<button class="btn" type="button" onclick={() => job("klavir")} title="BS-RoFormer SW, traje oko 8× dužine pjesme">Izdvoji klavir (SW)</button>{/if}
               {#if data.dodaci.gitare}<button class="btn" type="button" onclick={() => job("gitare")} title="basic-pitch na gitarskoj traci, nekoliko minuta">Dodaj note gitara</button>{/if}

@@ -5,11 +5,13 @@
   import { activeJob, gotovoRed, keyName } from "../lib/library/view";
   import { NIVOI, oko } from "../lib/library/nivoi";
   import JobSteps from "./JobSteps.svelte";
+  import DodajTekst from "./DodajTekst.svelte";
   import { isUser } from "../lib/info.svelte";
 
   type Vrsta = "razdvajanje" | "analiza" | "vokali" | "klavir" | "gitare" | "becruily";
-  let { song, onjob, oncancel, nivo = "srednja", sklonjen = true, onsakrij = () => {} }: {
+  let { song, onjob, oncancel, nivo = "srednja", sklonjen = true, onsakrij = () => {}, ontekst = () => {} }: {
     song: SongState; onjob: (vrsta: Vrsta, nivo?: Nivo) => void; oncancel: (jobId: string) => void;
+    ontekst?: () => void; // „Dodaj tekst“ pokrenuo posao: biblioteka osvježi kartice
     nivo?: Nivo; // zapamćeni nivo iz biblioteke (admin)
     sklonjen?: boolean; onsakrij?: () => void; // red „Analizirano za…“ je sklonjen („U redu“), samo u memoriji
   } = $props();
@@ -30,6 +32,7 @@
     onjob("analiza", n); // izbor iz menija ne mijenja zapamćeni nivo
   }
   const busy = $derived(activeJob(song));
+  let tekstOpen = $state(false);
   const stemsLabel = $derived(["Trake",
     song.guitar_share !== null ? `gitara ${Math.round(song.guitar_share * 100)} %` : "",
     song.guitar_model ?? ""].filter(Boolean).join(" · "));
@@ -64,7 +67,8 @@
   <div class="actions">
     <a class="btn pri" href={href({ name: "player", id: song.id })}>Vježbaj</a>
     {#if song.akordi !== "nema" && !isUser()}<a class="btn" href={href({ name: "editor", id: song.id })}>Uredi akorde</a>
-    {:else if !isUser()}<a class="btn" href={href({ name: "editor", id: song.id })}>Zalijepi tekst</a>{/if}
+    {:else if !isUser()}<button class="btn" type="button" disabled={busy} onclick={() => (tekstOpen = true)}>
+      <span class="icon" aria-hidden="true">lyrics</span>Dodaj tekst</button>{/if}
     {#if !busy && song.trake === "nema"}<button class="btn" type="button" onclick={() => onjob("razdvajanje")}>Razdvoji trake</button>{/if}
     {#if !busy && !song.key}
       {#if isUser()}<button class="btn" type="button" onclick={() => onjob("analiza")}>Analiziraj</button>
@@ -106,6 +110,9 @@
     </div>
   {/if}
 </article>
+{#if song.akordi === "nema" && !isUser()}
+  <DodajTekst id={song.id} open={tekstOpen} onclose={() => (tekstOpen = false)} onstarted={() => { tekstOpen = false; ontekst(); }} />
+{/if}
 
 <style>
   article { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 28px; padding: 18px 20px; border-radius: 12px; background: var(--panel); }

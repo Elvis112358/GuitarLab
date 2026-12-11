@@ -6,6 +6,7 @@
   import { currentLine, currentWord, followTop, lineLabel, playingChord, seekTarget, timedLines, windowSize,
     type TimedLine, type WindowMode } from "../lib/player/lyrics";
   import Tip from "./Tip.svelte";
+  import { href } from "../lib/router";
 
   let { data, time, mode, onseek, notice = null, onnoticeclose, onfix }: { data: PlayerData; time: number; mode: WindowMode;
     onseek: (t: number) => void; notice?: WordsNotice | null; onnoticeclose?: () => void;
@@ -98,6 +99,14 @@
         <span class="icon" aria-hidden="true">{noticeIcon(notice)}</span>
         <p>{noticeText(notice)}</p>
         <button type="button" class="btn ok" onclick={() => onnoticeclose?.()}>U redu</button>
+      </div>
+    {/if}
+    {#if data.chords_source === "prijedlog"}
+      <!-- tekst iz pripreme, prije pregleda (spec 2026-12-11-dodaj-tekst); nestaje kad se nacrt spremi -->
+      <div class="notice" role="status">
+        <span class="icon" aria-hidden="true">info</span>
+        <p>Tekst i akordi iznad riječi su prijedlog programa, još ih nisi pregledao.</p>
+        <a class="btn ok" href={href({ name: "editor", id: data.id })}>Pregledaj u editoru</a>
       </div>
     {/if}
   {/if}

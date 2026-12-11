@@ -116,3 +116,11 @@ describe("fazeView", () => {
     expect(gotovoRed(j)).toBe("Analizirano za 12:40.");
   });
 });
+
+test("faze posla Dodaj tekst", () => {
+  const v = fazeView(job({ kind: "tekst", command: "rijeci", step: "rijeci", korak_pocetak: 1000,
+    phases: [faza("rijeci", "radi", 60), faza("priprema", "ceka", 10)] }), 1010);
+  expect(v.faze.map((f) => f.naziv)).toEqual(["Vremena riječi", "Akordi iznad riječi"]);
+  expect(fazeView(job({ kind: "priprema", command: "priprema", phases: [faza("priprema", "radi", 10)] }), 1010).faze[0].naziv)
+    .toBe("Priprema pregleda");
+});
