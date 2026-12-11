@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -20,15 +21,23 @@ from desktop.child import PARENT_ENV
 from desktop.envs import kill_tree, popen_kwargs, venv_python, watched
 from desktop.library import MARKER, STEMS, SongRef, stems_ready
 from desktop.runtime import NeedModels, Runtime
+from desktop.trajanja import Brzine, duzina_pjesme
 from tools.poravnaj_tekst import STEM_DIRS
 
-KINDS = ("razdvajanje", "analiza", "priprema", "vokali", "klavir", "rijeci")  # vokali, klavir, rijeci: samo admin
+KINDS = ("razdvajanje", "analiza", "priprema", "vokali", "klavir", "rijeci", "gitare")  # vokali, klavir, rijeci, gitare: admin
 SYSTEM_KINDS = ("modeli", "program")  # preuzimanja korisničke verzije, nisu vezana za pjesmu
 # modeli u teškoj traci: ne mijenjaju se dok razdvajanje ili analiza koriste stare fajlove
 LANE = {"razdvajanje": "teski", "analiza": "teski", "vokali": "teski", "klavir": "teski", "priprema": "laki", "rijeci": "teski",
+        "gitare": "teski",
         "modeli": "teski", "program": "laki"}
 # korak koji smije pasti: greška ide u log, a posao nastavlja (stereo i note gitare su dodatak, akordi su glavni)
 OPTIONAL_STEPS = {"stereo", "gitara"}
+# nivoi analize (admin, spec 2026-12-11-nivoi-analize): sastav je fiksan, nivo se pretvara u korake ovdje
+NIVOI = ("brza", "srednja", "duboka")
+ZADANI_NIVO = "srednja"
+# korak posla analize → faza na kartici pjesme
+FAZA = {"razdvajanje": "razdvajanje", "karaoke": "vokali", "klavir_sw": "klavir", "stereo": "gitare", "gitara": "gitare",
+        "akordi": "akordi", "rijeci": "tekst", "priprema": "tekst", "trake": "tekst"}
 log = logging.getLogger(__name__)
 
 
@@ -50,7 +59,8 @@ def _guitar(py: str, ref: SongRef, extra: tuple[str, ...] = ()) -> list[tuple[st
                         "--work", str(src.work), *extra, "--progress"])]
 
 
-def commands_for(kind: str, ref: SongRef, root: Path) -> list[tuple[str, list[str]]]:
+def commands_for(kind: str, ref: SongRef, root: Path, nivo: str | None = None) -> list[tuple[str, list[str]]]:
+    """nivo važi samo za „analiza“ (None = zadani nivo); ostale vrste ga ignorišu."""
     src = ref.source
     if kind == "rijeci":  # Poravnaj s vokalom iz pogleda Uz pjesmu (tekst.txt), uvijek iznova
         return [("rijeci", [str(venv_python(root, ".venv-tekst")), "-m", "tools.poravnaj_tekst", ref.folder,
@@ -63,12 +73,9 @@ def commands_for(kind: str, ref: SongRef, root: Path) -> list[tuple[str, list[st
     if kind == "razdvajanje":
         return [split]
     if kind == "analiza":
-        chords = ("akordi", [sys.executable, "-m", "engine", "analyze-stems", str(ref.work_dir / STEMS)])
-        guitar = _guitar(split[1][0], ref)
-        # admin: stereo gitare (lijevo, desno) prije nota, samo kad se note gitare računaju; korisnik ga nema
-        stereo = [("stereo", [sys.executable, "-m", "tools.gitare_stereo", ref.folder, "--training", str(src.training),
-                              "--work", str(src.work), "--progress"])] if guitar else []
-        return ([] if stems_ready(ref.work_dir) else [split]) + stereo + guitar + [chords]
+        return _analiza(ref, root, split, ZADANI_NIVO if nivo is None else nivo)
+    if kind == "gitare":  # dugme „Dodaj note gitara“ u playeru
+        return _gitare(ref, split[1][0]) + [_chords(ref)]
     if kind in ("vokali", "klavir"):
         step = {"vokali": "karaoke", "klavir": "klavir"}[kind]
         extra = ("karaoke" if kind == "vokali" else "klavir_sw",
@@ -79,6 +86,75 @@ def commands_for(kind: str, ref: SongRef, root: Path) -> list[tuple[str, list[st
     raise ValueError(f"Nepoznata vrsta posla: {kind}")
 
 
+def _chords(ref: SongRef) -> tuple[str, list[str]]:
+    """Akordi, tempo i tonalitet (admin): engine javlja pod-korake za karticu pjesme."""
+    return ("akordi", [sys.executable, "-m", "engine", "analyze-stems", str(ref.work_dir / STEMS), "--progress"])
+
+
+def _gitare(ref: SongRef, py: str) -> list[tuple[str, list[str]]]:
+    """Admin: stereo gitare (lijevo, desno) prije nota, samo kad se note gitare računaju; korisnik ga nema."""
+    src = ref.source
+    guitar = _guitar(py, ref)
+    stereo = [("stereo", [sys.executable, "-m", "tools.gitare_stereo", ref.folder, "--training", str(src.training),
+                          "--work", str(src.work), "--progress"])] if guitar else []
+    return stereo + guitar
+
+
+def _have_models(root: Path, *names: str) -> bool:
+    d = Path(root) / ".venv-sep" / "models"  # isti folder kao dugmad za dodatke u playeru
+    return all((d / n).is_file() for n in names)
+
+
+def _stems_info(ref: SongRef) -> dict | None:
+    if not stems_ready(ref.work_dir):
+        return None
+    try:
+        info = json.loads((ref.work_dir / STEMS / "info.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return info if isinstance(info, dict) else {}
+
+
+def _analiza(ref: SongRef, root: Path, split: tuple[str, list[str]], nivo: str) -> list[tuple[str, list[str]]]:
+    """Koraci analize po nivou: brza (trake bez becruilyja, akordi), srednja (+ note gitara), duboka (sve)."""
+    from tools import razdvoji
+
+    if nivo not in NIVOI:
+        raise ValueError(f"Nepoznat nivo analize: {nivo}")
+    deep = nivo == "duboka"
+    info = _stems_info(ref)
+    becruily = _have_models(root, razdvoji.GUITAR_CKPT, razdvoji.GUITAR_YAML)
+    # gotove trake se ne razdvajaju ponovo, osim kad bi Duboka sad dobila becruily gitaru
+    resplit = info is None or (deep and becruily and info.get("guitar_model") != "becruily"
+                               and (info.get("guitar_share") or 0) >= razdvoji.GUITAR_MAIN)
+    steps = []
+    base = split[1][:-1]  # bez --progress
+    if resplit:
+        steps.append(("razdvajanje", base + ([] if deep else ["--bez-becruily"]) + ["--progress"]))
+    if deep:
+        done = info or {}
+        if _have_models(root, razdvoji.KARAOKE_CKPT, razdvoji.KARAOKE_YAML) and (resplit or not done.get("vokali")):
+            steps.append(("karaoke", base + ["--samo", "karaoke", "--progress"]))
+        if _have_models(root, razdvoji.SW_CKPT, razdvoji.SW_YAML) and (resplit or done.get("klavir") != "sw"):
+            steps.append(("klavir_sw", base + ["--samo", "klavir", "--progress"]))
+    if nivo != "brza":
+        steps += _gitare(ref, split[1][0])
+    steps.append(_chords(ref))
+    if deep and lyrics_only_chart(ref.dir / "akordi.txt"):
+        steps += _tekst_steps(ref, root)
+    return steps
+
+
+def _tekst_steps(ref: SongRef, root: Path) -> list[tuple[str, list[str]]]:
+    """Vremena riječi (Whisper) pa priprema pregleda: nacrt sa samo tekstom dobija akorde iznad riječi (faza 11A)."""
+    src = ref.source
+    words = ("rijeci", [str(venv_python(root, ".venv-tekst")), "-m", "tools.poravnaj_tekst", ref.folder,
+                        "--training", str(src.training), "--work", str(src.work), "--progress"])
+    prep = ("priprema", [sys.executable, "-m", "desktop.priprema", ref.folder, "--training", str(src.training),
+                         "--work", str(src.work), "--gt", str(src.gt)])
+    return [words, prep]
+
+
 def _priprema(ref: SongRef, root: Path) -> list[tuple[str, list[str]]]:
     """Pripremi pregled: poravnanje akordi.txt sa snimkom; nacrt sa samo tekstom prvo dobija vremena riječi."""
     src = ref.source
@@ -87,8 +163,7 @@ def _priprema(ref: SongRef, root: Path) -> list[tuple[str, list[str]]]:
     steps = [("priprema", prep)]
     if not lyrics_only_chart(ref.dir / "akordi.txt"):
         return steps
-    words = ("rijeci", [str(venv_python(root, ".venv-tekst")), "-m", "tools.poravnaj_tekst", ref.folder,
-                        "--training", str(src.training), "--work", str(src.work), "--progress"])
+    words = _tekst_steps(ref, root)[0]
     if not any((ref.work_dir / d / "vocals.wav").is_file() for d in STEM_DIRS):
         steps.insert(0, ("trake", prep + ["--trake"]))
         return [steps[0], words, steps[1]]
@@ -108,8 +183,8 @@ def make_commands(rt: Runtime):
     if not rt.korisnik:
         return commands_for
 
-    def commands(kind: str, ref: SongRef, root: Path) -> list[tuple[str, list[str]]]:
-        from desktop.modeli import engine_config
+    def commands(kind: str, ref: SongRef, root: Path, nivo: str | None = None) -> list[tuple[str, list[str]]]:
+        from desktop.modeli import engine_config  # nivo: korisnička verzija ga nema, analiza je uvijek ista
 
         src = ref.source
         py = str(rt.sep_python())
@@ -160,6 +235,11 @@ class Job:
     error: str | None = None
     proc: subprocess.Popen | None = field(default=None, repr=False)
     cancelled: bool = False
+    nivo: str | None = None
+    phases: list[dict] = field(default_factory=list)
+    pocetak: float = field(default_factory=time.time)
+    korak_pocetak: float | None = None
+    pjesma_s: float | None = None
 
     @property
     def lane(self) -> str:
@@ -172,12 +252,39 @@ class Job:
     def to_dict(self) -> dict:
         return {"id": self.id, "song_id": self.song_id, "kind": self.kind, "lane": self.lane, "steps": self.steps,
                 "state": self.state, "command": self.command, "step": self.step, "progress": self.progress,
-                "error": self.error}
+                "error": self.error, "nivo": self.nivo, "phases": self.phases, "pocetak": self.pocetak,
+                "korak_pocetak": self.korak_pocetak}
+
+
+def phases_of(kind: str, steps: list[str]) -> list[dict]:
+    """Faze posla: za analizu uzastopni koraci iste faze (FAZA) u jednu; za ostale vrste jedna faza po koraku."""
+    out: list[dict] = []
+    for name in steps:
+        pid = FAZA.get(name, name) if kind == "analiza" else name
+        if kind == "analiza" and out and out[-1]["id"] == pid:
+            out[-1]["koraci"].append(name)
+        else:
+            out.append({"id": pid, "koraci": [name], "procjena_s": None, "trajanje_s": None, "stanje": "ceka"})
+    return out
+
+
+def speed_key(step: str, work_dir: Path) -> str:
+    """Ključ brzine koraka: razdvajanje s becruilyjem traje oko četiri puta duže pa ima svoju brzinu."""
+    if step == "razdvajanje":
+        try:
+            info = json.loads((Path(work_dir) / STEMS / "info.json").read_text(encoding="utf-8"))
+            if info.get("guitar_model") == "becruily":
+                return "razdvajanje_becruily"
+        except (OSError, ValueError, AttributeError):
+            pass
+    return step
 
 
 class JobQueue:
-    def __init__(self, root: Path, commands=commands_for, popen=subprocess.Popen, path_dirs=()):
+    def __init__(self, root: Path, commands=commands_for, popen=subprocess.Popen, path_dirs=(),
+                 brzine: Brzine | None = None, duzina=duzina_pjesme):
         self.root, self.commands, self.popen = Path(root), commands, popen
+        self.brzine, self.duzina = brzine, duzina  # izmjerene brzine koraka i dužina pjesme za procjene
         self.path_dirs = tuple(str(p) for p in path_dirs)  # npr. ffmpeg iz instalacije
         self.jobs: list[Job] = []
         self.waiting = {lane: deque() for lane in ("teski", "laki")}
@@ -187,18 +294,30 @@ class JobQueue:
         for w in self.workers:
             w.start()
 
-    def submit(self, kind: str, ref: SongRef) -> Job:
+    def submit(self, kind: str, ref: SongRef, nivo: str | None = None) -> Job:
         if kind not in KINDS:
             raise ValueError(f"Nepoznata vrsta posla: {kind}")
+        nivo = nivo if kind == "analiza" else None
         with self.cond:
             for j in self.jobs:
                 if j.song_id == ref.id and j.kind == kind and j.state in ("ceka", "radi"):
                     return j
-            job = Job(ref.id, kind, self.commands(kind, ref, self.root), ref.work_dir)
+            cmds = self.commands(kind, ref, self.root) if nivo is None else self.commands(kind, ref, self.root, nivo=nivo)
+            job = Job(ref.id, kind, cmds, ref.work_dir, nivo=nivo)
+            self._estimate(job, ref)
             self.jobs.append(job)
             self.waiting[job.lane].append(job)
             self.cond.notify_all()
             return job
+
+    def _estimate(self, job: Job, ref: SongRef) -> None:
+        job.phases = phases_of(job.kind, job.steps)
+        if self.brzine is None:
+            return
+        job.pjesma_s = self.duzina(ref)
+        for ph in job.phases:
+            keys = ["razdvajanje_becruily" if k == "razdvajanje" and job.nivo == "duboka" else k for k in ph["koraci"]]
+            ph["procjena_s"] = self.brzine.procjena(keys, job.pjesma_s)
 
     def submit_system(self, kind: str, commands: list[tuple[str, list[str]]], work_dir: Path) -> Job:
         """Posao programa (preuzimanje modela ili nove verzije); ID „sistem:<vrsta>“, jedan u isto vrijeme."""
@@ -210,6 +329,7 @@ class JobQueue:
                 if j.song_id == key and j.state in ("ceka", "radi"):
                     return j
             job = Job(key, kind, commands, Path(work_dir))
+            job.phases = phases_of(kind, job.steps)
             self.jobs.append(job)
             self.waiting[job.lane].append(job)
             self.cond.notify_all()
@@ -274,8 +394,13 @@ class JobQueue:
         env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"}
         if self.path_dirs:
             env["PATH"] = os.pathsep.join([*self.path_dirs, env.get("PATH", "")])
-        for name, argv in job.commands:
+        phase_of = [ph for ph in job.phases for _ in ph["koraci"]]
+        for i, (name, argv) in enumerate(job.commands):
             job.command, job.step, job.progress = name, name, 0.0
+            ph = phase_of[i] if i < len(phase_of) else None
+            if ph is not None:
+                ph["stanje"] = "radi"
+            job.korak_pocetak, t0 = time.time(), time.monotonic()
             err: list[str] = []
             with self.cond:
                 if job.cancelled:
@@ -292,23 +417,40 @@ class JobQueue:
             reader.join(timeout=5)
             if job.cancelled:
                 break
+            elapsed = time.monotonic() - t0
             if code != 0 and name in OPTIONAL_STEPS:
                 lines = [ln.strip() for ln in err if ln.strip()]
                 log.warning("Korak %s nije uspio (%s): %s", name, code, lines[-1] if lines else "bez poruke")
+                self._step_done(job, ph, name, elapsed, record=False)
                 continue
             if code != 0:
                 lines = [ln.strip() for ln in err if ln.strip()]
                 job.error = lines[-1] if lines else f"Izlazni kod {code}"
+                if ph is not None:
+                    ph["stanje"] = "greska"
                 job.state = "greska"
                 job.proc = None
                 cleanup_unfinished(job.work_dir)
                 return
+            self._step_done(job, ph, name, elapsed, record=True)
         job.proc = None
         if job.cancelled:
             cleanup_unfinished(job.work_dir)
             job.state = "otkazano"
         else:
             job.state, job.progress = "gotovo", 1.0
+
+    def _step_done(self, job: Job, ph: dict | None, name: str, elapsed: float, record: bool) -> None:
+        """Uspješan (ili preskočen opcioni) korak: trajanje faze i, samo za uspješan, izmjerena brzina."""
+        if ph is not None:
+            ph["trajanje_s"] = round((ph["trajanje_s"] or 0) + elapsed, 1)
+            if name == ph["koraci"][-1]:
+                ph["stanje"] = "gotovo"
+        if record and self.brzine is not None and job.pjesma_s:
+            try:
+                self.brzine.zabiljezi(speed_key(name, job.work_dir), elapsed, job.pjesma_s)
+            except OSError as e:  # procjena nije vrijedna rušenja posla
+                log.warning("Brzina koraka %s nije zapisana: %s", name, e)
 
     @staticmethod
     def _progress(job: Job, line: str) -> None:

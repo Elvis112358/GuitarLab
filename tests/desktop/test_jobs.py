@@ -404,3 +404,191 @@ def test_commands_priprema_ne_treba_venv_sep(lib):
     q = resolve(s, f"batch2:{QUEEN}")
     (n, cmd), = commands_for("priprema", q, root)
     assert n == "priprema" and cmd[1:4] == ["-m", "desktop.priprema", QUEEN]
+
+
+# --- nivoi analize (spec 2026-12-11-nivoi-analize) ---
+
+def _models(root, *names):
+    from tools import razdvoji
+    files = {"becruily": (razdvoji.GUITAR_CKPT, razdvoji.GUITAR_YAML), "karaoke": (razdvoji.KARAOKE_CKPT, razdvoji.KARAOKE_YAML),
+             "sw": (razdvoji.SW_CKPT, razdvoji.SW_YAML)}
+    d = root / ".venv-sep" / "models"
+    d.mkdir(parents=True, exist_ok=True)
+    for n in names:
+        for f in files[n]:
+            (d / f).write_text("x")
+
+
+def _stems(ref, **info):
+    import json
+    d = ref.work_dir / "stems_model"
+    d.mkdir(parents=True, exist_ok=True)
+    for n in ("vocals", "drums", "bass", "other", "guitar", "piano"):
+        (d / f"{n}.wav").write_text("")
+    (d / "info.json").write_text(json.dumps(info), encoding="utf-8")
+
+
+@pytest.mark.parametrize("nivo,want", [
+    ("brza", ["razdvajanje", "akordi"]),
+    ("srednja", ["razdvajanje", "stereo", "gitara", "akordi"]),
+    ("duboka", ["razdvajanje", "karaoke", "klavir_sw", "stereo", "gitara", "akordi"]),
+])
+def test_nivoi_sastav(lib, nivo, want):
+    s, root = lib
+    _venv(root)
+    _models(root, "becruily", "karaoke", "sw")
+    q = resolve(s, f"batch2:{QUEEN}")
+    steps = commands_for("analiza", q, root, nivo)
+    assert [n for n, _ in steps] == want
+    assert ("--bez-becruily" in steps[0][1]) == (nivo != "duboka")
+    assert "--progress" in dict(steps)["akordi"]
+
+
+def test_nivo_none_je_srednja(lib):
+    s, root = lib
+    _venv(root)
+    q = resolve(s, f"batch2:{QUEEN}")
+    assert [n for n, _ in commands_for("analiza", q, root)] == [n for n, _ in commands_for("analiza", q, root, "srednja")]
+
+
+def test_los_nivo_greska(lib):
+    s, root = lib
+    _venv(root)
+    with pytest.raises(ValueError):
+        commands_for("analiza", resolve(s, f"batch2:{QUEEN}"), root, "xyz")
+
+
+def test_duboka_bez_modela_preskace_vokal_i_klavir(lib):
+    s, root = lib
+    _venv(root)
+    q = resolve(s, f"batch2:{QUEEN}")
+    assert [n for n, _ in commands_for("analiza", q, root, "duboka")] == ["razdvajanje", "stereo", "gitara", "akordi"]
+
+
+def test_duboka_s_tekstom_dodaje_tekst(lib):
+    s, root = lib
+    _venv(root)
+    _venv(root, ".venv-tekst", basic_pitch=False)
+    q = resolve(s, f"batch2:{QUEEN}")
+    (q.dir / "akordi.txt").write_text("[Strofa]\nprvi red\n", encoding="utf-8")
+    steps = commands_for("analiza", q, root, "duboka")
+    assert [n for n, _ in steps][-2:] == ["rijeci", "priprema"]
+    assert "--tekst" not in steps[-2][1]
+    assert "tekst" not in [n for n, _ in commands_for("analiza", q, root, "srednja")]
+
+
+def test_duboka_ponovo_razdvaja_bez_becruilyja(lib):
+    s, root = lib
+    _venv(root)
+    _models(root, "becruily")
+    q = resolve(s, f"batch2:{QUEEN}")
+    _stems(q, guitar_model="htdemucs_6s", guitar_share=0.5)
+    assert [n for n, _ in commands_for("analiza", q, root, "duboka")][0] == "razdvajanje"
+    assert "razdvajanje" not in [n for n, _ in commands_for("analiza", q, root, "srednja")]
+    _stems(q, guitar_model="htdemucs_6s", guitar_share=0.05)  # gitara nije glavna: becruily ne bi ništa dao
+    assert "razdvajanje" not in [n for n, _ in commands_for("analiza", q, root, "duboka")]
+
+
+def test_duboka_preskace_gotove_dodatke(lib):
+    s, root = lib
+    _venv(root)
+    _models(root, "becruily", "karaoke", "sw")
+    q = resolve(s, f"batch2:{QUEEN}")
+    _stems(q, guitar_model="becruily", guitar_share=0.5, vokali="anvuew", klavir="sw")
+    assert [n for n, _ in commands_for("analiza", q, root, "duboka")] == ["stereo", "gitara", "akordi"]
+
+
+def test_commands_gitare(lib, monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    import desktop.modeli
+    from desktop.jobs import make_commands
+
+    s, root = lib
+    _venv(root)
+    q = resolve(s, f"batch2:{QUEEN}")
+    assert [n for n, _ in commands_for("gitare", q, root)] == ["stereo", "gitara", "akordi"]
+    monkeypatch.setattr(desktop.modeli, "engine_config", lambda d: tmp_path / "v4.json")
+    rt = SimpleNamespace(korisnik=True, sep_python=lambda: tmp_path / "py.exe", models=tmp_path / "modeli")
+    with pytest.raises(ValueError):
+        make_commands(rt)("gitare", q, root)
+    assert [n for n, _ in make_commands(rt)("analiza", q, root, nivo="duboka")][-1] == "akordi"  # korisnik ignoriše nivo
+
+
+def test_phases_of_grupise_analizu():
+    from desktop.jobs import phases_of
+
+    ph = phases_of("analiza", ["razdvajanje", "stereo", "gitara", "akordi"])
+    assert [p["id"] for p in ph] == ["razdvajanje", "gitare", "akordi"]
+    assert ph[1]["koraci"] == ["stereo", "gitara"] and ph[1]["stanje"] == "ceka"
+    assert [p["id"] for p in phases_of("priprema", ["rijeci", "priprema"])] == ["rijeci", "priprema"]
+
+
+def _queue_b(root, table, brzine, duzina=lambda ref: 100.0):
+    return JobQueue(root, commands=lambda kind, ref, r, **kw: table[(kind, ref.id)], brzine=brzine, duzina=duzina)
+
+
+def test_posao_biljezi_faze_i_brzinu(lib, tmp_path):
+    from desktop.trajanja import Brzine
+
+    s, root = lib
+    a = resolve(s, f"training:{SMAK}")
+    b = Brzine(tmp_path / "t.json")
+    q = _queue_b(root, {("analiza", a.id): [("razdvajanje", script("import time; time.sleep(0.2)")),
+                                            ("akordi", script("pass"))]}, b)
+    try:
+        j = q.submit("analiza", a)
+        assert j.phases[0]["procjena_s"] == 150.0 and j.phases[1]["procjena_s"] == 50.0
+        assert wait_for(lambda: j.state == "gotovo")
+        assert [p["stanje"] for p in j.phases] == ["gotovo", "gotovo"]
+        assert all(p["trajanje_s"] > 0 for p in j.phases)
+        assert b.get("razdvajanje") != 1.5
+        d = j.to_dict()
+        assert {"nivo", "phases", "pocetak", "korak_pocetak"} <= set(d)
+    finally:
+        q.shutdown()
+
+
+def test_brzina_samo_za_uspjesan_korak(lib, tmp_path):
+    from desktop.trajanja import Brzine
+
+    s, root = lib
+    a = resolve(s, f"training:{SMAK}")
+    b = Brzine(tmp_path / "t.json")
+    q = _queue_b(root, {("analiza", a.id): [("gitara", script("import sys; sys.exit(3)")),
+                                            ("akordi", script("import sys; sys.exit(1)"))]}, b)
+    try:
+        j = q.submit("analiza", a)
+        assert wait_for(lambda: j.state in ("gotovo", "greska"))
+        assert j.state == "greska"
+        assert b.get("gitara") == 1.2 and b.get("akordi") == 0.5
+        assert j.phases[-1]["stanje"] == "greska"
+    finally:
+        q.shutdown()
+
+
+def test_bez_duzine_nema_procjene_ni_biljezenja(lib, tmp_path):
+    from desktop.trajanja import Brzine
+
+    s, root = lib
+    a = resolve(s, f"training:{SMAK}")
+    b = Brzine(tmp_path / "t.json")
+    q = _queue_b(root, {("analiza", a.id): [("akordi", script("pass"))]}, b, duzina=lambda ref: None)
+    try:
+        j = q.submit("analiza", a)
+        assert j.phases[0]["procjena_s"] is None
+        assert wait_for(lambda: j.state == "gotovo")
+        assert not (tmp_path / "t.json").exists()
+    finally:
+        q.shutdown()
+
+
+def test_submit_prosljeduje_nivo(lib):
+    s, root = lib
+    a = resolve(s, f"training:{SMAK}")
+    q = JobQueue(root, commands=lambda kind, ref, r, nivo=None: [(nivo or "nema", script("pass"))])
+    try:
+        j = q.submit("analiza", a, nivo="brza")
+        assert j.steps == ["brza"] and j.to_dict()["nivo"] == "brza"
+    finally:
+        q.shutdown()
