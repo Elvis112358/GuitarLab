@@ -282,3 +282,14 @@ def test_set_line_start_neispravno(tmp_path):
         with pytest.raises(ValueError):
             set_line_start(c, k, chart(), 1, 0, s, izvor)
 
+
+
+def test_set_line_starts_zamijeni_sva_vremena(tmp_path):
+    from desktop.rijeci import set_line_starts
+    c, k = make(tmp_path)
+    set_line_starts(c, k, chart(), [(0, 3.0), (2, 9.0)], "lrc")
+    got = _words(k, TEXT)
+    assert got == {(0, 0): {"line": 0, "i": 0, "s": 3.0, "e": 5.0, "p": 1.0, "izvor": "lrc"},
+                   (2, 0): {"line": 2, "i": 0, "s": 9.0, "e": 11.0, "p": 1.0, "izvor": "lrc"}}
+    with pytest.raises(ValueError, match="redom"):
+        set_line_starts(c, k, chart(), [(0, 3.0), (2, 3.0)], "lrc")

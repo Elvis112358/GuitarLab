@@ -551,3 +551,17 @@ def test_tekst_pripremi_odbija_neuskladjen_i_bez_teksta(uz, restore):
     status, body = _post(c, "tekst/pripremi", {"data": data})
     assert status == 400 and "Zalijepi tekst" in body["error"]
     assert not (p.training / SONG / TEKST).exists()
+
+
+def test_tekst_lrc(with_times):
+    c, p = with_times
+    lrc = "[ti:x]\n[00:03.00]Prvi red teksta i jos dvije\n[00:40.00]nesto drugo\n[00:50.00]drugi red teksta i jos dvije\n"
+    status, body = _post(c, "tekst/lrc", {"data": _song_data(c), "text": lrc})
+    assert status == 200, body
+    assert body["lrc"] == {"poklopljeno": 2, "stihova": 2}
+    assert body["words"][0][0][0] == {"s": 3.0, "e": 10.833, "p": 1.0, "izvor": "lrc"}
+    assert body["words"][0][0][1] is None and body["words"][1][0][0]["s"] == 50.0
+    status, body = _post(c, "tekst/lrc", {"data": _song_data(c), "text": "[00:01.00]sasvim drugi tekst\n"})
+    assert status == 400 and "Nijedan red" in body["error"]
+    status, body = _post(c, "tekst/lrc", {"data": _song_data(c), "text": "obican tekst"})
+    assert status == 400 and ".lrc" in body["error"]

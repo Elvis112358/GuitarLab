@@ -276,3 +276,24 @@ def set_line_start(chart_dir: Path, work_dir: Path, lines: list[dict], si: int, 
         data["words"] = sorted(others, key=lambda x: (x["line"], x["i"]))
         spremi(work_dir, data)
 
+
+def _first_word(line: int, s: float, nxt: float | None, n: int, izvor_: str) -> dict:
+    span = (nxt if nxt is not None else s + 4.0) - s
+    return {"line": line, "i": 0, "s": s, "e": round(s + span / max(1, n), 3), "p": 1.0, "izvor": izvor_}
+
+
+def set_line_starts(chart_dir: Path, work_dir: Path, lines: list[dict], starts: list[tuple[int, float]],
+                    izvor_: str) -> None:
+    """Uvoz .lrc: vremena riječi postaju samo počeci stihova (stih, s) redom; prethodna verzija ide u arhivu."""
+    times = [_time(s, "Početak") for _, s in starts]
+    if any(b <= a for a, b in zip(times, times[1:])) or any(t < 0 for t in times):
+        raise ValueError("Počeci stihova moraju ići redom")
+    with _lock(work_dir):
+        _sync(chart_dir, work_dir, lines)
+        lyr = read_lyrics((chart_dir / TEKST).read_text(encoding="utf-8"))
+        if any(not 0 <= line < len(lyr.lines) for line, _ in starts):
+            raise ValueError("Stih ne postoji u tekstu")
+        words = [_first_word(line, s, times[k + 1] if k + 1 < len(times) else None, len(lyr.lines[line].split()), izvor_)
+                 for k, (line, s) in enumerate(zip([x for x, _ in starts], times))]
+        # bez polja model: ponovno poravnanje (Pripremi pregled) ne smije misliti da su ovo vremena iz Whispera
+        spremi(work_dir, {"tekst_sha": lyrics_sha(lyr), "words": words})

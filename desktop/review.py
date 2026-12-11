@@ -13,7 +13,7 @@ from starlette.concurrency import run_in_threadpool
 
 from desktop.library import SongRef, resolve
 from desktop.priprema import KANDIDAT
-from desktop.rijeci import chart_lyrics, rename_in_lyrics, set_word_time, sync_lyrics, word_times
+from desktop.rijeci import chart_lyrics, rename_in_lyrics, set_line_starts, set_word_time, sync_lyrics, word_times
 from engine.align import transpose_label
 from engine.chart import parse_chart, read_chart
 from engine.evaluate import is_chord_label
@@ -21,6 +21,7 @@ from tools.groundtruth import (MAX_CHART_TEXT, apply_chart_text, archive_file, b
                                chart_lines, check_chart_text, editor_text, load_draft, reload_chart,
                                save_ground_truth, solo_proposal, transpose_chart, vocal_suggestions)
 from tools import uzpjesmu
+from tools.lrc import match_lines, parse_lrc
 from tools.lyricfill import fill_lyrics
 from tools.rijeci import poruka
 from tools.tekst_akordi import has_chord_rows
@@ -70,6 +71,7 @@ def _routes(ref: SongRef, cfg, body: dict, data: dict) -> dict:
                               _text_label(body, data)),
         "uz/word": lambda: _uz_word(ref, cfg, data, *_ints(body, "sec", "li", "word"), _text(body, "text")),
         "tekst/pripremi": lambda: _tekst_pripremi(ref, data),
+        "tekst/lrc": lambda: _tekst_lrc(ref, data, _text(body, "text")),
         "rijeci/rijec": lambda: _word_time(ref, data, *_ints(body, "sec", "li", "word"), body["s"], body["e"]),
     }
 
@@ -143,6 +145,22 @@ def _tekst_pripremi(ref: SongRef, data: dict) -> dict:
         _uz_text(ref, data)
         changed = sync_lyrics(ref.dir, ref.work_dir, data["lines"])
     return {"tekst": "promijenjen" if changed else "isti", **_words(ref, data)}
+
+
+def _tekst_lrc(ref: SongRef, data: dict, text: str) -> dict:
+    """Uvezi .lrc: počeci poklopljenih stihova postaju vremena riječi (izvor „lrc“), ostale riječi se procjenjuju."""
+    lrc = parse_lrc(text)
+    with chart_lock(ref.dir):
+        lyric = [ln["lyric"] for si, li in chart_lyrics(data.get("lines") or [])[1]
+                 for ln in [data["lines"][si]["lines"][li]]]
+        if not lyric:
+            raise ValueError("Pjesma nema teksta: prvo Zalijepi tekst")
+        _uz_text(ref, data)
+        starts = match_lines(lrc, lyric)
+        if not starts:
+            raise ValueError("Nijedan red iz .lrc ne odgovara stihovima pjesme: provjeri da li je to .lrc ove pjesme")
+        set_line_starts(ref.dir, ref.work_dir, data["lines"], starts, "lrc")
+    return {"lrc": {"poklopljeno": len(starts), "stihova": len(lyric)}, **_words(ref, data)}
 
 
 def _words(ref: SongRef, data: dict) -> dict:
