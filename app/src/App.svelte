@@ -1,11 +1,12 @@
 <script lang="ts">
   import Nav from "./components/Nav.svelte";
+  import KodTraka from "./components/KodTraka.svelte";
   import Biblioteka from "./screens/Biblioteka.svelte";
   import Player from "./screens/Player.svelte";
   import Editor from "./screens/Editor.svelte";
   import Zajednica from "./screens/Zajednica.svelte";
-  import { guard, parseHash, type Route } from "./lib/router";
-  import { isUser, loadInfo } from "./lib/info.svelte";
+  import { guard, historyMove, parseHash, type Route } from "./lib/router";
+  import { isUser, loadInfo, sistem } from "./lib/info.svelte";
 
   loadInfo();
 
@@ -24,20 +25,37 @@
     addEventListener("hashchange", update);
     return () => removeEventListener("hashchange", update);
   });
+
+  // Prozor programa nema dugmad preglednika: Alt+strelice i bočna dugmad miša idu nazad/naprijed.
+  $effect(() => {
+    const move = (e: KeyboardEvent | MouseEvent) => {
+      const d = historyMove(e);
+      if (!d) return;
+      e.preventDefault();
+      history.go(d);
+    };
+    addEventListener("keydown", move);
+    addEventListener("mouseup", move);
+    return () => {
+      removeEventListener("keydown", move);
+      removeEventListener("mouseup", move);
+    };
+  });
 </script>
 
 <Nav current={route.name} />
+{#if sistem.info?.nacin === "admin" && sistem.info.kod}<KodTraka />{/if}
 <main>
   {#if route.name === "biblioteka"}
     <Biblioteka />
   {:else if route.name === "player"}
-    {#key route.id}<Player id={route.id} />{/key}
+    {#key route.id}<Player id={route.id} t={route.t} />{/key}
   {:else if isUser()}
     <Biblioteka /><!-- korisnička verzija nema editor akorada ni Iz zajednice -->
   {:else if route.name === "zajednica"}
     <Zajednica />
   {:else}
-    {#key route.id}<Editor id={route.id} />{/key}
+    {#key route.id}<Editor id={route.id} t={route.t} pogled={route.pogled} />{/key}
   {/if}
 </main>
 

@@ -36,3 +36,16 @@ def test_tempo_synth(synth_stems, golden):
     assert 115 <= b.tempo <= 125
     assert b.tempo == pytest.approx(golden["tempo"])
     np.testing.assert_allclose(np.round(b.times, 3), golden["beats"], atol=1e-3)
+
+
+def test_load_stems_reads_optional_lead_vocal(tmp_path):
+    import soundfile as sf
+    make_stems(tmp_path)
+    voc, sr = sf.read(str(tmp_path / "vocals.wav"), dtype="float32")
+    sf.write(str(tmp_path / "vocals_lead.wav"), voc * 0.5, sr)
+    plain = load_stems(tmp_path, SR)
+    (tmp_path / "vocals_lead.wav").unlink()
+    without = load_stems(tmp_path, SR)
+    assert without.lead_vocal is None
+    assert plain.lead_vocal.shape == plain.vocals.shape
+    np.testing.assert_allclose(plain.mix, without.mix)  # glavni vokal ne ulazi u mix (već je u vocals)

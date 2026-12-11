@@ -3,3 +3,6 @@
 fastapi
 uvicorn
 httpx2
+
+# vlastiti prozor programa (desktop/prozor.py; WebView2 na Windowsu)
+pywebview

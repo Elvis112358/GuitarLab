@@ -108,3 +108,16 @@ def test_silent_nc_is_n(tmp_path):
     res = align_chart(parse_chart("[S]\nBm  F#  E  D\nt\nN.C.\n\nF#  E  D\nt\n"), *_features(tmp_path))
     n = next(c for c in res.chords if c["c"] == "N")
     assert abs(n["s"] - 8.0) <= 0.5 and abs(n["e"] - 10.0) <= 0.5
+
+
+def test_sigurnost_akorda_se_cuva(synth_features):
+    """Broj sigurnosti (conf) ide uz svaki akord; X i N ga nemaju; „?“ zbog zvuka znači i nizak broj."""
+    res = align_chart(parse_chart(chart_text()), *synth_features)
+    for c in res.chords:
+        if c["c"] in ("X", "N"):
+            assert c["conf"] is None
+        else:
+            assert isinstance(c["conf"], float)
+    flagged = [c["conf"] for c in res.chords if c["conf"] is not None and c["flag"]]
+    sure = [c["conf"] for c in res.chords if c["conf"] is not None and not c["flag"]]
+    assert flagged and max(flagged) <= min(sure) + 0.001  # „?“ ima najniži broj (sintetika nema mjesta bez pratnje)

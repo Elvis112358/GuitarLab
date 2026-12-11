@@ -1,7 +1,9 @@
 <script lang="ts">
   import * as api from "../lib/api";
-  import type { SongState } from "../lib/types";
+  import type { Nivo, SongState } from "../lib/types";
   import { groupBySource, pollDelay } from "../lib/library/view";
+  import { loadNivo, saveNivo } from "../lib/library/nivoi";
+  import { sistem } from "../lib/info.svelte";
   import DropZone from "../components/DropZone.svelte";
   import SongCard from "../components/SongCard.svelte";
   import Sistem from "../components/Sistem.svelte";
@@ -15,6 +17,28 @@
   let query = $state("");
   let order: "naziv" | "izvodjac" = $state("naziv");
   const groups = $derived(groupBySource(songs, query, order));
+  // nivo analize (admin): zapamćen u pregledniku, procjene za tooltip jednom pri učitavanju
+  const admin = $derived(sistem.info?.nacin === "admin");
+  let nivo: Nivo = $state(loadNivo(localStorage));
+  let procjene: Record<Nivo, number | null> = $state({ brza: null, srednja: null, duboka: null, korisnicka: null });
+  let procjeneUcitane = false;
+  $effect(() => {
+    if (!admin || procjeneUcitane) return;
+    procjeneUcitane = true;
+    api.nivoi().then((d) => { for (const n of d.nivoi) procjene[n.id] = n.procjena_s; }).catch(() => {});
+  });
+  // „U redu“ na redu „Analizirano za…“: id-evi sklonjenih poslova, samo dok je program otvoren
+  let sklonjeni = $state(new Set<string>());
+  let zatecen: Set<string> | null = null; // poslovi gotovi već pri prvom učitavanju se ne prikazuju kao novi
+  $effect(() => {
+    if (zatecen || !loaded) return;
+    zatecen = new Set(songs.flatMap((s) => (s.posao && s.posao.state !== "ceka" && s.posao.state !== "radi" ? [s.posao.id] : [])));
+    sklonjeni = new Set(zatecen);
+  });
+  function setNivo(n: Nivo) {
+    nivo = n;
+    saveNivo(localStorage, n);
+  }
 
   async function refresh() {
     try {
@@ -48,7 +72,7 @@
     await refresh();
   }
 
-  const upload = (files: File[]) => act(async () => { for (const f of files) await api.upload(f); });
+  const upload = (files: File[]) => act(async () => { for (const f of files) await api.upload(f, admin ? nivo : undefined); });
 </script>
 
 <div class="top">
@@ -67,14 +91,16 @@
 
 <Sistem />
 <ObjaviPotvrdjene />
-<DropZone onfiles={upload} />
+<DropZone onfiles={upload} {admin} {nivo} {procjene} onnivo={setNivo} />
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 
 {#each groups as g (g.source)}
   <section aria-label={g.name}>
     <h2 class="label">{g.name} <span>{g.songs.length}</span></h2>
     {#each g.songs as s (s.id)}
-      <SongCard song={s} onjob={(v) => act(() => api.startJob(s.id, v))} oncancel={(id) => act(() => api.cancelJob(id))} />
+      <SongCard song={s} {nivo} onjob={(v, n) => act(() => api.startJob(s.id, v, n))} oncancel={(id) => act(() => api.cancelJob(id))} ontekst={() => act(async () => {})}
+        sklonjen={!s.posao || sklonjeni.has(s.posao.id)}
+        onsakrij={() => { if (s.posao) sklonjeni = new Set([...sklonjeni, s.posao.id]); }} />
     {/each}
   </section>
 {:else}

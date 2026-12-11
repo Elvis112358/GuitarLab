@@ -1,5 +1,5 @@
 // Klijent lokalnog servera (desktop/server.py). Greška servera je uvijek {"error": "..."}.
-import type { Info, Job, Nalog, Objava, PlayerData, PotvrdjeneIzvjestaj, PotvrdjeneStanje, ReviewData, SongState } from "./types";
+import type { Info, Job, KodStanje, Nalog, Nivo, Objava, PlayerData, PotvrdjeneIzvjestaj, PotvrdjeneStanje, ReviewData, SongState } from "./types";
 import type { PrijedloziZajednice, StavkaZajednice } from "./zajednica";
 
 export class ApiError extends Error {
@@ -30,20 +30,31 @@ const post = <T>(url: string, body: unknown) =>
 
 export const songs = async () => (await call<{ songs: SongState[] }>("/api/songs")).songs;
 export const player = (id: string) => call<PlayerData>(songUrl(id, "player"));
+export const closeWordsNotice = (id: string) => post<{ ok: boolean }>(songUrl(id, "rijeci", "poruka", "zatvori"), {});
 export const jobs = async () => (await call<{ jobs: Job[] }>("/api/jobs")).jobs;
-export const startJob = (id: string, vrsta: Job["kind"]) => post<Job>(songUrl(id, "jobs"), { vrsta });
+export const startJob = (id: string, vrsta: Job["kind"], nivo?: Nivo) =>
+  post<Job>(songUrl(id, "jobs"), nivo ? { vrsta, nivo } : { vrsta });
+export const nivoi = (songId?: string) =>
+  call<{ trajanje_s: number | null; nivoi: { id: Nivo; procjena_s: number | null }[] }>(
+    songId ? `/api/analiza/nivoi?song=${encodeURIComponent(songId)}` : "/api/analiza/nivoi");
+export const setAktivna = (id: string, nivo: Nivo) => post<PlayerData>(songUrl(id, "aktivna"), { nivo });
+export const setOsnova = (id: string, nivo: Nivo) =>
+  post<{ posao: Job | null; aktivna: Nivo; osnova: Nivo }>(songUrl(id, "osnova"), { nivo });
 export const cancelJob = (jobId: string) => post<Job>(`/api/jobs/${encodeURIComponent(jobId)}/cancel`, {});
 export const review = (id: string) => call<ReviewData>(songUrl(id, "review"));
 export const reviewPost = <T>(id: string, route: string, body: Record<string, unknown>) =>
   post<T>(`${songUrl(id, "review")}/${route}`, body);
 
-export function upload(file: File): Promise<{ id: string; job: Job | null }> {
+export function upload(file: File, nivo?: Nivo): Promise<{ id: string; job: Job | null }> {
   const type = file.name.toLowerCase().endsWith(".wav") ? "audio/wav" : "audio/mpeg";
-  return call(`/api/songs/upload?name=${encodeURIComponent(file.name)}`, {
+  const n = nivo ? `&nivo=${nivo}` : ""; // korisnička verzija ne šalje nivo
+  return call(`/api/songs/upload?name=${encodeURIComponent(file.name)}${n}`, {
     method: "POST", headers: { "Content-Type": type }, body: file,
   });
 }
 
+export const kod = () => call<KodStanje>("/api/admin/kod");
+export const povuciKod = () => post<KodStanje>("/api/admin/kod/povuci", {});
 export const info = (refresh = false) => call<Info>(refresh ? "/api/info?osvjezi=1" : "/api/info");
 export const downloadModels = () => post<Job>("/api/modeli/preuzmi", {});
 export const downloadProgram = () => post<Job>("/api/program/preuzmi", {});

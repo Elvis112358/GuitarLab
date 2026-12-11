@@ -39,6 +39,12 @@ def test_build_candidate(candidate):
     assert cand["lines"] and cand["beat_grid"]
 
 
+def test_kandidat_nosi_sigurnost(candidate):
+    _, _, cand = candidate
+    assert all("conf" in c for c in cand["chords"])
+    assert all(isinstance(c["conf"], float) for c in cand["chords"] if c["c"] not in ("X", "N"))
+
+
 def _confirm_all(data):
     data = json.loads(json.dumps(data))
     for c in data["chords"]:
@@ -414,3 +420,65 @@ def test_change_chord_can_stay_unconfirmed(tmp_path):
     data, _ = change_chord(old, SONG, p, AnalysisConfig(), k, _other_label(old, k), confirm=False)
     c = _real(data)[k]
     assert c["confirmed"] is False and c["flag"] is True
+
+
+def test_chords_from_lyrics_osteceni_rijeci_bez_arhive(tmp_path):
+    from tools.groundtruth import chords_from_lyrics
+    from tools.rijeci import ARHIVA, poruka
+    p = Paths(tmp_path / "training", tmp_path / "work", tmp_path / "gt")
+    (tmp_path / "training" / "Pjesma").mkdir(parents=True)
+    (tmp_path / "training" / "Pjesma" / "audio.mp3").write_bytes(b"")
+    (tmp_path / "training" / "Pjesma" / "akordi.txt").write_text("prvi stih\n", encoding="utf-8")
+    work = tmp_path / "work" / "Pjesma"
+    work.mkdir(parents=True)
+    (work / "rijeci.json").write_text("{pola", encoding="utf-8")
+    with pytest.raises(FileNotFoundError, match="Nema vremena riječi"):
+        chords_from_lyrics("Pjesma", p, AnalysisConfig())
+    assert any(x.name.startswith("ostecen-") for x in (work / ARHIVA).iterdir())
+    assert poruka(work)["vrsta"] == "nema"
+
+
+# --- trake za nacrt: trake aktivne analize (stems_model), stare DSP trake samo kao rezerva ---
+def _model_stems(w, marker=False):
+    d = w / "stems_model"
+    d.mkdir(parents=True)
+    for n in ("vocals", "bass", "drums", "other"):
+        (d / f"{n}.wav").write_bytes(b"")
+    (d / "info.json").write_text("{}", encoding="utf-8")
+    if marker:
+        (d / ".nedovrseno").write_text("", encoding="utf-8")
+
+
+def test_candidate_stems_uzima_model_trake(tmp_path, monkeypatch):
+    from engine.config import AnalysisConfig
+    from tools import groundtruth
+
+    w = tmp_path / "p"
+    _model_stems(w)
+    monkeypatch.setattr(groundtruth, "analyze_song", lambda *a: pytest.fail("ne treba DSP"))
+    assert groundtruth.candidate_stems(w, tmp_path / "a.mp3", AnalysisConfig()) == w / "stems_model"
+
+
+def test_candidate_stems_bez_modela_kao_danas(tmp_path, monkeypatch):
+    from engine.config import AnalysisConfig
+    from tools import groundtruth
+
+    w = tmp_path / "p"
+    w.mkdir()
+    calls = []
+    monkeypatch.setattr(groundtruth, "analyze_song", lambda audio, work, cfg: calls.append(work))
+    assert groundtruth.candidate_stems(w, tmp_path / "a.mp3", AnalysisConfig()) == w / "stems"
+    assert calls == [w]
+
+
+def test_candidate_stems_nedovrseno(tmp_path, monkeypatch):
+    from engine.config import AnalysisConfig
+    from tools import groundtruth
+
+    w = tmp_path / "p"
+    _model_stems(w, marker=True)
+    (w / "stems").mkdir()
+    for n in ("vocals", "bass", "drums", "other"):
+        (w / "stems" / f"{n}.wav").write_bytes(b"")
+    monkeypatch.setattr(groundtruth, "analyze_song", lambda *a: pytest.fail("stare trake postoje"))
+    assert groundtruth.candidate_stems(w, tmp_path / "a.mp3", AnalysisConfig()) == w / "stems"

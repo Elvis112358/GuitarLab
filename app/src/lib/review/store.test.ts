@@ -26,6 +26,18 @@ function fakeApi(get: () => Promise<ReviewData>, reply: (route: string, body: Re
 }
 
 describe("ReviewStore", () => {
+  it("pamti izbor analize iz podataka i iz 409", async () => {
+    const A = [{ nivo: "duboka", datum: "", model: "v4", dodaci: [], startna: true }, { nivo: "brza", datum: "", model: "v4", dodaci: [], startna: false }];
+    const ok = new ReviewStore("s", fakeApi(async () => ({ ...sample(), analize: A, aktivna: "brza", osnova: "duboka" }) as ReviewData).api);
+    await ok.load();
+    expect(ok.izbor).toEqual({ analize: A, aktivna: "brza", osnova: "duboka" });
+    const prep = new ReviewStore("s", fakeApi(async () => {
+      throw new ApiError(409, "Pregled nije pripremljen", { priprema: true, analize: A, aktivna: "brza", osnova: null });
+    }).api);
+    await prep.load();
+    expect(prep.izbor).toEqual({ analize: A, aktivna: "brza", osnova: null });
+  });
+
   it("učita podatke; 409 s priprema daje stanje priprema", async () => {
     const ok = new ReviewStore("s", fakeApi(async () => sample()).api);
     await ok.load();

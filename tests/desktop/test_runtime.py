@@ -96,3 +96,40 @@ def test_server_and_web_addresses(tmp_path):
     admin = detect(tmp_path / "repo", env={"GUITARLAB_SERVER": "http://127.0.0.1:8000", "GUITARLAB_WEB": "http://localhost:5173"})
     assert not admin.korisnik and admin.server_url == "http://127.0.0.1:8000" and admin.web_url == "http://localhost:5173"
     assert detect(tmp_path / "repo", env={}).server_url is None
+
+
+def test_default_port_per_mode(tmp_path):
+    admin = detect(tmp_path, env={})
+    assert admin.port == 47801 and admin.repo == tmp_path
+    user = detect(tmp_path, force_user=True, env={"GUITARLAB_DATA": str(tmp_path / "d")})
+    assert user.port == 47800 and user.repo is None
+
+
+def _admin_json(tmp_path, content) -> Path:
+    p = tmp_path / "admin.json"
+    p.write_text(content if isinstance(content, str) else json.dumps(content), encoding="utf-8")
+    return p
+
+
+def test_admin_json_sets_server_web_and_port(tmp_path):
+    p = _admin_json(tmp_path, {"repo": str(tmp_path), "server_url": "https://s", "web_url": "https://w",
+                               "port": 47900})
+    rt = detect(tmp_path, env={}, admin_json=p)
+    assert rt.mode == "admin" and rt.server_url == "https://s" and rt.web_url == "https://w"
+    assert rt.port == 47900 and rt.repo == tmp_path
+
+
+def test_admin_json_env_still_wins(tmp_path):
+    p = _admin_json(tmp_path, {"repo": str(tmp_path), "server_url": "https://s"})
+    rt = detect(tmp_path, env={"GUITARLAB_SERVER": "http://127.0.0.1:8000"}, admin_json=p)
+    assert rt.server_url == "http://127.0.0.1:8000" and rt.port == 47801
+
+
+@pytest.mark.parametrize("content", [{"repo": "C:/nema/ovog/foldera"}, {"repo": ".", "x": 1}, "{", {"port": 1},
+                                     {"repo": ".", "port": "47801"}])
+def test_bad_admin_json_is_an_error(tmp_path, content):
+    if isinstance(content, dict) and content.get("repo") == ".":
+        content = {**content, "repo": str(tmp_path)}
+    p = _admin_json(tmp_path, content)
+    with pytest.raises(ValueError, match="admin.json"):
+        detect(tmp_path, env={}, admin_json=p)

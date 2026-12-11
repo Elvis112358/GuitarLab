@@ -11,7 +11,8 @@ export function loadView(storage: Storage = localStorage): NeckView {
   try {
     const v = JSON.parse(storage.getItem(KEY) ?? "null");
     if (!v || typeof v !== "object") return { ...DEFAULT };
-    const layer = LAYERS.some((l) => l.id === v.layer) ? (v.layer as Layer) : DEFAULT.layer;
+    const saved = v.layer === "melodija" ? "vokal" : v.layer; // sloj Melodija je od faze 11 B Vokal
+    const layer = LAYERS.some((l) => l.id === saved) ? (saved as Layer) : DEFAULT.layer;
     return { layer, hidden: v.hidden === true };
   } catch {
     return { ...DEFAULT };
@@ -20,4 +21,19 @@ export function loadView(storage: Storage = localStorage): NeckView {
 
 export function saveView(v: NeckView, storage: Storage = localStorage): void {
   storage.setItem(KEY, JSON.stringify(v));
+}
+
+// Izvor gitara (Stereo / Note) po pjesmi; samo admin ima više izvora.
+const sourceKey = (songId: string) => `guitarlab.gitare.${songId}`;
+
+export function loadSource(songId: string, storage: Storage = localStorage): string | null {
+  try {
+    return storage.getItem(sourceKey(songId));
+  } catch {
+    return null;
+  }
+}
+
+export function saveSource(songId: string, izvor: string, storage: Storage = localStorage): void {
+  storage.setItem(sourceKey(songId), izvor);
 }

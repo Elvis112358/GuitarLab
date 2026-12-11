@@ -33,6 +33,22 @@ Prag 0,125 je sredina između Smakovog D i Sinanovog E. Margina je mala (±0,025
 
 **Zašto v4.** Model je štim procjenjivao iz akordne trake, a pratnja zna zavarati tu procjenu. Kod Hanke je procjena bila −0,29 bina, a snimak je oko 0,2 polutona viši, pa je E pao prema E♭ i C dur je postao Cm (Elvis je na uho potvrdio C dur, kao u GP-u). Štim iz cijelog mixa (v3 → v4, mjereno kroz engine): Hanka do 1:40 53,7 → 92,7, Smak 76,7 → 76,9, Ipak poželim 54,5 → 54,7, Đurđevdan 42,0 → 40,7, Bajaga, Sinan E i Libar isto; prosjek sedam pjesama 67,9 → 73,4. Bas chroma je ostala kako je bila. Detalji u `razdvajanje-traka.md`.
 
+**Pokušaj v4.1 (2026-12-09, Elvis odbio; v4 ostaje).** Mjereno na kešu chrome iz `stems/` (isto kao v4): Bajaga i Smak potvrđeni, Sinan na šest mjesta s E durom, batch2 prema GP nacrtima (Đurđevdan i Hanka do 1:40 potvrđeni na uho).
+- Postojeći parametri, svaki sam (`self_transition`, `softmax_scale`, `root_boost`, `bass_weight`, `seventh_penalty`, `key_penalty`, `key_third_gate`, `silence_ratio`, po 3–5 vrijednosti): nijedan ne popravlja obje potvrđene pjesme; v4 je tu blizu optimuma. Najbliže je bio `root_boost` 0,25 (Smak +1,4, Bajaga −0,6).
+- Bajagine greške su zamjene s akordom na kvinti (D → A 7,4 %, A → Em 3,9 %, Bm → F#m 3,3 %): obrtaj, bas svira kvintu.
+- Prijedlog „bas glasa i za akord čija je kvinta“ (težina w5 u odnosu na glas za korijen):
+
+| w5 | Bajaga | Smak | Sinan E | batch2 ø | Đurđevdan | Hanka |
+|---|---|---|---|---|---|---|
+| 0 (v4) | 77,8 | 76,9 | 99,6 | 59,4 | 40,4 | 98,0 |
+| 0,3 | 78,3 | 77,6 | 99,6 | 59,4 | 40,4 | 96,7 |
+| 0,5 | 78,8 | 79,1 | 99,6 | 59,7 | 39,1 | 96,7 |
+| 0,65 | 80,2 | 79,1 | 99,6 | 59,6 | 39,1 | 96,7 |
+| 0,75 | 79,6 | 75,5 | 99,6 | 60,5 | 50,2 | 96,7 |
+| 0,8 | 79,6 | 74,8 | 0,0 | 60,2 | 49,7 | 96,7 |
+
+  Plato 0,45–0,7, a od 0,8 Sinanov E dur pada na 0. Na 0,5 bas za tercu (+0,15 / +0,3) i `root_boost` 0,35 su neodlučni (jedna pjesma gore, druga dolje, ili ±0,6). Elvis ga nije usvojio; prijedlog ostaje kao hipoteza kad bude više potvrđenih pjesama.
+
 - Stara verzija se pokreće s `--config engine/verzije/v1.json` (`python -m engine analyze-stems …`), a poređenje s `python -m tools.uporedi_verzije v1 v2 [--nepregledane] [--greske]`.
 - Otvoreno: u Sinanovom uvodu (0:07–0:23) v1 čuje B7, a v2 i v3 Bm s kratkim A. Mjera terce za B je −0,10, pa ga v3 ne pušta. Elvisov pregled će reći šta je tačno.
 
@@ -91,3 +107,10 @@ Elvis želi da melodija i bas jednog dana budu vjerodostojni kao u Guitar Pro (n
 7. **Prikaz kao u Guitar Pro:** notni zapis s tabom iz istih podataka (alphaTab je već u planiranim paketima), uz prijedlog izvoza u .gp5/MusicXML.
 
 **Kako faza 7 ostavlja prostor za to:** player prima note kao opšti format `{s, e, p, gp, str, fret}` direktno iz `analysis.json`, pa bolji model ne traži izmjenu playera. Vrat i tab crtaju sve note koje zvuče u trenutku (spremno za polifoniju), a slojevi su na jednom mjestu (`app/src/lib/player/layers.ts`), pa se sloj „Gitara“ ili pravi prikaz bas gitare dodaje jednom stavkom. Žica i prag se računaju u engineu, ne u prikazu.
+
+## Vlastiti model za lead i ritam gitaru (za kasnije, Elvis 2026-12-10)
+Javnog modela koji zvuk gitare dijeli na lead i ritam nema. MVSep ga ima, ali samo kao web servis: istrenirali su ga sami (arhitektura MelBand/BS-RoFormer je javna, kod ZFTurbo `Music-Source-Separation-Training`), a težine nisu objavili. Faza B dijeli gitare lokalno (podjela nota, stereo); MVSep (samo admin) je sljedeća faza. Vlastiti model je veći projekt, za fazu C ili kasnije:
+- **Podaci su prepreka, ne metoda.** Treba mnogo pjesama s lead i ritam gitarom kao zasebnim audio trakama. Javne zbirke gitaru dijele uglavnom na akustičnu, čistu i distorziranu, ne na lead i ritam.
+- **Sintetički parovi iz Elvisovih GP fajlova:** lead i ritam trake odsvirati kroz zvuk gitare i simulaciju pojačala, pa fino doučiti postojeći gitarski model (becruily) na dvije trake. Rizik: razlika sintetičkog i pravog zvuka. GP fajlovi ostaju interni.
+- **MVSep kao učitelj:** njihove razdvojene trake kao cilj za naš model; prije toga provjeriti njihove uslove korištenja.
+- **Računar:** treniranje traži jaku grafičku karticu (dani ili sedmice); naše okruženje za razdvajanje radi na procesoru, pa bi trebao iznajmljen GPU.

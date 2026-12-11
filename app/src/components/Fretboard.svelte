@@ -6,7 +6,11 @@
   import { layerDef } from "../lib/player/layers";
   import { shapeFor } from "../lib/player/shapes";
 
-  let { layer, chord, win, frets = 15 }: { layer: Layer; chord: string | null; win: NoteWin; frets?: number } = $props();
+  // dimBelow: nota sa sigurnošću (c) ispod ove granice je prigušena (nesigurna), ali se crta
+  let { layer, chord, win, frets = 15, dimBelow = 0 }: {
+    layer: Layer; chord: string | null; win: NoteWin; frets?: number; dimBelow?: number;
+  } = $props();
+  const dim = (n: { c?: number }) => (n.c ?? 1) < dimBelow;
 
   const X0 = 52, W = 1136;
   const FRETS = $derived(frets);
@@ -66,14 +70,18 @@
     {/each}
   {:else}
     {#each win.next as n, i}
-      <circle cx={noteX(n.fret)} cy={strY(n.str)} r="13" fill="var(--bg)" stroke={color} stroke-width="2" />
-      <text x={noteX(n.fret)} y={strY(n.str) + 4.5} text-anchor="middle" font-size="12" font-weight="600" fill={color}>{noteName(n.gp)}</text>
-      <text x={noteX(n.fret) + 15} y={strY(n.str) - 11} font-size="11" fill="var(--muted)">{i + 1}</text>
+      <g class:dim={dim(n)}>
+        <circle cx={noteX(n.fret)} cy={strY(n.str)} r="13" fill="var(--bg)" stroke={color} stroke-width="2" />
+        <text x={noteX(n.fret)} y={strY(n.str) + 4.5} text-anchor="middle" font-size="12" font-weight="600" fill={color}>{noteName(n.gp)}</text>
+        <text x={noteX(n.fret) + 15} y={strY(n.str) - 11} font-size="11" fill="var(--muted)">{i + 1}</text>
+      </g>
     {/each}
     {#each win.now as n}
-      <circle cx={noteX(n.fret)} cy={strY(n.str)} r="24" fill={color} fill-opacity=".25" />
-      <circle cx={noteX(n.fret)} cy={strY(n.str)} r="17" fill={color} stroke="var(--bg)" stroke-width="3" />
-      <text x={noteX(n.fret)} y={strY(n.str) + 5} text-anchor="middle" font-size="14" font-weight="700" fill="var(--bg)">{noteName(n.gp)}</text>
+      <g class:dim={dim(n)}>
+        {#if !dim(n)}<circle cx={noteX(n.fret)} cy={strY(n.str)} r="24" fill={color} fill-opacity=".25" />{/if}
+        <circle cx={noteX(n.fret)} cy={strY(n.str)} r="17" fill={color} stroke="var(--bg)" stroke-width="3" />
+        <text x={noteX(n.fret)} y={strY(n.str) + 5} text-anchor="middle" font-size="14" font-weight="700" fill="var(--bg)">{noteName(n.gp)}</text>
+      </g>
     {/each}
   {/if}
 </svg>
@@ -83,6 +91,7 @@
 </p>
 
 <style>
+  .dim { opacity: 0.35; }
   svg { width: 100%; height: auto; display: block; }
   .legend { margin: 0; font-size: 14px; color: var(--muted); }
 </style>

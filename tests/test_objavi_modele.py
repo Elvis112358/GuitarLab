@@ -39,3 +39,14 @@ def test_latest_engine_by_number(tmp_path):
     for n in (1, 2, 10, 9):
         (tmp_path / f"v{n}.json").write_text("{}", encoding="utf-8")
     assert latest_engine(tmp_path).name == "v10.json"
+
+
+@pytest.mark.parametrize("name", ["bs_roformer_karaoke_anvuew.ckpt", "config_bs_roformer_karaoke_anvuew.yaml",
+                                  "BS-Roformer-SW.ckpt", "mvsep_mega_model_bs_roformer_53_stems_v1.ckpt"])
+def test_build_refuses_admin_only_models(tmp_path, name):
+    ck = tmp_path / name
+    ck.write_bytes(b"x")
+    eng = tmp_path / "v4.json"
+    eng.write_text("{}", encoding="utf-8")
+    with pytest.raises(ValueError, match="samo admin"):
+        build("https://m.example", tmp_path / "o", "1", [ck], eng, "0.1.0")

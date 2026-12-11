@@ -1,0 +1,17 @@
+{
+  "Atomsko Sklonište - Johnny": {"0": "ritam", "1": "bas"},
+  "Bijelo Dugme - Ipak poželim neko pismo": {"0": "gitara", "1": "bas"},
+  "Bijelo Dugme - Đurđevdan": {"0": "vokal", "1": "vokal", "2": "ostalo", "3": "ostalo", "4": "bas"},
+  "Gibonni - Libar": {"0": "ritam", "1": "lead", "2": "lead", "3": "lead", "4": "ostalo", "5": "ostalo",
+                      "6": "ostalo", "7": "ostalo", "8": "ostalo", "9": "bas"},
+  "Hanka Paldum - Voljela sam voljela": {"0": "ostalo", "1": "ostalo", "3": "ritam", "4": "ostalo", "5": "bas"},
+  "Haris Džinović - Dajte vina hoću lom": {"0": "lead", "1": "gitara", "2": "ritam"},
+  "Parni Valjak - Sve još miriše na nju": {"0": "lead", "1": "ritam", "2": "ritam", "3": "ostalo", "4": "ostalo"},
+  "Pink Floyd - Wish You Were Here": {"0": "ritam", "1": "ritam", "2": "lead", "3": "bas"},
+  "Queen - You Don't Fool Me": {"0": "ritam", "1": "vokal", "2": "ostalo", "3": "ostalo", "4": "ostalo",
+                                "5": "lead", "6": "lead", "7": "ostalo", "8": "bas", "10": "ostalo",
+                                "11": "ostalo", "12": "ostalo", "13": "ostalo", "14": "ostalo"},
+  "Smak - Profesor": {"0": "gitara", "1": "bas", "2": "ostalo"},
+  "Toma Zdravković - Ispod palme": {"0": "ritam", "1": "vokal"},
+  "Valentino - Oka tvoja dva": {"0": "lead", "1": "ritam"}
+}

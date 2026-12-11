@@ -1,6 +1,6 @@
 // Stanje editora akorada za jednu pjesmu. Server ne drži stanje: svaki POST nosi cijele podatke (`data`).
 import { ApiError } from "../api";
-import type { ReviewData } from "../types";
+import type { AnalizaInfo, IzborAnalize, Nivo, ReviewData } from "../types";
 import { checkMessage, type CheckResult, type FillReport, type Message, type SectionReport } from "./messages";
 import { deleteChord } from "./timeline";
 
@@ -30,6 +30,11 @@ export function errorLine(message: string): number | null {
   return m ? +m[1] : null;
 }
 
+function izborIz(b: Record<string, unknown>): IzborAnalize | null {
+  if (!Array.isArray(b.analize)) return null;
+  return { analize: b.analize as AnalizaInfo[], aktivna: (b.aktivna ?? null) as Nivo | null, osnova: (b.osnova ?? null) as Nivo | null };
+}
+
 export class ReviewStore {
   readonly id: string;
   private api: ReviewApi;
@@ -40,6 +45,10 @@ export class ReviewStore {
   selected = $state(-1);
   status: Status | null = $state(null);
   vocal: number[] = $state([]);
+  /** Pjesma nema akordi.txt: prvo se zalijepi tekst (faza 11). */
+  needsText = $state(false);
+  /** Sačuvane analize, aktivna i startna (admin); stiže i uz 409 „pripremi“, kad podataka još nema. */
+  izbor: IzborAnalize | null = $state(null);
 
   constructor(id: string, api: ReviewApi) {
     this.id = id;
@@ -50,11 +59,16 @@ export class ReviewStore {
     this.state = "ucitavam";
     try {
       this.data = await this.api.get(this.id);
+      this.izbor = izborIz(this.data as unknown as Record<string, unknown>);
       this.dirty = false;
       this.selected = -1;
       this.state = "spremno";
     } catch (e) {
-      if (e instanceof ApiError && e.status === 409 && e.body.priprema) this.state = "priprema";
+      if (e instanceof ApiError && e.status === 409 && e.body.priprema) {
+        this.izbor = izborIz(e.body);
+        this.state = "priprema";
+        this.needsText = !!e.body.tekst;
+      }
       else {
         this.error = (e as Error).message;
         this.state = "greska";

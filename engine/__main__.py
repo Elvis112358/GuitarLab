@@ -1,5 +1,6 @@
 """python -m engine analyze <pjesma.mp3> --work <folder> | analyze-stems <stems>  [--config cfg.json]"""
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -17,6 +18,7 @@ def main(argv=None) -> int:
     a.add_argument("--work", type=Path, required=True)
     s = sub.add_parser("analyze-stems", help="analiziraj već razdvojene trake (piše <stems>/../analysis.json)")
     s.add_argument("stems", type=Path)
+    s.add_argument("--progress", action="store_true", help="JSON redovi pod-koraka na stdout (program za računar)")
     for p in (a, s):
         p.add_argument("--config", type=Path)
     args = ap.parse_args(argv)
@@ -25,7 +27,10 @@ def main(argv=None) -> int:
         if args.cmd == "analyze":
             out = analyze_song(args.song, args.work, cfg)
         else:
-            out = write_analysis(analyze_stems(args.stems, cfg), args.stems.resolve().parent / "analysis.json")
+            report = (lambda korak, gotovo: print(json.dumps({"korak": korak, "gotovo": gotovo}), flush=True)) \
+                if args.progress else None
+            out = write_analysis(analyze_stems(args.stems, cfg, progress=report),
+                                 args.stems.resolve().parent / "analysis.json")
     except (ValueError, FileNotFoundError) as e:
         print(f"Greška: {e}", file=sys.stderr)
         return 1

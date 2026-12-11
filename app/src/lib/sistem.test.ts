@@ -4,12 +4,12 @@ import type { Info, Job } from "./types";
 
 const job = (state: Job["state"], progress = 0, error: string | null = null): Job => ({
   id: "p1", song_id: "sistem:modeli", kind: "modeli", lane: "laki", steps: ["modeli"], state, command: "modeli",
-  step: "modeli", progress, error,
+  step: "modeli", progress, error, nivo: null, phases: [], pocetak: 0, korak_pocetak: null,
 });
 
 function info(modeli: Partial<NonNullable<Info["modeli"]>> | null, program: Info["program"] = null): Info {
   return {
-    nacin: "korisnik", verzija: "0.1.0", program,
+    nacin: "korisnik", verzija: "0.1.0", izmjene: [], program,
     modeli: modeli === null ? null : { spremno: false, verzija: null, dostupna: "2026.12.06", za_preuzimanje: 150_000_000,
       azurno: false, treba_novi_program: false, posao: null, ...modeli },
   };
@@ -22,7 +22,7 @@ describe("sistem", () => {
     expect(megabytes(400_000)).toBe("0,4 MB");
   });
   test("admin shows nothing", () => {
-    expect(modelsView({ nacin: "admin", verzija: "0.1.0", modeli: null, program: null })).toEqual({ kind: "nista" });
+    expect(modelsView({ nacin: "admin", verzija: "0.1.0", izmjene: [], modeli: null, program: null })).toEqual({ kind: "nista" });
   });
   test("first download", () => {
     expect(modelsView(info({}))).toEqual({ kind: "prvi", size: "150 MB" });

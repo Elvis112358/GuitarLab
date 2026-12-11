@@ -87,3 +87,18 @@ def test_main_user_flag_starts_user_mode(tmp_path):
     finally:
         p.kill()
         p.wait(timeout=10)
+
+
+def test_bad_admin_json_stops_with_error(tmp_path, capsys):
+    from desktop.__main__ import main
+    bad = tmp_path / "admin.json"
+    bad.write_text("{", encoding="utf-8")
+    assert main(["--admin-json", str(bad), "--no-browser"]) == 1
+    assert "admin.json" in capsys.readouterr().err
+
+
+def test_user_mode_isolates_child_environment():
+    from desktop.__main__ import isolate_env
+    env = {"PYTHONPATH": "C:/tudje", "PYTHONHOME": "C:/py", "PATH": "x"}
+    isolate_env(env)
+    assert env == {"PATH": "x", "PYTHONNOUSERSITE": "1"}

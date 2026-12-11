@@ -1,29 +1,37 @@
 """FastAPI aplikacija programa za računar."""
+import json
+import logging
 import shutil
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from desktop import __version__
 from desktop.guard import GuardMiddleware
-from desktop.jobs import JobQueue
+from desktop.jobs import NIVOI, ZADANI_NIVO, JobQueue
+from desktop.kod import KodError, povuci, stanje
 from desktop.library import (STEMS, SongRef, audio_file, list_songs, resolve, safe_folder_name, song_state,
                              unique_folder)
 from desktop.izvor import read_izvor, video_id, write_izvor
 from desktop.objava import ObjavaError, publish, published
 from desktop.oblak import Oblak, OblakError
-from desktop.player import SERVED_STEMS, player_data
+from desktop.player import SERVED_STEMS, dodaci, player_data
 from desktop import prijedlozi, zajednica
 from desktop.potvrdjene import pending, publish_confirmed
 from desktop.review import make_router
-from desktop.runtime import NeedModels, Runtime, detect
+from desktop.runtime import NeedModels, Runtime, data_dir, detect
 from desktop.settings import Settings
 from desktop.sistem import Sistem, SistemError
+from desktop.trajanja import Brzine, duzina_pjesme
 from engine.config import AnalysisConfig
+from tools.rijeci import zatvori_poruku
+
+log = logging.getLogger(__name__)
 
 ROOT = Path(__file__).resolve().parent.parent
 DIST = ROOT / "app" / "dist"
@@ -57,6 +65,29 @@ def launch_detached(argv: list[str]) -> None:
     subprocess.Popen(argv, close_fds=True, **flags)
 
 
+def _kuke(settings: Settings):
+    """Admin: sačuvane analize po nivou (desktop/analize.py); pjesma s ground_truth ima nacrt."""
+    from desktop.analize import Kuke
+
+    def ima_nacrt(job) -> bool:
+        try:
+            ref = resolve(settings, job.song_id)
+        except KeyError:
+            return False
+        return (ref.source.gt / f"{ref.folder}.json").is_file()
+
+    return Kuke(_model(), ima_nacrt)
+
+
+def _model() -> str:
+    from desktop.analize import model_verzija
+
+    try:
+        return model_verzija(ROOT)
+    except FileNotFoundError:
+        return "?"
+
+
 def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int = 47800,
                dist: Path | None = None, *, max_upload: int = MAX_UPLOAD,
                jobs: JobQueue | None = None, runtime: Runtime | None = None, launcher=launch_detached,
@@ -64,7 +95,9 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
     rt = runtime or detect(ROOT)
     if jobs is None:
         from desktop.jobs import make_commands
-        jobs = JobQueue(ROOT, commands=make_commands(rt), path_dirs=rt.path_dirs)
+        jobs = JobQueue(ROOT, commands=make_commands(rt), path_dirs=rt.path_dirs,
+                        brzine=None if rt.korisnik else Brzine(data_dir() / "trajanja.json"),  # admin rt.data je repo
+                        kuke=None if rt.korisnik else _kuke(settings))
     sistem = Sistem(rt, jobs)
     oblak = oblak or Oblak(rt.server_url, rt.data / "nalog.json")
 
@@ -95,11 +128,22 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
     def ping_post():
         return {"ok": True}
 
+    @app.post("/api/prozor/naprijed")
+    def window_front():  # drugo pokretanje programa dovodi postojeći prozor naprijed
+        show = getattr(app.state, "show_window", None)
+        if show is None:
+            return {"ok": False}
+        show()
+        return {"ok": True}
+
     @app.get("/api/info")
     def info(osvjezi: int = 0):
         if osvjezi:
             sistem.refresh()
-        return sistem.info()
+        data = sistem.info()
+        if not rt.korisnik and rt.repo is not None:
+            data["kod"] = stanje(rt.repo, fetch=False)  # commit i grana za „O programu“
+        return data
 
     def system_action(fn):
         try:
@@ -160,9 +204,17 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
         j = jobs.for_song(song_id)
         return j.to_dict() if j else None
 
+    models_dir = None if rt.korisnik else ROOT / ".venv-sep" / "models"  # admin: dugmad za dodatke
+
+    def card(r: SongRef) -> dict:
+        st = song_state(r, job_of(r.id))
+        if models_dir is not None:
+            st["dodaci"] = dodaci(st, models_dir, r.work_dir)
+        return st
+
     @app.get("/api/songs")
     def songs():
-        return {"songs": [song_state(r, job_of(r.id)) for r in list_songs(app.state.settings)]}
+        return {"songs": [card(r) for r in list_songs(app.state.settings)]}
 
     @app.get("/api/jobs")
     def job_list():
@@ -171,8 +223,11 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
     @app.post("/api/songs/{song_id}/jobs")
     def start_job(song_id: str, body: dict):
         ref = song(song_id)
+        nivo = body.get("nivo")
+        if body.get("vrsta") == "analiza" and nivo and nivo not in NIVOI:
+            raise HTTPException(400, f"Nepoznat nivo analize: {nivo}")
         try:
-            return jobs.submit(str(body.get("vrsta")), ref).to_dict()
+            return jobs.submit(str(body.get("vrsta")), ref, nivo=str(nivo) if nivo else None).to_dict()
         except NeedModels as e:
             raise HTTPException(409, str(e))
         except (ValueError, FileNotFoundError) as e:
@@ -191,6 +246,9 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
         src = next((x for x in s.sources if x.key == s.default_source), None)
         if src is None:
             raise HTTPException(400, "Nije podešen izvor za nove pjesme (default_source)")
+        nivo = request.query_params.get("nivo") or None
+        if nivo is not None and nivo not in NIVOI:
+            raise HTTPException(400, f"Nepoznat nivo analize: {nivo}")
         ext = Path(name).suffix.lower()
         if ext not in MEDIA:
             raise HTTPException(400, "Pjesma mora biti mp3 ili wav")
@@ -216,7 +274,7 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
             raise
         song_id = f"{src.key}:{folder}"
         try:
-            job = jobs.submit("analiza", resolve(app.state.settings, song_id)).to_dict()
+            job = jobs.submit("analiza", resolve(app.state.settings, song_id), nivo=nivo).to_dict()
         except (KeyError, ValueError, FileNotFoundError):
             job = None
         return {"id": song_id, "job": job}
@@ -273,12 +331,138 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
         except OblakError as e:
             raise HTTPException(e.status, str(e))
 
+    if not rt.korisnik:
+        # koraci nove pjesme po nivou (gornja granica, s modelima): procjena za tooltip prekidača i meni „Analiziraj“
+        nivo_koraci = {"brza": ["razdvajanje", "akordi"], "srednja": ["razdvajanje", "stereo", "gitara", "akordi"],
+                       "duboka": ["razdvajanje_becruily", "karaoke", "klavir_sw", "stereo", "gitara", "akordi"],
+                       "korisnicka": ["razdvajanje", "akordi"]}
+
+        @app.get("/api/analiza/nivoi")
+        def nivoi(song_id: str | None = Query(None, alias="song")):
+            brzine = jobs.brzine or Brzine(data_dir() / "trajanja.json")
+            trajanje = duzina_pjesme(song(song_id)) if song_id else 240.0
+            return {"trajanje_s": trajanje, "zadano": ZADANI_NIVO,
+                    "nivoi": [{"id": n, "procjena_s": brzine.procjena(nivo_koraci[n], trajanje)} for n in NIVOI]}
+
+    models_dir = None if rt.korisnik else ROOT / ".venv-sep" / "models"  # admin: dugmad za vokale i klavir
+    model = "?" if rt.korisnik else _model()
+    app.state.model = model  # verzija modela za prvu sačuvanu analizu stare pjesme (pregled je u desktop/review.py)
+
     @app.get("/api/songs/{song_id}/player")
     def player(song_id: str):
-        return player_data(song(song_id))
+        ref = song(song_id)
+        if rt.korisnik:
+            return player_data(ref, models=models_dir, model=model)
+        from desktop.analize import popravi, zakljucaj
+
+        with zakljucaj(ref.work_dir):  # kraj posla (kuka) ili promjena aktivne ne smiju biti napola pročitani
+            if not radi_posao(ref):
+                try:
+                    popravi(ref.work_dir)  # prekinuto vraćanje aktivne (zatvoren program, zauzet fajl)
+                except OSError as e:
+                    log.warning("Aktivna analiza %s se ne može popraviti: %s", ref.id, e)
+            return player_data(ref, admin=True, models=models_dir, model=model)
+
+    @app.post("/api/songs/{song_id}/aktivna")
+    def set_aktivna(song_id: str, body: dict):
+        """Admin: sačuvana analiza postaje aktivna (spec 2026-12-11-aktivna-analiza)."""
+        from desktop.analize import NIVOI_SVI, stanje, vrati, zakljucaj
+
+        if rt.korisnik:
+            raise HTTPException(403, "Samo u admin programu")
+        nivo = body.get("nivo")
+        if nivo not in NIVOI_SVI:
+            raise HTTPException(400, f"Nepoznat nivo analize: {nivo}")
+        ref = song(song_id)
+        with zakljucaj(ref.work_dir):
+            zauzeta(ref)
+            if not any(a["nivo"] == nivo for a in stanje(ref.work_dir)["analize"]):
+                raise HTTPException(404, "Ta analiza nije urađena")
+            try:
+                vrati(ref.work_dir, nivo)
+            except OSError as e:
+                raise HTTPException(500, f"Analiza se nije mogla vratiti ({e}). Izaberi je ponovo kad fajl bude slobodan.")
+            return player_data(ref, admin=True, models=models_dir, model=model)
+
+    @app.post("/api/songs/{song_id}/osnova")
+    def set_osnova(song_id: str, body: dict):
+        """Admin: startna analiza za akorde u editoru. Postojeći nacrt se arhivira (.arhiva) i pravi iznova iz nove
+        analize: nacrt iz teksta zadrži oznake akorada, a nacrt modela kreće od teksta (tekst.txt)."""
+        from desktop.analize import NIVOI_SVI, postavi, stanje, vrati, zakljucaj
+        from desktop.priprema import KANDIDAT
+        from tools.groundtruth import TEKST, archive_file
+
+        if rt.korisnik:
+            raise HTTPException(403, "Samo u admin programu")
+        nivo = body.get("nivo")
+        if nivo not in NIVOI_SVI:
+            raise HTTPException(400, f"Nepoznat nivo analize: {nivo}")
+        ref = song(song_id)
+        with zakljucaj(ref.work_dir):
+            zauzeta(ref)
+            if not any(a["nivo"] == nivo for a in stanje(ref.work_dir)["analize"]):
+                raise HTTPException(404, "Ta analiza nije urađena")
+            try:  # prvo analiza: ako vraćanje pukne, nacrt ostaje netaknut
+                vrati(ref.work_dir, nivo)
+            except OSError as e:
+                raise HTTPException(500, f"Analiza se nije mogla vratiti ({e}). Nacrt nije diran.")
+            postavi(ref.work_dir, aktivna=nivo, osnova=nivo)
+            gt = ref.source.gt / f"{ref.folder}.json"
+            nacrt = gt.is_file()
+            kandidat = ref.work_dir / KANDIDAT
+            prijedlog = kandidat.is_file() and (ref.dir / "akordi.txt").is_file()  # priprema stare startne analize
+            if nacrt:
+                try:
+                    source = json.loads(gt.read_text(encoding="utf-8")).get("source")
+                except (OSError, ValueError, AttributeError):
+                    source = None
+                chart, tekst = ref.dir / "akordi.txt", ref.dir / TEKST
+                archive_file(gt, ref.folder)
+                archive_file(chart, "akordi")
+                gt.unlink()
+                if source == "model" and tekst.is_file():
+                    chart.write_text(tekst.read_text(encoding="utf-8"), encoding="utf-8")
+            kandidat.unlink(missing_ok=True)
+        posao = jobs.submit("priprema", ref).to_dict() if nacrt or prijedlog else None
+        return {"posao": posao, "aktivna": nivo, "osnova": nivo}
+
+    def radi_posao(ref: SongRef) -> bool:
+        j = jobs.for_song(ref.id)
+        return j is not None and j.state in ("ceka", "radi")
+
+    def zauzeta(ref: SongRef) -> None:
+        j = jobs.for_song(ref.id)
+        if j is not None and j.state in ("ceka", "radi"):
+            raise HTTPException(409, "Sačekaj da posao na pjesmi završi")
+
+    @app.post("/api/songs/{song_id}/rijeci/poruka/zatvori")
+    def close_words_notice(song_id: str):  # „U redu“ na poruci o vraćenim vremenima riječi
+        zatvori_poruku(song(song_id).work_dir)
+        return {"ok": True}
 
     if not rt.korisnik:  # pregled akorada i ground truth su samo Elvisovi
         app.include_router(make_router(app.state))
+
+        if rt.repo is not None:
+            code_seen = {"t": 0.0}
+
+            @app.get("/api/admin/kod")
+            def code_status():  # GitHub se pita najviše jednom u 10 minuta
+                fetch = time.monotonic() - code_seen["t"] > 600 or not code_seen["t"]
+                if fetch:
+                    code_seen["t"] = time.monotonic()
+                return stanje(rt.repo, fetch=fetch)
+
+            @app.post("/api/admin/kod/povuci")
+            def code_pull():
+                try:
+                    out = povuci(rt.repo)
+                except KodError as e:
+                    raise HTTPException(e.status, str(e)) from None
+                restart = getattr(app.state, "restart", None)
+                if restart:
+                    restart()  # novi kod radi tek u novom procesu
+                return out
 
         zdir = zajednica.state_dir(rt)
 

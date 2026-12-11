@@ -295,7 +295,9 @@ def align_chart(chart: Chart, C: np.ndarray, B: np.ndarray, times: np.ndarray, p
         else:
             sections.append({"name": name, "s": s["s"], "e": s["e"], "idx": sec})
 
-    chords = [{"c": s["c"], "s": round(s["s"], 3), "e": round(s["e"], 3), "flag": bool(s["flag"]), "src": int(s["src"])}
+    # conf: sigurnost iz koje nastaje flag (X i N nemaju šablon: None); čuva se da se izmjeri hvata li „?“ greške
+    chords = [{"c": s["c"], "s": round(s["s"], 3), "e": round(s["e"], 3), "flag": bool(s["flag"]), "src": int(s["src"]),
+               "conf": None if conf.get(id(s)) is None else round(conf[id(s)], 3)}
               for s in segs if s["e"] > s["s"]]
     return AlignResult(
         chords=chords,

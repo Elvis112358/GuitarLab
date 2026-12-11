@@ -2,32 +2,35 @@
   // Fokus mod (platno: Fokus): sloj preko cijelog programa u istom playeru, pa zvuk, pozicija, petlja i brzina idu
   // dalje. Ostaju samo sada / sljedeće, doba u taktu, tab, tekst, pauza i stop. Razmaknicu i Esc vodi Player.
   import type { Chord, Layer, PlayerData } from "../lib/types";
-  import type { TokenRef } from "../lib/player/lyrics";
   import { nowAndNext } from "../lib/player/chords";
   import { chordHint, noteHint, noteName, noteWindow } from "../lib/player/neck";
-  import { layerNotes } from "../lib/player/layers";
+  import { layerDef, layerNotes, layerThreshold, namedLayers } from "../lib/player/layers";
   import { beatInBar, beatsUntil, dobe } from "../lib/player/beats";
   import { keyName } from "../lib/library/view";
   import { mmss, secs } from "../lib/player/format";
   import LayerSwitch from "./LayerSwitch.svelte";
   import Tab from "./Tab.svelte";
-  import Lyrics from "./Lyrics.svelte";
+  import LyricsWindow from "./LyricsWindow.svelte";
 
-  let { data, chords, layer, onlayer, time, duration, playing, rate, loopA, loopB, phase, active, ontoggle, onstop, onseek }: {
+  let { data, chords, layer, onlayer, time, duration, playing, rate, loopA, loopB, phase, ontoggle, onstop, onseek,
+    gpTrack = 0, izvor = null }: {
     data: PlayerData; chords: Chord[]; layer: Layer; onlayer: (l: Layer) => void; time: number; duration: number;
-    playing: boolean; rate: number; loopA: number | null; loopB: number | null; phase: number; active: TokenRef | null;
+    gpTrack?: number; izvor?: string | null;
+    playing: boolean; rate: number; loopA: number | null; loopB: number | null; phase: number;
     ontoggle: () => void; onstop: () => void; onseek: (t: number) => void;
   } = $props();
 
   const nn = $derived(nowAndNext(chords, time, 1));
-  const notes = $derived(layerNotes(layer, data));
+  const notes = $derived(layerNotes(layer, data, gpTrack, izvor));
+  const dimBelow = $derived(layerThreshold(layer, data));
   const win = $derived(noteWindow(notes, time, 1));
   const beat = $derived(beatInBar(data.beats, phase, time));
 
   const now = $derived.by(() => {
-    if (layer === "akordi") return nn.now ? { name: nn.now.c, hint: chordHint(nn.now.c) } : null;
+    if (layer === "akordi") return nn.now ? { name: nn.now.c, hint: chordHint(nn.now.c), dim: false } : null;
     if (!win.now.length) return null;
-    return { name: win.now.map((n) => noteName(n.gp)).join(" "), hint: noteHint(win.now[0]) };
+    return { name: win.now.map((n) => noteName(n.gp)).join(" "), hint: noteHint(win.now[0]),
+      dim: win.now.every((n) => (n.c ?? 1) < dimBelow) };
   });
   const next = $derived.by(() => {
     if (layer === "akordi") {
@@ -57,7 +60,7 @@
 <dialog bind:this={dlg} class="fokus" aria-label="Fokus mod" oncancel={(e) => e.preventDefault()}>
   <header>
     <p class="muted"><strong>{data.title}</strong> {keyName(data.key)}{data.tempo ? `, ${data.tempo} BPM` : ""}</p>
-    <LayerSwitch {layer} onchange={onlayer} big />
+    <LayerSwitch {layer} onchange={onlayer} big layers={namedLayers(data, izvor)} />
     <span class="muted small">{status.charAt(0).toUpperCase() + status.slice(1)}</span>
   </header>
 
@@ -65,7 +68,7 @@
     <div class="now">
       <div>
         <p class="muted small">Sada</p>
-        <p class="big" style:color={layer === "akordi" ? null : layer === "bas" ? "var(--bass)" : "var(--accent)"}>{now?.name ?? "–"}</p>
+        <p class="big" class:dim={now?.dim} style:color={layerDef(layer).boja}>{now?.name ?? "–"}</p>
         <p class="muted">{now?.hint || " "}</p>
       </div>
       <div class="nxt">
@@ -80,8 +83,8 @@
         </div>
       {/if}
     </div>
-    <Tab {layer} {chords} {notes} beats={data.beats} {time} {onseek} />
-    {#if data.lines?.length}<Lyrics lines={data.lines} {active} focus />{/if}
+    <Tab {layer} {chords} {notes} beats={data.beats} {time} {onseek} {dimBelow} />
+    {#if data.lines?.length}<LyricsWindow {data} {time} mode="fokus" {onseek} />{/if}
   </div>
 
   <footer>
@@ -95,6 +98,7 @@
 </dialog>
 
 <style>
+  .big.dim { opacity: 0.35; }
   .fokus { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0;
     background: var(--bg); color: var(--text); flex-direction: column; overflow: auto; }
   .fokus[open] { display: flex; }

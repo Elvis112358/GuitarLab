@@ -1,12 +1,14 @@
 <script lang="ts">
   // Prekidač slojeva vrata i taba; slojeve nabraja lib/player/layers.ts.
   import type { Layer } from "../lib/types";
-  import { LAYERS } from "../lib/player/layers";
-  let { layer, onchange, big = false }: { layer: Layer; onchange: (l: Layer) => void; big?: boolean } = $props();
+  import { LAYERS, type LayerDef } from "../lib/player/layers";
+  let { layer, onchange, big = false, layers = LAYERS }: {
+    layer: Layer; onchange: (l: Layer) => void; big?: boolean; layers?: readonly LayerDef[];
+  } = $props();
 </script>
 
 <div class="switch" class:big role="group" aria-label="Šta prikazati na vratu i u tabu">
-  {#each LAYERS as l (l.id)}
+  {#each layers as l (l.id)}
     <button type="button" aria-pressed={layer === l.id} onclick={() => onchange(l.id)}>{l.naziv}</button>
   {/each}
 </div>

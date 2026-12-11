@@ -96,6 +96,29 @@ svojih GitHub aplikacija, kojima daš pristup samo ovom repozitoriju.
    `python -m tools.paket --server-url https://<server> --web-url https://<web> ...` (ostali parametri u README-u).
 3. U programu „Poveži nalog“, pa Objavi pjesmu; verzija se vidi na webu.
 
+## Objava programa (GitHub Releases)
+Izdanja su u javnom repozitoriju `Elvis112358/GuitarLab`:
+- `kanal` (prerelease): stalne adrese `manifest.json` (modeli) i `program.json` (zadnja verzija programa); fajlovi
+  se zamjenjuju pri svakoj objavi, a instalirani program ih čita,
+- `modeli-<verzija>` (prerelease): težine modela,
+- `v<verzija>` (latest): `GuitarLab-<verzija>-setup.exe`. „Latest“ je uvijek zadnji program, zato su `kanal` i
+  `modeli-*` prerelease.
+
+Redoslijed (svaku objavu Elvis odobrava):
+1. Modeli prije prve objave programa: `python -m tools.objavi_modele --base-url
+   https://github.com/Elvis112358/GuitarLab/releases/download/modeli-<v> --model <v>` (folder `out/objava-modela`).
+2. Nova verzija: `python -m tools.verzija minor --novo "…"` (ili `patch`), commit.
+3. Instalacija: `python -m tools.paket --server-url https://<server> --web-url https://<web>
+   --izdanja-url https://github.com/Elvis112358/GuitarLab/releases/download/v<verzija>`.
+4. Suha proba: `python -m tools.objavi_program --setup build/GuitarLab-<verzija>-setup.exe
+   --program-json build/program.json [--modeli out/objava-modela --model <v>]` ispiše `gh` komande.
+5. Objava: ista komanda s `--objavi`. Provjeri da su verzija programa, `program.json` i ime instalacije iste, pa
+   napravi `kanal` ako ne postoji, `modeli-<v>` i `manifest.json` (ako su dati), `v<verzija>` i `program.json`.
+
+Na Cloudflare Pages postaviti `VITE_PROGRAM_URL=https://github.com/Elvis112358/GuitarLab/releases/latest`
+(Elvis), pa dugme „Preuzmi program“ na webu vodi na zadnju instalaciju. Instaliran program sam javi novu verziju
+iz `program.json` i instalira je preko stare.
+
 ## Svaki sljedeći put
 Push na granu koju Railway i Cloudflare prate: testovi (GitHub Actions) → Railway napravi novu sliku i pokrene
 migracije → Cloudflare napravi novi build weba. Ništa ručno.

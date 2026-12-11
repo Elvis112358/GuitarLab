@@ -1,6 +1,7 @@
 <script lang="ts">
-  // Editor akorada (Uređivanje), pogled Precizno: traka iz starog pregleda akorada, sva ista ponašanja.
-  import { onDestroy, untrack } from "svelte";
+  // Editor akorada (Uređivanje): pogledi Uz pjesmu (tekst kao u playeru, klik ispravlja), Tekst (akordi.txt) i
+  // Precizno (traka iz starog pregleda akorada, sva ista ponašanja).
+  import { onDestroy, tick as settle, untrack } from "svelte";
   import * as api from "../lib/api";
   import { guard, href } from "../lib/router";
   import { Transport } from "../lib/audio/transport";
@@ -9,6 +10,7 @@
   import * as GL from "../lib/review/timeline";
   import { shiftOptions, textShift, toneShiftLabel, transposeLabel, type SectionReport } from "../lib/review/messages";
   import { mmss } from "../lib/player/format";
+  import { jobLabel } from "../lib/library/view";
   import type { ReviewData } from "../lib/types";
   import Timeline from "../components/editor/Timeline.svelte";
   import ConfirmPanel from "../components/editor/ConfirmPanel.svelte";
@@ -17,8 +19,16 @@
   import SectionDialog from "../components/editor/SectionDialog.svelte";
   import DeleteDialog from "../components/editor/DeleteDialog.svelte";
   import TextView from "../components/editor/TextView.svelte";
+  import UzPjesmu from "../components/editor/UzPjesmu.svelte";
+  import UzStrana from "../components/editor/UzStrana.svelte";
+  import UzAlati from "../components/editor/UzAlati.svelte";
+  import Kucanje from "../components/editor/Kucanje.svelte";
+  import Tip from "../components/Tip.svelte";
+  import AnalizaIzbor from "../components/AnalizaIzbor.svelte";
+  import { upozorenje } from "../lib/player/analize";
+  import type { Nivo } from "../lib/types";
 
-  let { id }: { id: string } = $props();
+  let { id, t, pogled }: { id: string; t?: number; pogled?: "uz" } = $props();
 
   const TAP_LATENCY = 0.05; // s, prosječno kašnjenje pritiska
   const store = new ReviewStore(untrack(() => id), { get: api.review, post: api.reviewPost }); // id se ne mijenja: App koristi {#key}
@@ -29,7 +39,10 @@
   let duration = $state(0);
   let playing = $state(false);
   let rate: 0.5 | 0.75 | 1 = $state(1);
-  let view: "precizno" | "tekst" = $state("precizno");
+  // Uz pjesmu je zadani pogled (i za „Ispravi ovdje“ iz playera, ?pogled=uz)
+  let view: "uz" | "precizno" | "tekst" = $state(untrack(() => pogled) ?? "uz");
+  let kucanje = $state(false); // Kucaj uz pjesmu (pogled Uz pjesmu): tipke vodi komponenta Kucanje
+  let back: "uz" | "precizno" = "uz"; // pogled u koji se vraća poslije Teksta
   let proposal: { text: string; report: SectionReport } | null = $state(null);
   let tapping = $state(false);
   let tapIdx = -1;
@@ -38,8 +51,11 @@
   let secOpen: { sec: number; name: string } | null = $state(null);
   let delOpen = $state(-1);
   let prepJob = $state("");
+  let pasted = $state("");
+  let pasteError = $state("");
   let timeline: Timeline | undefined = $state();
   let textView: TextView | undefined = $state();
+  let uz: UzPjesmu | undefined = $state();
 
   const data = $derived(store.data);
   const pending = $derived(store.pending());
@@ -63,6 +79,12 @@
     try {
       await tr.load({ audio: api.songUrl(id, "audio") });
       duration = tr.duration;
+      const at = untrack(() => t); // iz playera: isto mjesto u pjesmi
+      if (at !== undefined) {
+        seek(Math.min(at, duration));
+        await settle();
+        uz?.reveal();
+      }
     } catch (e) {
       store.say(`Zvuk se ne može učitati: ${(e as Error).message}`, "err");
     }
@@ -93,15 +115,55 @@
   function setRate(r: 0.5 | 0.75 | 1) { rate = r; tr.setRate(r); }
   function listen(i: number) { store.selected = i; seek(Math.max(0, store.data!.chords[i].s - 1)); timeline?.reveal(i); play(); }
 
+  async function saveLyrics() {
+    pasteError = "";
+    try {
+      await api.reviewPost(id, "tekst", { text: pasted });
+      store.needsText = false;
+      await prepare();
+    } catch (e) {
+      pasteError = (e as Error).message;
+    }
+  }
+
   async function prepare() {
     try {
-      const job = await api.startJob(id, "priprema");
+      await follow((await api.startJob(id, "priprema")).id);
+    } catch (e) {
+      prepJob = (e as Error).message;
+    }
+  }
+  // Startna analiza (admin, spec 2026-12-11-aktivna-analiza): akordi u editoru kreću od nje. Nacrt ili prijedlog
+  // iz stare startne se arhivira i pravi iznova, pa se prije toga pita; bez pregleda se samo postavi.
+  const startna = $derived(store.izbor ? (store.izbor.osnova ?? store.izbor.aktivna ?? null) : null);
+  async function setStartna(n: Nivo) {
+    if (store.state === "spremno" && startna && !confirm(upozorenje(startna, n))) return;
+    try {
+      if (tr.playing) pause();
+      const r = await api.setOsnova(id, n);
+      if (store.izbor) store.izbor = { ...store.izbor, aktivna: r.aktivna, osnova: r.osnova };
+      store.status = null; // poruke o starom nacrtu više ne važe
+      if (r.posao) await follow(r.posao.id);
+      else await open();
+    } catch (e) {
+      if (store.state === "spremno") store.say((e as Error).message, "err");
+      else prepJob = (e as Error).message;
+    }
+  }
+
+  async function follow(jobId: string) {
+    try {
       prepJob = "Pripremam pregled…";
       for (;;) {
         await new Promise((r) => setTimeout(r, 1000));
-        const j = (await api.jobs()).find((x) => x.id === job.id);
+        const j = (await api.jobs()).find((x) => x.id === jobId);
         if (!j || j.state === "gotovo") break;
-        if (j.state === "greska" || j.state === "otkazano") { prepJob = j.error ?? "Priprema nije uspjela."; return; }
+        if (j.state === "radi") prepJob = `${jobLabel(j)}…`;
+        if (j.state === "greska" || j.state === "otkazano") {
+          prepJob = j.error ?? "Priprema nije uspjela.";
+          if (store.state === "spremno") await store.load(); // stari nacrt je arhiviran: pokaži stvarno stanje
+          return;
+        }
       }
       prepJob = "";
       await open();
@@ -207,24 +269,28 @@
   function openProposal(r: { text: string; report: SectionReport }) {
     if (view === "tekst" && textView?.changed() && !confirm("Zatvoriti editor bez primjene izmjena?")) return;
     proposal = r;
+    if (view !== "tekst") back = view;
     view = "tekst";
   }
   function openText() {
     if (view === "tekst") return;
     if (tapping) stopTap();
     proposal = null;
+    back = view;
     view = "tekst";
   }
-  function toPrecizno() {
+  function toView(v: "uz" | "precizno") {
+    kucanje = false;
     if (view === "tekst" && textView?.changed() && !confirm("Zatvoriti editor bez primjene izmjena?")) return;
+    if (tapping) stopTap();
     proposal = null;
-    view = "precizno";
+    view = v;
   }
   function applied(summary: Summary) {
     const m = applyMessage(summary);
     store.say(m.text, m.kind);
     proposal = null;
-    view = "precizno";
+    view = back;
     store.loadVocal();
   }
   const shiftNote = $derived.by(() => {
@@ -243,6 +309,12 @@
 
   function onkey(e: KeyboardEvent) {
     const el = e.target as HTMLElement;
+    if (kucanje && view === "uz") return;
+    if (store.data && view === "uz" && !anyDialog && !document.querySelector("dialog[open]")) {
+      // razmaknica pušta / pauzira, osim dok se kuca u polju (oznaka akorda, tekst riječi); ostale tipke vodi UzPjesmu
+      if (e.code === "Space" && !el.closest("input, select, textarea")) { e.preventDefault(); if (!e.repeat) toggle(); }
+      return;
+    }
     if (!store.data || view !== "precizno" || anyDialog || document.querySelector("dialog[open]")) return;
     if (el.closest("input, select, textarea")) return;
     if (e.code === "Space") { e.preventDefault(); if (e.repeat) return; if (tapping) tapAt(); else toggle(); }
@@ -267,15 +339,26 @@
     <h1>{titleParts.title}</h1>
     <p class="muted">{titleParts.artist ? `${titleParts.artist} · ` : ""}Uređivanje: kao vlasnik mijenjaš akorde direktno.</p>
   </div>
-  <a class="btn" href={href({ name: "player", id })}>Nazad na pjesmu</a>
+  <a class="btn back" href={href({ name: "player", id, t: time })}><span class="icon" aria-hidden="true">arrow_back</span>Nazad u player <span class="muted">na {mmss(time)}</span></a>
 </div>
 
 {#if store.state === "ucitavam"}
   <p class="muted" role="status">Učitavam pregled…</p>
 {:else if store.state === "priprema"}
   <section class="panel box">
-    <p>Pregled ove pjesme još nije pripremljen: program treba poravnati akorde iz akordi.txt sa snimkom (oko minut).</p>
-    {#if prepJob}<p class="muted" role="status">{prepJob}</p>{:else}<button class="btn pri" type="button" onclick={prepare}>Pripremi pregled</button>{/if}
+    {#if store.needsText && !prepJob}
+      <p class="label">Zalijepi tekst pjesme</p>
+      <p class="muted hint">Samo tekst, stih po red, bez akorada (nazivi dijelova kao [Refren] su neobavezni). Program nađe kad se pjeva svaka riječ i stavi akorde koje prepozna iznad riječi; ti ih poslije provjeriš ovdje.</p>
+      <textarea class="lyrics" bind:value={pasted} wrap="off" spellcheck="false" aria-label="Tekst pjesme"></textarea>
+      {#if pasteError}<p class="err" role="alert">{pasteError}</p>{/if}
+      <button class="btn pri" type="button" disabled={!pasted.trim()} onclick={saveLyrics}>Spremi tekst i pripremi pregled</button>
+    {:else}
+      <p>Pregled ove pjesme još nije pripremljen: program poravna akordi.txt sa snimkom (oko minut). Ako akordi.txt ima samo tekst, prvo nađe kad se pjeva koja riječ i predloži akorde iznad riječi (nekoliko minuta).</p>
+      {#if store.izbor?.analize && store.izbor.analize.length > 1}
+        <dl class="izbor"><AnalizaIzbor analize={store.izbor.analize} aktivna={startna} desno={false} disabled={!!prepJob} onchange={setStartna} /></dl>
+      {/if}
+      {#if prepJob}<p class="muted" role="status">{prepJob}</p>{:else}<button class="btn pri" type="button" onclick={prepare}>Pripremi pregled</button>{/if}
+    {/if}
   </section>
 {:else if store.state === "greska"}
   <p class="err" role="alert">{store.error}</p>
@@ -283,18 +366,37 @@
   <div class="modes">
     <button type="button" class="btn" onclick={toggle}><span class="icon fill">{playing ? "pause" : "play_arrow"}</span>{playing ? "Pauza" : "Poslušaj od kursora"}</button>
     <span class="time">{mmss(time)} <span class="muted">/ {mmss(duration)}</span></span>
+    {#if view === "uz"}
+      <label class="muted rate" title="Sporija reprodukcija za teža mjesta; ton se ne mijenja">Brzina
+        <select value={String(rate)} onchange={(e) => setRate(+e.currentTarget.value as 0.5 | 0.75 | 1)}>
+          <option value="0.5">50 %</option><option value="0.75">75 %</option><option value="1">100 %</option></select></label>
+      <span class="muted hint">Razmaknica: sviraj / pauza</span>
+    {/if}
     <span class="sp"></span>
+    {#if store.izbor?.analize && store.izbor.analize.length > 1}
+      <dl class="izbor"><AnalizaIzbor analize={store.izbor.analize} aktivna={startna} disabled={!!prepJob} onchange={setStartna} /></dl>
+    {/if}
+    {#if prepJob}<span class="muted" role="status">{prepJob}</span>{/if}
     <div class="seg" role="group" aria-label="Pogled">
+      <button type="button" aria-pressed={view === "uz"} onclick={() => toView("uz")}>Uz pjesmu</button>
       <button type="button" aria-pressed={view === "tekst"} onclick={openText}>Tekst</button>
-      <button type="button" aria-pressed={view === "precizno"} onclick={toPrecizno}>Precizno</button>
+      <button type="button" aria-pressed={view === "precizno"} onclick={() => toView("precizno")}>Precizno</button>
     </div>
+    <Tip label="Pogled Uz pjesmu" text="Isti prikaz kao u playeru. Klik na akord ga mijenja, pomjera ili briše; klik na riječ ispravlja tekst ili početak riječi; „+“ iznad riječi bez akorda dodaje akord. Pjesma svira i dok ispravljaš." />
   </div>
 
   {#if store.status}<p class="status {store.status.kind}" role="status">{store.status.text}</p>{/if}
 
   <div class="cols">
     <section class="main" aria-label="Editor">
-      {#if view === "precizno"}
+      {#if view === "uz"}
+        {#if kucanje}
+          <Kucanje {store} {time} {playing} onseek={seek} onplay={play} onpause={pause} ondone={() => (kucanje = false)} />
+        {:else}
+          <UzAlati {store} onkucaj={() => { kucanje = true; store.say("Kucanje: razmaknica pušta pjesmu, pa svaki pritisak označi početak sljedećeg akorda."); }} />
+          <UzPjesmu bind:this={uz} {store} {time} {playing} onseek={seek} onplay={play} onpause={pause} />
+        {/if}
+      {:else if view === "precizno"}
         <div class="bar">
           <label class="muted" title="Sporija reprodukcija za teža mjesta; ton se ne mijenja">Brzina
             <select value={String(rate)} onchange={(e) => setRate(+e.currentTarget.value as 0.5 | 0.75 | 1)}>
@@ -333,7 +435,7 @@
         </p>
       {:else}
         {#key proposal}
-          <TextView bind:this={textView} {store} {proposal} {shiftNote} onapplied={applied} oncancel={() => { proposal = null; view = "precizno"; }} />
+          <TextView bind:this={textView} {store} {proposal} {shiftNote} onapplied={applied} oncancel={() => { proposal = null; view = back; }} />
         {/key}
       {/if}
     </section>
@@ -355,7 +457,11 @@
         </div>
       </section>
       <ZajednicaPanel {id} {store} onlisten={(t) => { seek(Math.max(0, t - 1)); play(); }} />
-      <ConfirmPanel {store} onlisten={listen} onreveal={(i) => { seek(Math.max(0, store.data!.chords[i].s - 1)); timeline?.reveal(i); }} />
+      {#if view === "uz"}
+        <UzStrana {store} onlisten={(t) => { seek(Math.max(0, t - 1)); play(); }} onshow={(i) => uz?.show(i)} />
+      {:else}
+        <ConfirmPanel {store} onlisten={listen} onreveal={(i) => { seek(Math.max(0, store.data!.chords[i].s - 1)); timeline?.reveal(i); }} />
+      {/if}
     </aside>
   </div>
 
@@ -377,6 +483,10 @@
   .icon.fill { font-variation-settings: "FILL" 1; }
   .time { font-variant-numeric: tabular-nums; font-weight: 600; }
   .sp { flex: 1; }
+  .back { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; text-decoration: none; }
+  .rate { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+  .hint { font-size: 13px; }
+  .izbor { margin: 0 8px 0 0; }
   .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
   .seg button { min-height: 40px; padding: 0 16px; border: none; background: transparent; cursor: pointer; }
   .seg button[aria-pressed="true"] { background: var(--text); color: var(--bg); font-weight: 600; }
@@ -396,6 +506,10 @@
   kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-family: inherit; }
   .box { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
   .box p { margin: 0; font-size: 14px; }
+  .box .hint { font-size: 13px; }
+  .lyrics { width: 100%; height: 45vh; resize: vertical; box-sizing: border-box; padding: 10px 12px;
+    background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; font: 14px/1.5 var(--f-mono); }
+  .box .btn.pri { align-self: flex-start; }
   .dirty { color: var(--accent); text-transform: none; letter-spacing: 0; font-weight: 500; }
   .shift { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
   .row { display: flex; flex-wrap: wrap; gap: 8px; }

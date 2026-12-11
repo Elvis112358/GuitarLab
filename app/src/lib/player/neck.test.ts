@@ -57,10 +57,10 @@ test("opisi", () => {
   expect(noteHint(note(0, 1, 40, 0, 0))).toBe("prazna E žica");
   expect(neckAria("akordi", "Bm", { now: [], next: [] })).toBe("Vrat gitare, akordi: hvat Bm, barre na 2. pragu, ostali tonovi B, D i F# označeni obrisom");
   expect(neckAria("akordi", null, { now: [], next: [] })).toBe("Vrat gitare, akordi: nema akorda");
-  expect(neckAria("melodija", null, { now: [note(0, 1, 66, 4, 7)], next: [note(1, 2, 69, 4, 10)] }))
-    .toBe("Vrat gitare, melodija: sada F# na 7. pragu B žice, slijedi A");
-  expect(neckAria("melodija", null, { now: [note(0, 1, 59, 3, 4), note(0, 1, 64, 4, 5)], next: [] }))
-    .toBe("Vrat gitare, melodija: sada B na 4. pragu G žice i E na 5. pragu B žice");
+  expect(neckAria("vokal", null, { now: [note(0, 1, 66, 4, 7)], next: [note(1, 2, 69, 4, 10)] }))
+    .toBe("Vrat gitare, vokal: sada F# na 7. pragu B žice, slijedi A");
+  expect(neckAria("vokal", null, { now: [note(0, 1, 59, 3, 4), note(0, 1, 64, 4, 5)], next: [] }))
+    .toBe("Vrat gitare, vokal: sada B na 4. pragu G žice i E na 5. pragu B žice");
   expect(neckAria("bas", null, { now: [], next: [note(1, 2, 69, 4, 10), note(2, 3, 61, 4, 2)] }))
     .toBe("Vrat gitare, bas: pauza, slijede A i C#");
   expect(neckAria("bas", null, { now: [], next: [] })).toBe("Vrat gitare, bas: nema tona");
@@ -71,4 +71,11 @@ test("neckFrets: najmanje 15 pragova, a više kad analiza ima visoke note (engin
   expect(neckFrets([[note(0, 1, 64, 5, 12)], [note(0, 1, 40, 0, 3)]])).toBe(15);
   expect(neckFrets([[note(0, 1, 81, 5, 17)], []])).toBe(17);
   expect(neckFrets([[], [note(0, 1, 80, 5, 16)]])).toBe(16);
+});
+
+
+test("neckFrets i opis za Lead gitaru (do 22. praga)", () => {
+  expect(neckFrets([[], [note(0, 1, 86, 5, 22)], []])).toBe(22);
+  expect(neckAria("lead", null, { now: [], next: [] })).toBe("Vrat gitare, lead gitara: nema tona");
+  expect(neckAria("gp", null, { now: [], next: [] })).toBe("Vrat gitare, GP referenca: nema tona");
 });

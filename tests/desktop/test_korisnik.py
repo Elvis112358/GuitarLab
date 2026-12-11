@@ -7,7 +7,7 @@ from urllib.parse import quote
 
 import pytest
 
-from desktop import __version__
+from desktop import __version__, izmjene
 from desktop.jobs import JobQueue, make_commands
 from desktop.runtime import detect
 from desktop.settings import Settings, Source
@@ -68,13 +68,17 @@ def user(tmp_path, site):
 
 def test_admin_info(client):
     info = client.get("/api/info").json()
-    assert info == {"nacin": "admin", "verzija": __version__, "modeli": None, "program": None}
+    kod = info.pop("kod")  # admin: stanje repoa za „O programu“
+    assert {"grana", "commit", "iza", "ispred", "cisto", "moze_povuci", "poruka"} == set(kod)
+    assert info == {"nacin": "admin", "verzija": __version__, "modeli": None, "program": None, "izmjene": izmjene()}
+    assert info["izmjene"][0]["verzija"] == __version__
 
 
 def test_user_info_before_models(user):
     c, rt, _ = user
     info = c.get("/api/info").json()
     assert info["nacin"] == "korisnik" and info["verzija"] == __version__
+    assert info["izmjene"] == izmjene()
     m = info["modeli"]
     assert not m["spremno"] and m["dostupna"] == "2026.12.06" and m["za_preuzimanje"] > 0 and m["posao"] is None
     assert info["program"]["verzija"] == "9.0.0" and info["program"]["napomene"] == "Nova verzija."
@@ -137,3 +141,16 @@ def test_new_routes_are_guarded(user):
     c, _, _ = user
     r = c.post("/api/modeli/preuzmi", json={}, headers={"Origin": "http://zlo.example"})
     assert r.status_code == 403
+
+
+def test_nivoi_analize_samo_admin(user):
+    c, _, _ = user
+    assert c.get("/api/analiza/nivoi").status_code == 404
+    assert all("dodaci" not in x for x in c.get("/api/songs").json()["songs"])
+
+
+def test_aktivna_ruta_korisnik_403(user):
+    c, _, _ = user
+    assert c.post("/api/songs/moje%3APjesma/aktivna", json={"nivo": "brza"}).status_code == 403
+    d = c.get("/api/songs/moje%3APjesma/player").json()
+    assert d["analize"] == [] and d["aktivna"] is None
