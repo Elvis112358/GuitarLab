@@ -436,3 +436,49 @@ def test_chords_from_lyrics_osteceni_rijeci_bez_arhive(tmp_path):
         chords_from_lyrics("Pjesma", p, AnalysisConfig())
     assert any(x.name.startswith("ostecen-") for x in (work / ARHIVA).iterdir())
     assert poruka(work)["vrsta"] == "nema"
+
+
+# --- trake za nacrt: trake aktivne analize (stems_model), stare DSP trake samo kao rezerva ---
+def _model_stems(w, marker=False):
+    d = w / "stems_model"
+    d.mkdir(parents=True)
+    for n in ("vocals", "bass", "drums", "other"):
+        (d / f"{n}.wav").write_bytes(b"")
+    (d / "info.json").write_text("{}", encoding="utf-8")
+    if marker:
+        (d / ".nedovrseno").write_text("", encoding="utf-8")
+
+
+def test_candidate_stems_uzima_model_trake(tmp_path, monkeypatch):
+    from engine.config import AnalysisConfig
+    from tools import groundtruth
+
+    w = tmp_path / "p"
+    _model_stems(w)
+    monkeypatch.setattr(groundtruth, "analyze_song", lambda *a: pytest.fail("ne treba DSP"))
+    assert groundtruth.candidate_stems(w, tmp_path / "a.mp3", AnalysisConfig()) == w / "stems_model"
+
+
+def test_candidate_stems_bez_modela_kao_danas(tmp_path, monkeypatch):
+    from engine.config import AnalysisConfig
+    from tools import groundtruth
+
+    w = tmp_path / "p"
+    w.mkdir()
+    calls = []
+    monkeypatch.setattr(groundtruth, "analyze_song", lambda audio, work, cfg: calls.append(work))
+    assert groundtruth.candidate_stems(w, tmp_path / "a.mp3", AnalysisConfig()) == w / "stems"
+    assert calls == [w]
+
+
+def test_candidate_stems_nedovrseno(tmp_path, monkeypatch):
+    from engine.config import AnalysisConfig
+    from tools import groundtruth
+
+    w = tmp_path / "p"
+    _model_stems(w, marker=True)
+    (w / "stems").mkdir()
+    for n in ("vocals", "bass", "drums", "other"):
+        (w / "stems" / f"{n}.wav").write_bytes(b"")
+    monkeypatch.setattr(groundtruth, "analyze_song", lambda *a: pytest.fail("stare trake postoje"))
+    assert groundtruth.candidate_stems(w, tmp_path / "a.mp3", AnalysisConfig()) == w / "stems"

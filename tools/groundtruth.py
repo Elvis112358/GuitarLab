@@ -104,14 +104,29 @@ def coverage_warning(n_chart: int, recognized: list[dict]) -> str | None:
             "Vjerovatno fale ponavljanja (refren, strofa, instrumental); dopiši ih u akordi.txt pa „Učitaj tekst ponovo“.")
 
 
+MODEL_STEMS = "stems_model"  # trake aktivne analize (desktop/library.STEMS)
+UNFINISHED = ".nedovrseno"  # desktop/library.MARKER: trake se još pišu
+
+
+def candidate_stems(work: Path, audio: Path, cfg: AnalysisConfig) -> Path:
+    """Trake za nacrt: trake aktivne analize (stems_model) kad su gotove, da startna analiza bude startna tačka;
+    inače stare trake (work/stems), koje se prvo naprave (DSP / demucs-onnx) kad ih nema."""
+    work = Path(work)
+    model = work / MODEL_STEMS
+    if (model / "info.json").is_file() and not (model / UNFINISHED).exists() \
+            and all((model / f"{n}.wav").exists() for n in REQUIRED):
+        return model
+    stems = work / "stems"
+    if not all((stems / f"{n}.wav").exists() for n in REQUIRED):
+        analyze_song(audio, work, cfg)
+    return stems
+
+
 def build_candidate(song: str, p: Paths, cfg: AnalysisConfig) -> dict:
     audio, chart_path, _ = song_paths(song, p)
     chart = read_chart(chart_path)
     work = Path(p.work) / song
-    stems = work / "stems"
-    if not all((stems / f"{n}.wav").exists() for n in REQUIRED):
-        analyze_song(audio, work, cfg)
-    st = load_stems(stems, cfg.sr)
+    st = load_stems(candidate_stems(work, audio, cfg), cfg.sr)
     beats = track_beats(st.mix, cfg.sr, cfg.hop, cfg.beats)
     chroma, bchroma = compute_chroma(st, cfg.hop, cfg.chords)
     C, B, times = beat_sync(chroma, bchroma, beats, st.duration)
@@ -170,10 +185,7 @@ def chords_from_lyrics(song: str, p: Paths, cfg: AnalysisConfig) -> dict:
         raise FileNotFoundError("Nema vremena riječi (rijeci.json): pokreni Pripremi pregled ponovo")
     if words.get("tekst_sha") != lyrics_sha(lyrics):
         raise ValueError("Vremena riječi su za drugi tekst: pokreni Pripremi pregled ponovo")
-    stems = work / "stems"
-    if not all((stems / f"{n}.wav").exists() for n in REQUIRED):
-        analyze_song(audio, work, cfg)
-    st = load_stems(stems, cfg.sr)
+    st = load_stems(candidate_stems(work, audio, cfg), cfg.sr)
     beats = track_beats(st.mix, cfg.sr, cfg.hop, cfg.beats)
     chroma, bchroma = compute_chroma(st, cfg.hop, cfg.chords)
     recognized = recognize_chords(chroma, bchroma, beats, st.duration, cfg.chords)
