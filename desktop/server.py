@@ -388,7 +388,7 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
     def set_osnova(song_id: str, body: dict):
         """Admin: startna analiza za akorde u editoru. Postojeći nacrt se arhivira (.arhiva) i pravi iznova iz nove
         analize: nacrt iz teksta zadrži oznake akorada, a nacrt modela kreće od teksta (tekst.txt)."""
-        from desktop.analize import NIVOI_SVI, postavi, stanje, vrati, zakljucaj
+        from desktop.analize import AKTIVNA, NIVOI_SVI, postavi, stanje, vrati, zakljucaj
         from desktop.priprema import KANDIDAT
         from tools.groundtruth import TEKST, archive_file
 
@@ -400,31 +400,55 @@ def create_app(settings: Settings, cfg: AnalysisConfig | None = None, port: int 
         ref = song(song_id)
         with zakljucaj(ref.work_dir):
             zauzeta(ref)
-            if not any(a["nivo"] == nivo for a in stanje(ref.work_dir)["analize"]):
+            st = stanje(ref.work_dir)
+            if not any(a["nivo"] == nivo for a in st["analize"]):
                 raise HTTPException(404, "Ta analiza nije urađena")
+            gt = ref.source.gt / f"{ref.folder}.json"
+            chart, tekst = ref.dir / "akordi.txt", ref.dir / TEKST
+            kandidat = ref.work_dir / KANDIDAT
+            # stanje prije promjene: ako se priprema ne može pokrenuti, nacrt i startna se vrate kakvi su bili
+            prije = {p: (p.read_bytes() if p.is_file() else None) for p in (gt, chart, kandidat, ref.work_dir / AKTIVNA)}
             try:  # prvo analiza: ako vraćanje pukne, nacrt ostaje netaknut
                 vrati(ref.work_dir, nivo)
             except OSError as e:
                 raise HTTPException(500, f"Analiza se nije mogla vratiti ({e}). Nacrt nije diran.")
             postavi(ref.work_dir, aktivna=nivo, osnova=nivo)
-            gt = ref.source.gt / f"{ref.folder}.json"
             nacrt = gt.is_file()
-            kandidat = ref.work_dir / KANDIDAT
-            prijedlog = kandidat.is_file() and (ref.dir / "akordi.txt").is_file()  # priprema stare startne analize
+            prijedlog = kandidat.is_file() and chart.is_file()  # priprema stare startne analize
             if nacrt:
                 try:
                     source = json.loads(gt.read_text(encoding="utf-8")).get("source")
                 except (OSError, ValueError, AttributeError):
                     source = None
-                chart, tekst = ref.dir / "akordi.txt", ref.dir / TEKST
                 archive_file(gt, ref.folder)
                 archive_file(chart, "akordi")
                 gt.unlink()
                 if source == "model" and tekst.is_file():
                     chart.write_text(tekst.read_text(encoding="utf-8"), encoding="utf-8")
             kandidat.unlink(missing_ok=True)
-        posao = jobs.submit("priprema", ref).to_dict() if nacrt or prijedlog else None
+            # posao se predaje dok brava drži pjesmu: kuka na početku posla čeka bravu, pa koraci kreću tek poslije
+            try:
+                posao = jobs.submit("priprema", ref).to_dict() if nacrt or prijedlog else None
+            except (ValueError, FileNotFoundError) as e:
+                _vrati_osnovu(ref, st, nivo, prije)
+                raise HTTPException(409, f"Nacrt se nije mogao pripremiti ({e}). Startna analiza i nacrt su ostali "
+                                         "kakvi su bili.")
         return {"posao": posao, "aktivna": nivo, "osnova": nivo}
+
+    def _vrati_osnovu(ref: SongRef, st: dict, nivo: str, prije: dict) -> None:
+        """Promjena startne nije uspjela: dosadašnja aktivna analiza i fajlovi nacrta (sa aktivna.json) se vrate."""
+        from desktop.analize import vrati
+
+        try:
+            if st["aktivna"] and st["aktivna"] != nivo and any(a["nivo"] == st["aktivna"] for a in st["analize"]):
+                vrati(ref.work_dir, st["aktivna"])
+            for p, data in prije.items():
+                if data is None:
+                    p.unlink(missing_ok=True)
+                else:
+                    p.write_bytes(data)
+        except OSError as e:
+            log.warning("Startna analiza %s se nije mogla vratiti: %s", ref.id, e)
 
     def radi_posao(ref: SongRef) -> bool:
         j = jobs.for_song(ref.id)
