@@ -283,7 +283,7 @@ def test_add_step_klavir_replaces_piano_and_other(tmp_path, fake_sep):
     info = razdvoji.add_step("P", training, work, "klavir")
     assert info["klavir"] == "sw"
     piano, _ = sf.read(str(out / "piano.wav"), dtype="float32")
-    np.testing.assert_allclose(piano, 0.02, atol=1e-4)  # SW klavir iz _FakeSep
+    np.testing.assert_allclose(piano, 0.03, atol=1e-4)  # SW klavir iz _FakeSep (0,02), jačina 1,5 (gornja granica)
     np.testing.assert_allclose(_sum_tracks(out), total, atol=1e-4)
     assert _FakeSep.calls[-1] == ("sw", (razdvoji.SW_CKPT, razdvoji.SW_YAML))
 
@@ -306,7 +306,7 @@ def test_reseparation_keeps_sw_piano_and_lead_vocal_from_cache(tmp_path, fake_se
     out, info = razdvoji.separate_song("P", training, work)
     assert info["vokali"] == "anvuew" and info["klavir"] == "sw"
     assert (out / "vocals_lead.wav").is_file() and (out / "vocals_back.wav").is_file()
-    np.testing.assert_allclose(sf.read(str(out / "piano.wav"), dtype="float32")[0], 0.02, atol=1e-4)
+    np.testing.assert_allclose(sf.read(str(out / "piano.wav"), dtype="float32")[0], 0.03, atol=1e-4)
     assert _FakeSep.calls == []  # sve iz keša
     bez_vokala, _ = sf.read(str(out / "bez_vokala.wav"), dtype="float32")
     voc, _ = sf.read(str(out / "vocals.wav"), dtype="float32")
@@ -326,3 +326,26 @@ def test_reseparation_without_cache_drops_lead_vocal(tmp_path, fake_sep):
 def test_no_normalize_is_accepted_by_audio_separator():
     # audio-separator 0.49 odbija normalization_threshold izvan (0, 1]; 1.0 skalira samo izlaz iznad vrha 1,0
     assert 0 < razdvoji.NO_NORMALIZE <= 1
+
+
+def test_split_vocals_matches_lead_level_to_normalized_vocals():
+    # Demucs vokal je spremljen spušten (vrh 0,9), karaoke izlaz nije: glavni se svede na jačinu vokala
+    rng = np.random.default_rng(1)
+    lead, back = rng.normal(size=(4000, 2)).astype("float32"), 0.3 * rng.normal(size=(4000, 2)).astype("float32")
+    out = razdvoji.split_vocals(0.8 * (lead + back), lead)
+    np.testing.assert_allclose(out["vocals_back"], 0.8 * back, atol=0.03)
+    np.testing.assert_allclose(out["vocals_lead"] + out["vocals_back"], 0.8 * (lead + back), atol=1e-5)
+
+
+def test_swap_piano_matches_sw_level():
+    rng = np.random.default_rng(2)
+    piano, rest = rng.normal(size=(4000, 2)).astype("float32"), rng.normal(size=(4000, 2)).astype("float32")
+    out = razdvoji.swap_piano(0.9 * rest + 0.6 * piano, 0.3 * piano, piano)  # Demucs dio klavira je u ostalo
+    np.testing.assert_allclose(out["other"], 0.9 * rest, atol=0.05)
+    np.testing.assert_allclose(out["piano"] + out["other"], 0.9 * rest + 0.9 * piano, atol=1e-5)
+
+
+def test_level_gain_is_clamped():
+    a = np.ones((100, 2), "float32")
+    assert razdvoji.level_gain(10 * a, a) == 1.5 and razdvoji.level_gain(0 * a, a) == 0.5
+    assert razdvoji.level_gain(a, 0 * a) == 1.0  # tišina: bez promjene

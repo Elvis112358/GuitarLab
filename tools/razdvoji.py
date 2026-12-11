@@ -77,17 +77,30 @@ def _fit(a: np.ndarray, n: int) -> np.ndarray:
     return a if len(a) == n else np.concatenate([a, np.zeros((n - len(a),) + a.shape[1:], dtype=a.dtype)])
 
 
+def level_gain(target: np.ndarray, part: np.ndarray, lo: float = 0.5, hi: float = 1.5) -> float:
+    """Jačina dijela prema traci u kojoj je (najmanji kvadrati), u granicama [lo, hi]. Demucs trake su spremljene
+    s vrhom spuštenim na 0,9, a karaoke i SW izlaz nisu; bez ovoga bi u ostatku ostao obrnut trag dijela."""
+    pp = float(np.sum(np.square(part, dtype=np.float64)))
+    if pp <= 0:
+        return 1.0
+    g = float(np.sum(target.astype(np.float64) * part)) / pp
+    return min(hi, max(lo, g))
+
+
 def split_vocals(vocals: np.ndarray, lead: np.ndarray) -> dict[str, np.ndarray]:
-    """Glavni vokal (iz karaoke modela, na dužinu vokala) i prateći = vokal − glavni, pa je zbir cijeli vokal."""
+    """Glavni vokal (iz karaoke modela, na dužinu i jačinu vokala) i prateći = vokal − glavni; zbir je cijeli vokal."""
     lead = _fit(lead, len(vocals))
+    lead = (lead * level_gain(vocals, lead)).astype(vocals.dtype)
     return {"vocals_lead": lead, "vocals_back": vocals - lead}
 
 
 def swap_piano(other: np.ndarray, piano: np.ndarray, sw_piano: np.ndarray) -> dict[str, np.ndarray]:
-    """Klavir iz SW-a; „ostalo“ = ostalo + Demucs klavir − SW klavir, pa zbir traka ostaje isti."""
+    """Klavir iz SW-a (na jačinu Demucs traka); „ostalo“ = ostalo + Demucs klavir − SW klavir, pa zbir ostaje isti."""
     n = len(other)
+    both = other + _fit(piano, n)
     sw = _fit(sw_piano, n)
-    return {"piano": sw, "other": other + _fit(piano, n) - sw}
+    sw = (sw * level_gain(both, sw)).astype(other.dtype)
+    return {"piano": sw, "other": both - sw}
 
 
 def _sum_without(stems: dict[str, np.ndarray], skip: str) -> np.ndarray:
