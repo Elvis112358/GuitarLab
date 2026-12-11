@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TimedLine } from "../player/lyrics";
-import { canMoveTo, chordAbove, startAt, chordOptions, lineState, neighborWord, nextToCheck, nudgeStart, textSummary } from "./uzpjesmu";
+import { canMoveTo, chordAbove, startAt, chordOptions, lineState, neighborWord, nextToCheck, nudgeStart, textSummary, wordCounts } from "./uzpjesmu";
 
 const w = (text: string, s: number, e: number, est = false) => ({ text, s, e, low: false, est });
 
@@ -86,5 +86,13 @@ describe("Stanje teksta (plan 2B)", () => {
     expect(nextToCheck(ls, 1)).toBe(3);
     expect(nextToCheck(ls, 3)).toBe(1);
     expect(nextToCheck([L([{ izvor: "whisper" }])], 0)).toBeNull();
+  });
+});
+
+describe("Poravnaj s vokalom: poruka", () => {
+  it("broji riječi s vremenom i one za provjeru", () => {
+    const W = (p: number) => ({ s: 0, e: 1, p });
+    expect(wordCounts([[[W(0.9), null, W(0.1)], null], [[W(0.29)]]])).toEqual({ vrijeme: 3, provjeri: 2 });
+    expect(wordCounts(null)).toEqual({ vrijeme: 0, provjeri: 0 });
   });
 });

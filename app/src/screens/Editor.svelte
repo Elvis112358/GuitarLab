@@ -21,6 +21,7 @@
   import TextView from "../components/editor/TextView.svelte";
   import UzPjesmu from "../components/editor/UzPjesmu.svelte";
   import UzStrana from "../components/editor/UzStrana.svelte";
+  import UzAlati from "../components/editor/UzAlati.svelte";
   import Tip from "../components/Tip.svelte";
 
   let { id, t, pogled }: { id: string; t?: number; pogled?: "uz" } = $props();
@@ -347,6 +348,7 @@
   <div class="cols">
     <section class="main" aria-label="Editor">
       {#if view === "uz"}
+        <UzAlati {store} onkucaj={() => store.say("Kucanje uz pjesmu još nije spremno.", "err")} />
         <UzPjesmu bind:this={uz} {store} {time} {playing} onseek={seek} onplay={play} onpause={pause} />
       {:else if view === "precizno"}
         <div class="bar">

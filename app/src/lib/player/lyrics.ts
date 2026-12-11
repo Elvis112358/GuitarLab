@@ -52,7 +52,7 @@ export interface TimedLine {
   s: number; e: number; whole: boolean; // whole: nema nijednog sidra, stih se ističe kao cjelina
 }
 
-const LOW_P = 0.3; // riječ s manjom sigurnošću poravnanja je „low“ (vidi se samo u editoru)
+export const LOW_P = 0.3; // riječ s manjom sigurnošću poravnanja je „low“ (vidi se samo u editoru)
 const WORD_GAP = 0.4; // s po riječi prije prvog sidra stiha
 
 /** Riječ ispod kolone akorda: riječ koja sadrži kolonu, u razmaku sljedeća, iza kraja zadnja. */

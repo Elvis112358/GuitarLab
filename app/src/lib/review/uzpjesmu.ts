@@ -1,5 +1,6 @@
 // Pogled „Uz pjesmu“ u editoru (plan 2A): prijedlozi oznake, susjedna riječ, početak riječi ±0,05 s.
-import type { TimedLine } from "../player/lyrics";
+import { LOW_P, type TimedLine } from "../player/lyrics";
+import type { PlayerData } from "../types";
 
 const ROOT = /^([A-H][#b]?)/;
 
@@ -75,4 +76,15 @@ export function nextToCheck(lines: TimedLine[], from: number): number | null {
     if (st === "provjeri" || st === "ceka") return i;
   }
   return null;
+}
+
+/** Poslije Poravnaj s vokalom: koliko riječi ima vrijeme i koliko ih je za provjeru (mala sigurnost). */
+export function wordCounts(words: PlayerData["words"]): { vrijeme: number; provjeri: number } {
+  const out = { vrijeme: 0, provjeri: 0 };
+  for (const sec of words ?? []) for (const line of sec) for (const w of line ?? []) {
+    if (!w) continue;
+    out.vrijeme++;
+    if ((w.p ?? 1) < LOW_P) out.provjeri++;
+  }
+  return out;
 }

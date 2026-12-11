@@ -3,7 +3,7 @@
 export interface Job {
   id: string;
   song_id: string;
-  kind: "razdvajanje" | "analiza" | "priprema" | "vokali" | "klavir" | "modeli" | "program";
+  kind: "razdvajanje" | "analiza" | "priprema" | "vokali" | "klavir" | "rijeci" | "modeli" | "program";
   lane: "teski" | "laki";
   steps: string[];
   state: "ceka" | "radi" | "gotovo" | "greska" | "otkazano";
