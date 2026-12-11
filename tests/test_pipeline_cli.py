@@ -168,3 +168,20 @@ def test_stereo_same_role_named_by_side(synth_stems, tmp_path):
     res = analyze_stems(synth_stems[0], AnalysisConfig(), guitar_notes=gn)
     names = sorted(x["naziv"] for x in res["gitare"]["izvori"]["stereo"]["slojevi"])
     assert names == ["Ritam gitara (desno)", "Ritam gitara (lijevo)"]
+
+
+def test_analyze_stems_melody_uses_lead_vocal(tmp_path, monkeypatch):
+    import numpy as np
+    import soundfile as sf
+
+    import engine.pipeline as pl
+    from tests.synth import make_stems
+
+    make_stems(tmp_path)
+    voc, sr = sf.read(str(tmp_path / "vocals.wav"), dtype="float32")
+    sf.write(str(tmp_path / "vocals_lead.wav"), np.full_like(voc, 0.25), sr)
+    seen = []
+    real = pl.pitch_track
+    monkeypatch.setattr(pl, "pitch_track", lambda y, s, p: (seen.append(y), real(y, s, p))[1])
+    pl.analyze_stems(tmp_path, AnalysisConfig())
+    assert np.allclose(seen[0], 0.25, atol=1e-3)  # prvi pyin (Vokal) je na glavnom vokalu

@@ -7,6 +7,7 @@ import numpy as np
 
 REQUIRED = ("vocals", "bass", "drums", "other")
 OPTIONAL = ("guitar", "piano")  # postoje samo kod htdemucs_6s; pripajaju se traci "other"
+LEAD_VOCAL = "vocals_lead"  # glavni vokal (faza 11 C): samo za sloj Vokal; već je u vocals, pa ne ulazi u mix
 
 
 @dataclass
@@ -18,6 +19,7 @@ class Stems:
     mix: np.ndarray
     sr: int
     duration: float
+    lead_vocal: np.ndarray | None = None
 
 
 def load_stems(stem_dir: Path, sr: int) -> Stems:
@@ -34,4 +36,8 @@ def load_stems(stem_dir: Path, sr: int) -> Stems:
             oth = oth + load(name)[:n]
     voc, bas, drm = voc[:n], bas[:n], drm[:n]
     mix = voc + bas + drm + oth
-    return Stems(voc, bas, drm, oth, mix, sr, len(mix) / sr)
+    lead = None
+    if (stem_dir / f"{LEAD_VOCAL}.wav").exists():
+        lead = load(LEAD_VOCAL)[:n]
+        lead = np.pad(lead, (0, n - len(lead)))
+    return Stems(voc, bas, drm, oth, mix, sr, len(mix) / sr, lead)
