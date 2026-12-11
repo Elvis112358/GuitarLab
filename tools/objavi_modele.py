@@ -33,12 +33,18 @@ def latest_engine(folder: Path) -> Path:
     return max(found)[1]
 
 
+# faza 11 C (Elvis 2026-12-11): karaoke (anvuew, GPL-3.0), BS-RoFormer SW i Mega 53 zasad samo u admin programu
+ADMIN_ONLY = ("karaoke", "roformer-sw", "mvsep_mega")
+
+
 def build(base_url: str, out: Path, model: str, files: list[Path], engine: Path, min_program: str) -> dict:
     from desktop.modeli import parse_manifest
 
     files = [Path(f) for f in files] + [Path(engine)]
     if any("becruily" in f.name.lower() for f in files):
         raise ValueError("becruily nema licencu za korisnike i ne objavljuje se")
+    if bad := [f.name for f in files if any(k in f.name.lower() for k in ADMIN_ONLY)]:
+        raise ValueError(f"Modeli samo admina (licenca) se ne objavljuju korisnicima: {', '.join(bad)}")
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     base = base_url.rstrip("/")
