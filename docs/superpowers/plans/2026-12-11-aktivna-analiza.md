@@ -1,14 +1,14 @@
-# Aktivna i startna analiza: plan implementacije
+# Aktivna i startna analiza, Dodaj tekst: plan implementacije
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Admin program čuva svaku urađenu analizu (Brza, Srednja, Duboka, Korisnička), u playeru se bira aktivna, a u editoru startna analiza za akorde.
+**Goal:** Admin program čuva svaku urađenu analizu (Brza, Srednja, Duboka, Korisnička), u playeru se bira aktivna, a u editoru startna analiza za akorde. Tekst dodan poslije analize se poravna s vokalom i odmah teče u playeru (Task 10–11).
 
 **Architecture:** Aktivna analiza ostaje na starom mjestu (`work/<pjesma>/stems_model/`, `analysis.json`, `note_gitare.json`), pa sav postojeći kod radi bez izmjene. Sačuvane kopije su u `work/<pjesma>/analize/<nivo>/`; promjena aktivne vrati kopiju na staro mjesto. Novi modul `desktop/analize.py` drži sve operacije nad kopijama; `JobQueue` dobija kuke na početku i kraju posla, kojima admin sklanja i čuva analize.
 
 **Tech Stack:** Python 3.11, FastAPI, pytest; Svelte 5 + TypeScript, vitest.
 
-**Spec:** `docs/superpowers/specs/2026-12-11-aktivna-analiza-design.md` (uz njega i `2026-12-11-nivoi-analize-design.md`).
+**Spec:** `docs/superpowers/specs/2026-12-11-aktivna-analiza-design.md` (uz njega i `2026-12-11-nivoi-analize-design.md`); za Task 10–11 `docs/superpowers/specs/2026-12-11-dodaj-tekst-design.md`.
 
 ## Global Constraints
 
@@ -21,6 +21,7 @@
 - Tooltip Korisničke (prekidač i meni): „Isto što dobija korisnik: Demucs trake i akordi s modelom koji korisnici imaju (sada v4), bez nota gitara.“
 - Katanac u playeru: „Akordi se uređuju na <Startna u lokativu>“ (Dubokoj, Srednjoj, Brzoj, Korisničkoj).
 - Upozorenje u editoru: „Akordi iz <stara, genitiv> s tvojim ispravkama zamijenit će se akordima iz <nova, genitiv>. Stara verzija ostaje u istoriji (.arhiva i git).“ (genitiv: Duboke, Srednje, Brze, Korisničke).
+- Tekstovi „Dodaj tekst“: dugme „Dodaj tekst“ (ikona `lyrics`); prozor: naslov „Dodaj tekst“, „Zalijepi tekst stih po stih. Program nađe kad se pjeva svaka riječ i stavi akorde iznad riječi. Traje nekoliko minuta.“, [Otkaži] [Poravnaj s vokalom]; faze „Vremena riječi“, „Akordi iznad riječi“; obavještenje „Tekst i akordi iznad riječi su prijedlog programa, još ih nisi pregledao.“ s linkom „Pregledaj u editoru“.
 - Testovi: `C:/Code/GuitarLab/.venv/Scripts/python -m pytest -q -p no:cacheprovider`; u `app/` `npx vitest run`, `npm run check` (0 grešaka i upozorenja). U worktreeju `app\node_modules` je privremeni junction na `C:\Code\GuitarLab\app\node_modules` (PowerShell `New-Item -ItemType Junction`; ukloniti s `[System.IO.Directory]::Delete('app\node_modules')` prije kraja).
 
 ## Review Focus
@@ -478,3 +479,89 @@ CLAUDE.md: kratak dodatak uz „Nivoi analize (admin)“:
 - [ ] **Step 2:** `npm run check` → 0; `npx vitest run` → PASS; `npm run build` → OK; cijeli `pytest` → PASS
 - [ ] **Step 3:** Ručna provjera kao u Task 8: promjena startne s nacrtom pita, a Otkaži ne mijenja ništa.
 - [ ] **Step 4: Commit** `editor: polje Analiza (startna tačka); CLAUDE.md`
+
+---
+
+### Task 10: Dodaj tekst, backend (prijedlog u playeru, posao `tekst`)
+
+Spec: `docs/superpowers/specs/2026-12-11-dodaj-tekst-design.md`. Ne zavisi od Task 1–9 osim kuke iz Task 3 (posao `tekst` postavlja startnu kao i `priprema`).
+
+**Files:**
+- Modify: `desktop/player.py` (`song_prijedlog`, `player_data`, `dodaci`), `desktop/jobs.py` (`commands_for`), `desktop/analize.py` (`Kuke.kraj`)
+- Test: `tests/test_player.py`, `tests/test_jobs.py`, `tests/test_analize.py`
+
+**Interfaces:**
+- Consumes: `KANDIDAT` (`desktop/priprema.py`), `lyrics_only_chart` (`desktop/jobs.py`), `read_chart`, `chart_lines`, `has_chord_rows`, `word_times`.
+- Produces:
+  - `song_prijedlog(ref: SongRef) -> dict | None` u `desktop/player.py`. Vraća podatke kandidata (`chords`, `lines`, `sections`, `transpose`), kao `review_data` za kandidat, samo kad:
+    - nema `ground_truth/<pjesma>.json`;
+    - postoje `work/<pjesma>/pregled_kandidat.json` i `akordi.txt` s redovima akorada (priprema ih je stavila iznad riječi);
+    - `chart_lines` daje bar jedan stih.
+    
+    Inače, i kod svake greške čitanja, vraća `None`.
+  - `player_data`: nacrt → inače `song_prijedlog` → inače analiza. Za prijedlog `chords_source = "prijedlog"`; `words` i `words_notice` kao za nacrt. Akord dobija `flag` iz kandidata, a `confirmed` je `False`.
+  - `dodaci(...)["tekst"]`: `True` kad je admin, trake su gotove, nema `ground_truth` i `akordi.txt` ne postoji ili je samo tekst (`lyrics_only_chart`), a `player_data` nema stihova.
+  - Prijedlog prati pravilo startne iz Task 5: kao nacrt, prikazuje se samo kad je `osnova is None or aktivna == osnova`.
+  - `KINDS` dobija `"tekst"` (admin).
+  - Posao `tekst` u `commands_for`: isti koraci kao `_priprema` (`rijeci` → `priprema`, s `trake` kad nema vokala). Kad `akordi.txt` nije samo tekst: `ValueError("Pjesma nema zalijepljen tekst bez akorada")`. Korisnički `make_commands` ga nema.
+  - `Kuke.kraj` (Task 3): posao `tekst` gotov postavlja `osnova` kao `priprema`.
+
+- [ ] **Step 1: Testovi**
+
+```python
+def test_player_prijedlog_kad_nema_nacrta(tmp_path):     # kandidat + akordi.txt s akordima, bez gt → chords_source "prijedlog", lines nisu prazni, chords iz kandidata
+def test_player_nacrt_ima_prednost(tmp_path):             # i gt i kandidat → chords_source "ground_truth"
+def test_player_prijedlog_samo_tekst_bez_pripreme(tmp_path):  # akordi.txt samo tekst, kandidat ne postoji → chords_source "analiza", lines None
+def test_player_prijedlog_pokvaren_kandidat(tmp_path):    # kandidat "{" → ne pada, chords_source "analiza"
+def test_dodaci_tekst(tmp_path):                          # bez akordi.txt → True; s gt → False; s prijedlogom → False; trake nisu gotove → False
+def test_commands_tekst(tmp_path):                        # akordi.txt samo tekst → [n for n, _ in steps] == ["rijeci", "priprema"]
+def test_commands_tekst_odbija_akorde(tmp_path):          # akordi.txt s akordima → ValueError
+def test_player_prijedlog_samo_na_startnoj(tmp_path):    # prijedlog postoji, osnova "duboka", aktivna "brza" → chords_source "analiza"
+def test_kuke_tekst_postavi_osnovu(tmp_path):             # kind "tekst" gotov, osnova None, aktivna "brza" → osnova "brza"
+```
+
+- [ ] **Step 2:** Run `... -m pytest tests/test_player.py tests/test_jobs.py tests/test_analize.py -q` → novi testovi FAIL
+- [ ] **Step 3:** Implementacija.
+- [ ] **Step 4:** Run cijeli `pytest` → PASS
+- [ ] **Step 5: Commit** `tekst: prijedlog u playeru i posao Dodaj tekst`
+
+---
+
+### Task 11: Dodaj tekst, frontend (dugme, prozor, faze, obavještenje); dokumentacija
+
+**Files:**
+- Create: `app/src/components/DodajTekst.svelte`
+- Modify: `app/src/lib/types.ts`, `app/src/lib/library/view.ts`, `app/src/screens/Player.svelte`, `app/src/components/SongCard.svelte`, `app/src/components/LyricsWindow.svelte`, `CLAUDE.md`
+- Test: `app/src/lib/library/view.test.ts`
+
+**Interfaces:**
+- Consumes: Task 10. Postojeći `api.reviewPost(id, "tekst", { text })` i `api.startJob(id, "tekst")`.
+- Produces:
+  - Tipovi: `Job["kind"]` dobija `"tekst"`; `dodaci.tekst?: boolean`; `chords_source` dobija `"prijedlog"`.
+  - `<DodajTekst id={string} onclose={() => void} onstarted={(job: Job) => void} />`: modalni prozor (`role="dialog"`, `aria-modal`, fokus na polju, Esc i Otkaži zatvaraju). „Poravnaj s vokalom“ je onemogućeno dok je polje prazno. Redom zove `reviewPost(id, "tekst", { text })`, pa `startJob(id, "tekst")`. Greška servera (npr. 409) ostaje u prozoru kao poruka, polje se ne briše.
+  - `view.ts`: naziv faze po vrsti posla. Za posao `tekst`: `rijeci` → „Vremena riječi“, `priprema` → „Akordi iznad riječi“. Ostale vrste kao danas.
+
+UI:
+- Player: dugme „Dodaj tekst“ u redu `.dodaci` kad je `data.dodaci.tekst`. Uslov za prikaz reda `.dodaci` uključuje i `tekst`. Po završetku posla player se osvježi kao poslije ostalih dodataka.
+- SongCard: za `song.akordi === "nema"` (admin) dugme „Dodaj tekst“ otvara `DodajTekst` umjesto linka „Zalijepi tekst“ u editor. Posao se prati kao i ostali (`onjob` tok biblioteke osvježava kartice).
+- LyricsWindow: kad je `data.chords_source === "prijedlog"`, iznad stihova je `.notice` s tekstom obavještenja i linkom „Pregledaj u editoru“ (`href({ name: "editor", id })`), bez „U redu“. Nema ga u Fokusu.
+
+- [ ] **Step 1: Test** (vitest)
+
+```ts
+const v = fazeView(job({ kind: "tekst", step: "rijeci", phases: [faza("rijeci", "radi", 60), faza("priprema", "ceka", 10)] }), 1010);
+expect(v.faze.map((f) => f.naziv)).toEqual(["Vremena riječi", "Akordi iznad riječi"]);
+expect(fazeView(job({ kind: "priprema", phases: [faza("priprema", "radi", 10)] }), 1010).faze[0].naziv).toBe("Priprema pregleda");
+```
+
+- [ ] **Step 2:** `npx vitest run` → FAIL
+- [ ] **Step 3:** Implementacija (view.ts, tipovi, `DodajTekst.svelte`, Player, SongCard, LyricsWindow).
+- [ ] **Step 4:** `npx vitest run` → PASS; `npm run check` → 0; `npm run build` → OK
+- [ ] **Step 5:** Ručna provjera na scratch kopiji jedne pjesme bez teksta (nikad Elvisov pravi `work/` ni `training/`):
+  - Dodaj tekst → faze na kartici;
+  - po završetku tekst teče u playeru, s obavještenjem;
+  - „Pregledaj u editoru“ → Spremi nacrt → obavještenje nestaje.
+  
+  Screenshot u ledger.
+- [ ] **Step 6:** CLAUDE.md, u stavci „Tekst u pogledu Uz pjesmu“ (tačka 9): „Dodaj tekst“ u playeru i na kartici (admin); tekst teče iz prijedloga dok se ne spremi nacrt; korisnička verzija kasnije.
+- [ ] **Step 7: Commit** `tekst: Dodaj tekst u playeru i na kartici; CLAUDE.md`
