@@ -71,13 +71,23 @@ def guitar_share(stems: dict[str, np.ndarray]) -> float:
     return energy.get("guitar", 0.0) / total if total > 0 else 0.0
 
 
+def _fit(a: np.ndarray, n: int) -> np.ndarray:
+    """Traka na dužinu n: skraćena ili dopunjena tišinom."""
+    a = a[:n]
+    return a if len(a) == n else np.concatenate([a, np.zeros((n - len(a),) + a.shape[1:], dtype=a.dtype)])
+
+
 def split_vocals(vocals: np.ndarray, lead: np.ndarray) -> dict[str, np.ndarray]:
     """Glavni vokal (iz karaoke modela, na dužinu vokala) i prateći = vokal − glavni, pa je zbir cijeli vokal."""
-    n = len(vocals)
-    lead = lead[:n]
-    if len(lead) < n:
-        lead = np.concatenate([lead, np.zeros((n - len(lead),) + lead.shape[1:], dtype=lead.dtype)])
+    lead = _fit(lead, len(vocals))
     return {"vocals_lead": lead, "vocals_back": vocals - lead}
+
+
+def swap_piano(other: np.ndarray, piano: np.ndarray, sw_piano: np.ndarray) -> dict[str, np.ndarray]:
+    """Klavir iz SW-a; „ostalo“ = ostalo + Demucs klavir − SW klavir, pa zbir traka ostaje isti."""
+    n = len(other)
+    sw = _fit(sw_piano, n)
+    return {"piano": sw, "other": other + _fit(piano, n) - sw}
 
 
 def _sum_without(stems: dict[str, np.ndarray], skip: str) -> np.ndarray:
@@ -214,13 +224,16 @@ def separate_song(song: str, training: Path, work: Path, progress=None) -> tuple
         if share >= GUITAR_MAIN:
             info["becruily"] = "nema modela"
     out = work / song / OUT_DIR
+    _reapply(stems, info, _old_info(out), sep_dir)
 
     def save():
         out.mkdir(parents=True, exist_ok=True)
         (out / MARKER).write_text("", encoding="utf-8")
         (out / "info.json").unlink(missing_ok=True)
-        # stereo gitare i note gitare pripadaju staroj gitarskoj traci: brišu se, novi posao analize ih pravi ponovo
-        for stale in (out / "guitar_a.wav", out / "guitar_b.wav", out.parent / "note_gitare.json"):
+        # stereo gitare i note gitare pripadaju staroj gitarskoj traci: brišu se, novi posao analize ih pravi ponovo;
+        # glavni i prateći vokal se pišu ponovo samo ako su iz keša primijenjeni na nove trake
+        for stale in (out / "guitar_a.wav", out / "guitar_b.wav", out.parent / "note_gitare.json",
+                      out / "vocals_lead.wav", out / "vocals_back.wav"):
             stale.unlink(missing_ok=True)
         for name, a in {**stems, **mixes(stems)}.items():
             sf.write(str(out / f"{name}.wav"), a, sr)
@@ -229,6 +242,35 @@ def separate_song(song: str, training: Path, work: Path, progress=None) -> tuple
 
     _step(progress, "spremanje", save)
     return out, info
+
+
+def _cached(d: Path) -> dict[str, Path] | None:
+    """Trake gotovog koraka iz keša u sep/ (None ako korak nije urađen ili je prekinut)."""
+    if not d.is_dir() or (d / MARKER).exists():
+        return None
+    return {stem_name(p): p for p in d.glob("*.wav") if stem_name(p)} or None
+
+
+def _old_info(out: Path) -> dict:
+    try:
+        return json.loads((out / "info.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _reapply(stems: dict[str, np.ndarray], info: dict, old: dict, sep_dir: Path) -> None:
+    """Ponovno razdvajanje čuva dodatne korake (glavni vokal, SW klavir): primjenjuju se iz keša na nove trake."""
+    import soundfile as sf
+
+    kar = _cached(sep_dir / "karaoke_anvuew") if old.get("vokali") else None
+    if kar and "vocals" in kar:
+        stems.update(split_vocals(stems["vocals"], sf.read(str(kar["vocals"]), dtype="float32")[0]))
+        info["vokali"] = old["vokali"]
+    sw = _cached(sep_dir / "sw") if old.get("klavir") == "sw" else None
+    if sw and "piano" in sw:
+        piano = stems.get("piano", np.zeros_like(stems["other"]))
+        stems.update(swap_piano(stems["other"], piano, sf.read(str(sw["piano"]), dtype="float32")[0]))
+        info["klavir"] = "sw"
 
 
 def _stems_ready(out: Path) -> bool:
@@ -269,6 +311,17 @@ def add_step(song: str, training: Path, work: Path, step: str, progress=None) ->
         lead, _ = sf.read(str(files["vocals"]), dtype="float32")
         tracks = split_vocals(voc, lead)
         info["vokali"] = "anvuew"
+    else:
+        if info.get("klavir") == "sw":
+            return info  # klavir je već iz SW-a; drugo oduzimanje bi pokvarilo „ostalo“
+        if not has_sw_model():
+            raise FileNotFoundError(f"Nema SW modela ({SW_CKPT}) u {MODELS}")
+        files = _step(progress, "klavir_sw", lambda: _run(sep_dir / "sw", audio, (SW_CKPT, SW_YAML), ROFORMER_PARAMS))
+        other, sr = sf.read(str(out / "other.wav"), dtype="float32")
+        piano = sf.read(str(out / "piano.wav"), dtype="float32")[0] if (out / "piano.wav").is_file() \
+            else np.zeros_like(other)
+        tracks = swap_piano(other, piano, sf.read(str(files["piano"]), dtype="float32")[0])
+        info["klavir"] = "sw"
     _step(progress, "spremanje", lambda: _write(out, tracks, info, sr))
     return info
 
