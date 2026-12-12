@@ -139,6 +139,28 @@ def test_osnova_vrati_pukne_nacrt_ostaje(song, monkeypatch):
     assert seen == []
 
 
+@pytest.mark.parametrize("greska", [ValueError("Na pjesmi već radi drugi posao"), FileNotFoundError("nema .venv")])
+def test_osnova_posao_odbijen_nacrt_i_startna_ostaju(song, monkeypatch, greska):
+    c, ref, root, seen, q = song
+    _gt(ref, root, "model")
+    (ref.dir / "tekst.txt").write_text("prvi red\n", encoding="utf-8")
+    gt_prije = (root / "gt" / f"{SONG}.json").read_bytes()
+
+    def odbij(*a, **kw):
+        raise greska
+
+    monkeypatch.setattr(q, "submit", odbij)
+    r = c.post(f"{URL}/osnova", json={"nivo": "brza"})
+    assert r.status_code == 409 and "nije mogao pripremiti" in r.json()["error"]
+    assert (root / "gt" / f"{SONG}.json").read_bytes() == gt_prije
+    assert (ref.dir / "akordi.txt").read_text(encoding="utf-8") == CHART
+    assert (ref.work_dir / "pregled_kandidat.json").read_text(encoding="utf-8") == "{}"
+    st = stanje(ref.work_dir)
+    assert st["aktivna"] == "duboka" and st["osnova"] == "duboka"
+    assert json.loads((ref.work_dir / "analysis.json").read_text(encoding="utf-8"))["tag"] == "duboka"
+    assert seen == []
+
+
 def test_aktivna_vrati_pukne_500(song, monkeypatch):
     import desktop.analize as an
 
